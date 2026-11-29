@@ -46,3 +46,12 @@ backend/storage/framework/views/*
 !backend/storage/framework/**/.gitignore
 
 .venv_copilot/
+.gradle/
+build/
+.venv_*/
+backend/public/hot
+infra/secrets/*.txt
+.env
+infra/.env
+backend/.env
+backend/storage/
