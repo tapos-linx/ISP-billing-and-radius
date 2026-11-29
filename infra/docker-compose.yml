@@ -132,6 +132,7 @@ services:
       - radius_secret
       - db_password
     volumes:
+      - ./freeradius/queries.conf:/etc/freeradius/mods-config/sql/main/postgresql/queries.conf:ro
       - ./freeradius:/tmp/custom_raddb:ro
       - radius_logs:/var/log/freeradius
     entrypoint: ["/bin/sh", "/tmp/custom_raddb/entrypoint.sh"]
