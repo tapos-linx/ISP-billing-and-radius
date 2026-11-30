@@ -66,7 +66,7 @@ def main():
     # Gate 2: Verify Access-Accept SLA Metric (< 10ms target)
     log_step("2/7", "Testing Synthetic AAA Latency Probe (< 10ms SLA)...")
     probe_output = run_cmd([
-        "docker", "exec", "laravel_bss_oss", "php", "/opt/laravel_bss/artisan",
+        "docker", "exec", "laravel_bss_oss", "php", "/var/www/html/artisan",
         "metrics:probe-aaa", "--iterations=3", "--username=e2e_live_user", "--password=E2eLivePass@2026"
     ])
     if "SUMMARY:" in probe_output and "Accepted" in probe_output:
