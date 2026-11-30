@@ -11,8 +11,6 @@ class LedgerEntry extends Model
 {
     protected $table = 'ledger_entries';
 
-    protected $primaryKey = 'entry_id';
-
     public $timestamps = false;
 
     protected $fillable = [
