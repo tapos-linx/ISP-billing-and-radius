@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * P1-5: Cashier Cash Drawer Shift Model
+ *
+ * @property Carbon|null $opened_at
+ * @property Carbon|null $closed_at
  */
 class CashShift extends Model
 {

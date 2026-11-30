@@ -7,7 +7,11 @@ set -euo pipefail
 
 RADIUS_HOST="${RADIUS_HOST:-127.0.0.1}"
 RADIUS_PORT="${RADIUS_PORT:-1812}"
-RADIUS_SECRET="${RADIUS_SECRET:-${RADIUS_SECRET}}"
+RADIUS_SECRET="${RADIUS_SECRET:-$(cat infra/secrets/radius_secret.txt 2>/dev/null || echo '')}"
+if [[ -z "$RADIUS_SECRET" ]]; then
+  echo "[FAIL] RADIUS_SECRET env var not set and infra/secrets/radius_secret.txt not found"
+  exit 1
+fi
 TEST_USER="${TEST_USER:-tapos_test}"
 TEST_PASS="${TEST_PASS:-Tapos@2026}"
 

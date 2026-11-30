@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * P0-12: Regulatory IP Allocation & Forensic Cyber-Abuse Audit Model
+ *
+ * @property Carbon|null $assigned_at
+ * @property Carbon|null $released_at
+ * @property Carbon|null $retained_until
  */
 class IpAssignmentHistory extends Model
 {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Phase 6: Multi-Tenant Scoped Subscriber Model
+ *
+ * @property Carbon|null $expires_at
+ * @property Carbon|null $grace_until
+ * @property Carbon|null $vacation_until
+ * @property Carbon|null $created_at
  */
 class Subscriber extends Model
 {

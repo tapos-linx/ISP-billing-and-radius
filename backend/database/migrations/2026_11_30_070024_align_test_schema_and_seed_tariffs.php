@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    public $withinTransaction = false;
+
     public function up(): void
     {
         if (Schema::hasTable('subscribers') && ! Schema::hasColumn('subscribers', 'auto_pay_enabled')) {
@@ -126,15 +128,25 @@ return new class extends Migration
 
         if (Schema::hasTable('tariffs')) {
             $cols = Schema::getColumnListing('tariffs');
+            $pkCol = in_array('tariff_id', $cols, true) ? 'tariff_id' : 'id';
             foreach ([1, 101] as $tariffId) {
-                $exists = DB::table('tariffs')->where('id', $tariffId)->exists();
+                $exists = DB::table('tariffs')->where($pkCol, $tariffId)->exists();
                 if (! $exists) {
-                    $row = ['id' => $tariffId];
+                    $row = [$pkCol => $tariffId];
                     if (in_array('tenant_id', $cols, true)) {
                         $row['tenant_id'] = 1;
                     }
                     if (in_array('name', $cols, true)) {
                         $row['name'] = "Default Tariff {$tariffId}";
+                    }
+                    if (in_array('rate_limit', $cols, true)) {
+                        $row['rate_limit'] = '20M/20M';
+                    }
+                    if (in_array('price_bdt', $cols, true)) {
+                        $row['price_bdt'] = 1000.00;
+                    }
+                    if (in_array('validity_days', $cols, true)) {
+                        $row['validity_days'] = 30;
                     }
                     if (in_array('price', $cols, true)) {
                         $row['price'] = 1000;
