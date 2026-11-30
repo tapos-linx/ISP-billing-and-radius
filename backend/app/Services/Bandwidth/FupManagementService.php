@@ -6,6 +6,7 @@ namespace App\Services\Bandwidth;
 
 use App\Models\DataTopup;
 use App\Models\FupQuota;
+use App\Models\LedgerAccount;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Audit\BillingAuditService;
@@ -13,6 +14,7 @@ use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Sms\SmsService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -140,8 +142,8 @@ class FupManagementService
                 tenantId: (int) $subscriber->tenant_id,
                 referenceType: 'data_topup',
                 referenceId: (string) $topup->topup_id,
-                debitAccountCode: '1100',
-                creditAccountCode: '4000',
+                debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+                creditAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
                 amountBdt: $priceBdt,
                 description: sprintf('Data top-up of %d GB for %s', (int) ($dataBytes / (1024 ** 3)), $subscriber->username)
             );
@@ -185,7 +187,8 @@ class FupManagementService
 
         // Initialize new cycle with rolled-over bytes (capped at 100% of base limit)
         $tariff = Tariff::withoutGlobalScopes()->find($subscriber->tariff_id);
-        $baseBytes = 500 * (1024 ** 3); // 500 GB default
+        $baseBytes = $this->resolveBaseBytes($tariff);
+        $throttleRate = (string) Config::get('billing.fup.default_throttle_rate_limit', '2M/2M');
         $maxRollover = $baseBytes;
         $actualRollover = min($unusedBytes, $maxRollover);
 
@@ -198,7 +201,7 @@ class FupManagementService
             'data_limit_bytes' => $baseBytes,
             'used_bytes' => 0,
             'rollover_bytes' => $actualRollover,
-            'throttle_rate_limit' => '2M/2M',
+            'throttle_rate_limit' => $throttleRate,
             'is_throttled' => false,
             'created_at' => $now,
             'updated_at' => $now,
@@ -209,19 +212,34 @@ class FupManagementService
 
     protected function initializeQuotaCycle(Subscriber $subscriber, Carbon $now): FupQuota
     {
+        $tariff = Tariff::withoutGlobalScopes()->find($subscriber->tariff_id);
+        $baseBytes = $this->resolveBaseBytes($tariff);
+        $throttleRate = (string) Config::get('billing.fup.default_throttle_rate_limit', '2M/2M');
+
         return FupQuota::withoutGlobalScopes()->create([
             'quota_id' => (string) Str::uuid(),
             'tenant_id' => (int) $subscriber->tenant_id,
             'subscriber_id' => (string) $subscriber->subscriber_id,
             'cycle_start' => $now->copy()->startOfMonth(),
             'cycle_end' => $now->copy()->endOfMonth(),
-            'data_limit_bytes' => 500 * (1024 ** 3), // 500 GB
+            'data_limit_bytes' => $baseBytes,
             'used_bytes' => 0,
             'rollover_bytes' => 0,
-            'throttle_rate_limit' => '2M/2M',
+            'throttle_rate_limit' => $throttleRate,
             'is_throttled' => false,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+    }
+
+    private function resolveBaseBytes(?Tariff $tariff): int
+    {
+        if ($tariff && $tariff->data_limit_gb) {
+            return (int) $tariff->data_limit_gb * (1024 ** 3);
+        }
+
+        $defaultGb = (int) Config::get('billing.fup.default_data_limit_gb', 500);
+
+        return $defaultGb * (1024 ** 3);
     }
 }

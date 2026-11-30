@@ -37,6 +37,7 @@ class Tariff extends Model
         'rate_limit',
         'price_bdt',
         'validity_days',
+        'data_limit_gb',
         'created_at',
     ];
 
@@ -46,6 +47,7 @@ class Tariff extends Model
             'tenant_id' => 'integer',
             'price_bdt' => 'decimal:2',
             'validity_days' => 'integer',
+            'data_limit_gb' => 'integer',
             'created_at' => 'datetime',
         ];
     }

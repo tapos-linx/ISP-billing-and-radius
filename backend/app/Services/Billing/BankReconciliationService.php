@@ -7,6 +7,7 @@ namespace App\Services\Billing;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Services\Ledger\DoubleEntryLedgerService;
@@ -148,8 +149,8 @@ class BankReconciliationService
                 tenantId: $line->tenant_id,
                 referenceType: 'bank_statement_line',
                 referenceId: $line->line_id,
-                debitAccountCode: '1010',
-                creditAccountCode: '1100',
+                debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,
+                creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
                 amountBdt: $line->amount_bdt,
                 description: "Bank Reconciliation for Invoice #{$invoice->invoice_id}",
                 subscriberId: (string) $invoice->subscriber_id,

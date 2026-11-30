@@ -7,6 +7,7 @@ namespace App\Services\Payment;
 use App\Models\BeftnBatch;
 use App\Models\BeftnTransaction;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
@@ -223,8 +224,8 @@ class DirectDebitClearingService
                             $batch->tenant_id,
                             'beftn_clearing',
                             $trxId,
-                            '1010',
-                            '1100',
+                            LedgerAccount::CODE_CASH_MFS_CLEARING,
+                            LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
                             (float) $tx->amount_bdt,
                             "BEFTN direct debit settlement for invoice #{$invoice->invoice_id}",
                             (string) $invoice->subscriber_id,

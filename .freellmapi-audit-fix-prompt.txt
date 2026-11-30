@@ -1,0 +1,63 @@
+﻿Act as a Principal Laravel 11 & Carrier-Grade ISP Systems Architect working on `tapos-linx/ISP-billing-and-radius` (local repository path: `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-billing-and-radius`).
+
+### PHASE 0: Ingest Audit Report & Baseline Verification
+1. Read `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-BILLING-AUDIT-REPORT.md` in full, along with `AGENTS.md` and `docs/VIBE_CODING_SDLC_CHECKLIST.md` in the repository root so every change adheres to the project's 7-stage SDLC governance rules.
+2. Parse all **21 specific code changes** (file paths, target lines, and code snippets) and group them into the 4 checkpoints below (`SEC-001`, `SEC-002`, `OPS-001`, `CODE-002`, `CODE-003`, `DOC-001`, plus any remaining items in the 21-item list).
+3. Inspect `git status`, `git log -n 3`, and `docker ps` to confirm the exact running PHP/Laravel container name (typically `laravel_bss_oss`) and confirm `main` is clean before starting.
+4. Output a brief mapping table listing Change #1 through Change #21 and which checkpoint will execute each item.
+
+### Global Engineering & Gate Rules (Apply to ALL Checkpoints)
+- **Strict Types:** Add `declare(strict_types=1);` at the top of every created or modified PHP file.
+- **Multi-Tenant Isolation:** Preserve strict `tenant_id` scoping on all database queries, validation `exists`/`unique` rules, rate limiters, and Citus distributed table operations.
+- **Precision Application:** Apply the exact file paths, method signatures, and code snippets specified in `ISP-BILLING-AUDIT-REPORT.md` unless a snippet conflicts with actual repository code (if so, adapt cleanly to the real codebase and note the adjustment).
+- **Hard Gate Rule:** Do NOT advance to the next checkpoint until the current checkpoint passes all three checks inside the running Laravel container:
+  1. `./vendor/bin/pint --test` (clean formatting)
+  2. `./vendor/bin/phpstan analyse --level=6` (0 errors)
+  3. `./vendor/bin/artisan test` (all 138+ existing tests plus new tests passing)
+- **Rollback Guard:** If a gate fails and cannot be fixed within 2 attempts, run `git diff` to diagnose, revert broken changes with `git checkout -- <file>`, and report the exact blocker before stopping.
+- **Atomic Commits:** After each checkpoint passes its gate, create a clean Conventional Commit on `main` (without touching `.env` or secret files) and print `[CHECKPOINT X PASSED — <commit_hash>]`.
+
+---
+
+### CHECKPOINT 1: Git Sync & High-Priority Security (SEC-001 & SEC-002)
+1. **Sync Pending Commit:** Verify `git status` has no untracked secrets, then push pending commit `b97ce9e` (`git push origin main`).
+2. **Apply Audit Changes for SEC-001 (API Rate Limiting):**
+   - Apply the exact `RateLimiter` configurations (`api-v1`, `mfs-webhook`, etc.) and route middleware updates specified in `ISP-BILLING-AUDIT-REPORT.md`.
+   - Ensure `tests/Feature/ApiRateLimitTest.php` tests HTTP 429 responses when rate limits are exceeded.
+3. **Apply Audit Changes for SEC-002 (MFS Secret Management & Rotation):**
+   - Apply the `*_FILE` Docker Secrets fallback updates in `config/services.php` / `config/mfs.php` from the audit report.
+   - Create or update `docs/SECURITY_KEY_ROTATION.md` covering the 90-day zero-downtime dual-key HMAC rotation procedure for bKash and Nagad webhooks.
+4. **Run Checkpoint 1 Verification Gate** -> Commit & tag `[CHECKPOINT 1 PASSED]`.
+
+---
+
+### CHECKPOINT 2: Operations & Citus Partition Retention (OPS-001)
+1. **Apply Audit Changes for OPS-001 (`radacct` Partition Lifecycle):**
+   - Apply the `PruneRadacctPartitions` Artisan command (`radius:prune-partitions`) and `routes/console.php` schedule entries specified in `ISP-BILLING-AUDIT-REPORT.md`.
+   - Ensure `--months=24` default, `--dry-run`, `--archive-only`, BTRC `<12` month retention safeguard, and Citus worker/coordinator compatibility are intact.
+   - Ensure `tests/Feature/PruneRadacctPartitionsTest.php` covers dry-run mode, BTRC retention guard, and cutoff date matching.
+2. **Run Checkpoint 2 Verification Gate** -> Commit & tag `[CHECKPOINT 2 PASSED]`.
+
+---
+
+### CHECKPOINT 3: Code Quality — FormRequests & Ledger Constants (CODE-002, CODE-003, etc.)
+1. **Apply Audit Changes for CODE-002 (FormRequest Validation):**
+   - Create and wire all FormRequest classes (`StoreSubscriberRequest`, `UpdateSubscriberRequest`, `StoreInvoiceRequest`, `MfsWebhookRequest`, etc.) and controller refactors listed in `ISP-BILLING-AUDIT-REPORT.md`.
+2. **Apply Audit Changes for CODE-003 (Ledger Account Constants):**
+   - Define all `LedgerAccount::CODE_*` constants in `app/Models/LedgerAccount.php` and replace every magic account code string across `app/` and `tests/` as detailed in the report.
+3. **Apply Any Remaining Code Changes from the 21-Item List:**
+   - Ensure every remaining non-documentation item among the 21 changes in `ISP-BILLING-AUDIT-REPORT.md` is applied and covered by tests.
+4. **Run Checkpoint 3 Verification Gate** -> Commit & tag `[CHECKPOINT 3 PASSED]`.
+
+---
+
+### CHECKPOINT 4: OpenAPI / Swagger Docs & Audit Closure (DOC-001)
+1. **Apply Audit Changes for DOC-001 (OpenAPI / Swagger):**
+   - Verify `darkaonline/l5-swagger` is installed and configured per `ISP-BILLING-AUDIT-REPORT.md`.
+   - Apply all base OpenAPI security schemes (`sanctum` Bearer Auth, `X-Tenant-ID`) and controller `#[OA\...]` attribute annotations from the report.
+   - Run `php artisan l5-swagger:generate` inside the container and verify `storage/api-docs/api-docs.json` builds with zero errors.
+2. **Close Out the Audit Report:**
+   - Update `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-BILLING-AUDIT-REPORT.md` to mark all 21 changes and audit IDs (`SEC-001`, `SEC-002`, `OPS-001`, `CODE-002`, `CODE-003`, `DOC-001`) as **RESOLVED** with their corresponding commit hashes and verification dates.
+3. **Run Final Verification Gate:**
+   - Execute `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse --level=6`, `./vendor/bin/artisan test`, and `git status`.
+   - Output a final checklist mapping all 21 changes to their modified files and commit hashes, plus the exact `git push origin main` status.

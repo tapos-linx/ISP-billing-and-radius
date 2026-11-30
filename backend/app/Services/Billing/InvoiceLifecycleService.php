@@ -6,6 +6,7 @@ namespace App\Services\Billing;
 
 use App\Models\CreditNote;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Services\Audit\BillingAuditService;
@@ -58,8 +59,8 @@ class InvoiceLifecycleService
                 tenantId: (int) $invoice->tenant_id,
                 referenceType: 'credit_note_issuance',
                 referenceId: (string) $creditNote->id,
-                debitAccountCode: '4000', // Debit revenue to reduce sales
-                creditAccountCode: '1100', // Credit AR to reduce balance owed
+                debitAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
+                creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
                 amountBdt: $amount,
                 description: sprintf('Credit Note %s for Invoice %s: %s', $creditNoteNumber, $invoice->invoice_id, $reason)
             );
@@ -116,8 +117,8 @@ class InvoiceLifecycleService
                 tenantId: (int) $invoice->tenant_id,
                 referenceType: 'invoice_void',
                 referenceId: (string) $invoice->invoice_id,
-                debitAccountCode: '4000', // Reverse revenue
-                creditAccountCode: '1100', // Reverse AR
+                debitAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
+                creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
                 amountBdt: (float) $invoice->total_bdt,
                 description: sprintf('Voided Invoice %s: %s', $invoice->invoice_id, $reason)
             );
@@ -173,8 +174,8 @@ class InvoiceLifecycleService
                 tenantId: (int) $payment->tenant_id,
                 referenceType: 'payment_refund',
                 referenceId: (string) $refund->id,
-                debitAccountCode: '1100', // Restore AR
-                creditAccountCode: '1010', // Deduct Cash/Bank
+                debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+                creditAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,
                 amountBdt: $amount,
                 description: sprintf('Refund %s for Payment %s: %s', $refundNumber, $payment->trx_id, $reason)
             );

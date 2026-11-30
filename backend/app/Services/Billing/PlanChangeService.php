@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Billing;
 
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Audit\BillingAuditService;
@@ -83,8 +84,8 @@ class PlanChangeService
                     tenantId: (int) $subscriber->tenant_id,
                     referenceType: 'plan_upgrade_prorata',
                     referenceId: (string) $subscriber->subscriber_id,
-                    debitAccountCode: '1100', // Accounts Receivable
-                    creditAccountCode: '4000', // Subscription Revenue
+                    debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+                    creditAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
                     amountBdt: $netAdjustment,
                     description: sprintf('Mid-cycle upgrade pro-rata for %s to %s', $subscriber->username, $newTariff->name)
                 );

@@ -24,9 +24,9 @@ class DoubleEntryLedgerService
     public function recordInvoiceIssuance(Invoice $invoice): string
     {
         return DB::transaction(function () use ($invoice) {
-            $arAccount = LedgerAccount::where('code', '1100')->firstOrFail();
-            $revAccount = LedgerAccount::where('code', '4000')->firstOrFail();
-            $vatAccount = LedgerAccount::where('code', '2200')->firstOrFail();
+            $arAccount = LedgerAccount::where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->firstOrFail();
+            $revAccount = LedgerAccount::where('code', LedgerAccount::CODE_BROADBAND_REVENUE)->firstOrFail();
+            $vatAccount = LedgerAccount::where('code', LedgerAccount::CODE_NBR_VAT_OUTPUT_TAX)->firstOrFail();
 
             $journalId = (string) Str::uuid();
             $totalBdt = (float) ($invoice->total_bdt ?: $invoice->amount_bdt);
@@ -155,8 +155,8 @@ class DoubleEntryLedgerService
     public function recordPaymentSettlement(Invoice $invoice, Payment $payment): string
     {
         return DB::transaction(function () use ($invoice, $payment) {
-            $cashAccount = LedgerAccount::where('code', '1010')->firstOrFail();
-            $arAccount = LedgerAccount::where('code', '1100')->firstOrFail();
+            $cashAccount = LedgerAccount::where('code', LedgerAccount::CODE_CASH_MFS_CLEARING)->firstOrFail();
+            $arAccount = LedgerAccount::where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->firstOrFail();
 
             $journalId = (string) Str::uuid();
             $amountBdt = (float) $payment->amount_bdt;

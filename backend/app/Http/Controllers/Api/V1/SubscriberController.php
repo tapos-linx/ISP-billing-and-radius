@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreSubscriberRequest;
+use App\Http\Requests\UpdateSubscriberRequest;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -74,7 +75,7 @@ class SubscriberController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreSubscriberRequest $request): JsonResponse
     {
         $user = Auth::user();
 
@@ -82,13 +83,7 @@ class SubscriberController extends Controller
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        $data = $request->validate([
-            'username' => ['required', 'string', 'max:64'],
-            'password' => ['required', 'string', 'min:6'],
-            'bandwidth_profile' => ['nullable', 'string', 'max:64'],
-            'mac_address' => ['nullable', 'string', 'max:17'],
-            'vlan_id' => ['nullable', 'integer'],
-        ]);
+        $data = $request->validated();
 
         // Auto-assign tenant ID from active context / authenticated user
         $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
@@ -124,7 +119,7 @@ class SubscriberController extends Controller
         ], Response::HTTP_CREATED);
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(UpdateSubscriberRequest $request, string $id): JsonResponse
     {
         $user = Auth::user();
         $subscriber = Subscriber::where('subscriber_id', $id)->first();
@@ -137,10 +132,7 @@ class SubscriberController extends Controller
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        $data = $request->validate([
-            'bandwidth_profile' => ['nullable', 'string', 'max:64'],
-            'status' => ['nullable', 'string', 'in:active,suspended,expired'],
-        ]);
+        $data = $request->validated();
 
         $subscriber->update(array_filter($data));
 

@@ -7,6 +7,7 @@ namespace App\Services\Billing;
 use App\Models\CashCollection;
 use App\Models\CashShift;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Services\Ledger\DoubleEntryLedgerService;
@@ -118,8 +119,8 @@ class CashdeskService
                 tenantId: $shift->tenant_id,
                 referenceType: 'cash_collection',
                 referenceId: $collection->collection_id,
-                debitAccountCode: '1010',
-                creditAccountCode: '1100',
+                debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,
+                creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
                 amountBdt: $amountBdt,
                 description: "Cashier POS Collection Receipt #{$receiptNumber}",
                 subscriberId: $subscriberId,

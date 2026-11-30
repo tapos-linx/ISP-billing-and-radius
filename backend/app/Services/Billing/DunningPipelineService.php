@@ -6,6 +6,7 @@ namespace App\Services\Billing;
 
 use App\Models\DunningEvent;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
@@ -111,8 +112,8 @@ class DunningPipelineService
                     tenantId: (int) $subscriber->tenant_id,
                     referenceType: 'late_fee_assessment',
                     referenceId: (string) $invoice->invoice_id,
-                    debitAccountCode: '1100',
-                    creditAccountCode: '4000',
+                    debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+                    creditAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
                     amountBdt: self::LATE_FEE_BDT,
                     description: sprintf('Late payment fee assessed on invoice %s for %s', $invoice->invoice_id, $subscriber->username)
                 );

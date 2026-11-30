@@ -6,6 +6,7 @@ namespace App\Services\Wholesale;
 
 use App\Models\Invoice;
 use App\Models\L2tpTunnel;
+use App\Models\LedgerAccount;
 use App\Models\Subscriber;
 use App\Models\WholesaleCarrier;
 use App\Services\Ledger\DoubleEntryLedgerService;
@@ -124,8 +125,8 @@ class WholesaleCarrierService
             tenantId: $carrier->tenant_id,
             referenceType: 'wholesale_invoice',
             referenceId: $invoice->invoice_id,
-            debitAccountCode: '1100', // Accounts Receivable
-            creditAccountCode: '4000', // Revenue
+            debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+            creditAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
             amountBdt: $subtotal,
             description: "Wholesale Trunk Settlement for {$carrier->carrier_name} ({$billedMbps} Mbps @ BDT {$carrier->rate_per_mbps_bdt}/Mbps)",
             subscriberId: (string) $carrierSub->subscriber_id,

@@ -61,7 +61,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     Route::get('/metrics', [MetricsController::class, 'metrics']);
 
     // MFS Fintech Webhooks (HMAC-SHA256 + Redis SETNX Nonce & Idempotency)
-    Route::middleware([VerifyMfsReplayProtection::class])->group(function (): void {
+    Route::middleware([VerifyMfsReplayProtection::class, 'throttle:api-v1'])->group(function (): void {
         Route::post('/webhooks/bkash', [MfsWebhookController::class, 'handleBkash']);
         Route::post('/webhooks/nagad', [MfsWebhookController::class, 'handleNagad']);
     });
@@ -305,7 +305,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
 
     // Phase 6: Multi-Tenant Scoped & RBAC Protected Endpoints
-    Route::middleware(['auth.token'])->group(function (): void {
+    Route::middleware(['auth.token', 'throttle:api-v1'])->group(function (): void {
         // Subscribers (Resellers, Admins, NOC)
         Route::get('/subscribers', [SubscriberController::class, 'index']);
         Route::get('/subscribers/{id}', [SubscriberController::class, 'show']);
@@ -320,7 +320,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/ip-pools', [IpPoolController::class, 'index']);
 
         // Tenants Management (SuperAdmin only)
-        Route::middleware(['role:SuperAdmin'])->group(function (): void {
+        Route::middleware(['role:SuperAdmin', 'throttle:api-v1'])->group(function (): void {
             Route::get('/tenants', [TenantController::class, 'index']);
             Route::get('/tenants/{id}', [TenantController::class, 'show']);
         });

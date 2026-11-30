@@ -7,6 +7,7 @@ namespace App\Services\Enterprise;
 use App\Models\CreditNote;
 use App\Models\EnterpriseCircuit;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\SlaBreach;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use Carbon\Carbon;
@@ -123,8 +124,8 @@ class EnterpriseSlaService
                 tenantId: $circuit->tenant_id,
                 referenceType: 'sla_breach_penalty',
                 referenceId: $circuit->circuit_id,
-                debitAccountCode: '4000',
-                creditAccountCode: '1100',
+                debitAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
+                creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
                 amountBdt: $penaltyCreditBdt,
                 description: "Automated SLA Penalty Credit for Circuit {$circuit->circuit_ref} ({$billingMonth})",
                 subscriberId: $circuit->subscriber_id ? (string) $circuit->subscriber_id : null

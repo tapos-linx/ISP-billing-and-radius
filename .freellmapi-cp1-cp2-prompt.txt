@@ -1,0 +1,4 @@
+﻿Execute Checkpoints 1 and 2 from `.freellmapi-audit-fix-prompt.txt` (`SEC-001`, `SEC-002`, and `OPS-001`), keeping in mind:
+1. The Laravel 11 application root is `backend/` (`backend/app`, `backend/routes`, `backend/config`, `backend/tests`), and the Docker container is `laravel_bss_oss` (check working directory via `docker exec laravel_bss_oss pwd`).
+2. Read `CODE_REVIEW_AUDIT_REPORT.md` in the repo root and `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-BILLING-AUDIT-REPORT.md` for the exact specs on `SEC-001`, `SEC-002`, and `OPS-001`.
+3. Enforce `declare(strict_types=1);` on all new/modified PHP files, add `.freellmapi-*.txt` to `.gitignore`, verify via Pint, PHPStan Level 6, and Artisan tests inside `laravel_bss_oss`, and commit cleanly on `main`.

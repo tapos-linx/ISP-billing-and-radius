@@ -1,0 +1,45 @@
+﻿Act as a Principal Laravel 11 & Carrier-Grade ISP Systems Architect working on `tapos-linx/ISP-billing-and-radius` (local repository path: `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-billing-and-radius`).
+
+### CONTEXT & RESUME STATE
+Checkpoints 1 and 2 (`SEC-001`, `SEC-002`, `OPS-001`) are already completed. You are resuming at **Checkpoint 3** and finishing through **Checkpoint 4**.
+
+1. First, read `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-BILLING-AUDIT-REPORT.md` in full, along with `AGENTS.md` and `docs/VIBE_CODING_SDLC_CHECKLIST.md`, and run `git status`, `git log -n 4`, and `docker ps` to confirm the exact running Laravel container name (`laravel_bss_oss`).
+2. Extract all audit items belonging to `CODE-002`, `CODE-003`, `DOC-001`, and any remaining unapplied changes from the **21-item list** in `ISP-BILLING-AUDIT-REPORT.md`.
+
+### Global Engineering & Gate Rules
+- **Strict Types:** Enforce `declare(strict_types=1);` at the top of every created or modified PHP file.
+- **Multi-Tenant Isolation:** Preserve strict `tenant_id` scoping on all database queries, validation `exists`/`unique` rules, and OpenAPI header parameters.
+- **Precision Application:** Apply the exact file paths, signatures, and code snippets from `ISP-BILLING-AUDIT-REPORT.md` unless a snippet conflicts with actual repository code (if so, adapt cleanly and note the adjustment).
+- **Hard Gate Rule:** Do NOT advance to Checkpoint 4 until Checkpoint 3 passes all three checks inside the running Laravel container (`laravel_bss_oss`):
+  1. `./vendor/bin/pint --test`
+  2. `./vendor/bin/phpstan analyse --level=6`
+  3. `./vendor/bin/artisan test` (all existing 138+ tests plus new tests passing)
+- **Rollback Guard:** If a gate fails and cannot be resolved within 2 attempts, run `git diff` to inspect, revert broken edits with `git checkout -- <file>`, and report the blocker clearly.
+
+---
+
+### CHECKPOINT 3: Code Quality — FormRequests, Ledger Constants & Remaining Code Fixes (`CODE-002`, `CODE-003`, etc.)
+1. **Apply Audit Changes for CODE-002 (FormRequest Validation):**
+   - Create and wire all FormRequest classes (`StoreSubscriberRequest`, `UpdateSubscriberRequest`, `StoreInvoiceRequest`, `MfsWebhookRequest`, etc.) and controller refactors specified in `ISP-BILLING-AUDIT-REPORT.md`.
+   - Ensure tenant-scoped `Rule::exists(...)->where('tenant_id', ...)` rules are enforced where applicable.
+2. **Apply Audit Changes for CODE-003 (Ledger Account Constants):**
+   - Define all `LedgerAccount::CODE_*` constants in `app/Models/LedgerAccount.php` and replace every magic account code string across `app/` and `tests/` as detailed in the report.
+3. **Apply Any Remaining Non-Doc Changes from the 21-Item List:**
+   - Ensure every remaining code/config/test change among the 21 items in `ISP-BILLING-AUDIT-REPORT.md` is applied and covered by tests.
+4. **Checkpoint 3 Verification Gate & Commit:**
+   - Run Pint, PHPStan Level 6, and `./vendor/bin/artisan test` inside `laravel_bss_oss`.
+   - Create a clean Conventional Commit on `main` (excluding `.env` and temporary `.freellmapi-*` files) and print `[CHECKPOINT 3 PASSED — <commit_hash>]`.
+
+---
+
+### CHECKPOINT 4: OpenAPI / Swagger Docs & Audit Closure (`DOC-001`)
+1. **Apply Audit Changes for DOC-001 (OpenAPI / Swagger):**
+   - Verify `darkaonline/l5-swagger` is installed and configured per `ISP-BILLING-AUDIT-REPORT.md`.
+   - Apply all base OpenAPI security schemes (`sanctum` Bearer Auth, `X-Tenant-ID`) and controller `#[OA\...]` attribute annotations from the report.
+   - Run `php artisan l5-swagger:generate` inside `laravel_bss_oss` and confirm `storage/api-docs/api-docs.json` builds with zero errors.
+2. **Close Out the Audit Report:**
+   - Update `C:\Users\DESKTOP-SHIPU-W2\projects\ISP-BILLING-AUDIT-REPORT.md` to mark all 21 changes and audit IDs (`SEC-001`, `SEC-002`, `OPS-001`, `CODE-002`, `CODE-003`, `DOC-001`) as **RESOLVED** with their corresponding commit hashes and verification dates.
+3. **Final Verification Gate & Commit:**
+   - Execute `./vendor/bin/pint --test`, `./vendor/bin/phpstan analyse --level=6`, `./vendor/bin/artisan test`, and `git status`.
+   - Commit the Checkpoint 4 changes cleanly (and run `git push origin main` if remote push is configured and clean).
+   - Output a final checklist mapping all 21 changes to their modified files and commit hashes, plus the exact `git push origin main` status.

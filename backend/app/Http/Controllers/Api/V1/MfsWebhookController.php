@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\MfsWebhookRequest;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\Audit\BillingAuditService;
@@ -13,7 +14,6 @@ use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
@@ -36,14 +36,14 @@ final class MfsWebhookController extends Controller
         private readonly PrometheusMetricsService $metricsService
     ) {}
 
-    public function handleBkash(Request $request): JsonResponse
+    public function handleBkash(MfsWebhookRequest $request): JsonResponse
     {
         $secret = $this->resolveWebhookSecret('bkash');
 
         return $this->processWebhook($request, 'bkash', $secret);
     }
 
-    public function handleNagad(Request $request): JsonResponse
+    public function handleNagad(MfsWebhookRequest $request): JsonResponse
     {
         $secret = $this->resolveWebhookSecret('nagad');
 
@@ -87,7 +87,7 @@ final class MfsWebhookController extends Controller
         return "sandbox_{$gateway}_secret_2026";
     }
 
-    private function processWebhook(Request $request, string $gateway, string $secret): JsonResponse
+    private function processWebhook(MfsWebhookRequest $request, string $gateway, string $secret): JsonResponse
     {
         $startTime = microtime(true);
         $signature = (string) ($request->header('X-Webhook-Signature') ?: $request->header('X-MFS-Signature', ''));
@@ -105,12 +105,7 @@ final class MfsWebhookController extends Controller
             return response()->json(['error' => 'Invalid HMAC-SHA256 signature'], 401);
         }
 
-        $data = $request->validate([
-            'trx_id' => ['required', 'string', 'max:128'],
-            'invoice_id' => ['required', 'uuid'],
-            'subscriber_id' => ['required', 'uuid'],
-            'amount_bdt' => ['required', 'numeric', 'min:1'],
-        ]);
+        $data = $request->validated();
 
         // Redis SETNX transaction idempotency guard
         $lockKey = "webhook:{$gateway}:{$data['trx_id']}";
