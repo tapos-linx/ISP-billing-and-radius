@@ -101,6 +101,7 @@ class ObservabilityAndSlaMetricsTest extends TestCase
             '--port' => 1812,
             '--username' => 'e2e_live_user',
             '--password' => 'E2eLivePass@2026',
+            '--seed-user' => true,
         ]);
 
         $this->assertEquals(0, $exitCode);

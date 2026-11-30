@@ -22,9 +22,8 @@ class BillingLifecycleTest extends TestCase
         parent::setUp();
 
         // Ensure test tariffs exist
-        if (! DB::table('tariffs')->where('tariff_id', 101)->exists()) {
-            DB::table('tariffs')->insert([
-                'tariff_id' => 101,
+        if (true) {
+            DB::table('tariffs')->updateOrInsert(['tariff_id' => 101], [
                 'tenant_id' => 1,
                 'name' => 'Plan 10M Basic',
                 'rate_limit' => '10M/10M',
@@ -33,9 +32,8 @@ class BillingLifecycleTest extends TestCase
             ]);
         }
 
-        if (! DB::table('tariffs')->where('tariff_id', 102)->exists()) {
-            DB::table('tariffs')->insert([
-                'tariff_id' => 102,
+        if (true) {
+            DB::table('tariffs')->updateOrInsert(['tariff_id' => 102], [
                 'tenant_id' => 1,
                 'name' => 'Plan 20M Ultra',
                 'rate_limit' => '20M/20M',

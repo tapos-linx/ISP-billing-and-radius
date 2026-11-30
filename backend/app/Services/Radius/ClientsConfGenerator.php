@@ -83,7 +83,7 @@ class ClientsConfGenerator
             );
         }
 
-        if (! filter_var($cleanIp, FILTER_VALIDATE_IP)) {
+        if ($cleanIp !== 'localhost' && ! filter_var($cleanIp, FILTER_VALIDATE_IP)) {
             throw new InvalidArgumentException("Invalid IP address format for RADIUS client: '{$ip}'");
         }
     }

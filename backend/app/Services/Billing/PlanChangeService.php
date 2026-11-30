@@ -62,7 +62,7 @@ class PlanChangeService
             'unused_credit_bdt' => $unusedCredit,
             'new_charge_bdt' => $newProRataCharge,
             'net_adjustment_bdt' => $netAdjustment,
-            'is_upgrade' => ($netAdjustment > 0),
+            'is_upgrade' => ($newPrice > $currentPrice),
         ];
     }
 
