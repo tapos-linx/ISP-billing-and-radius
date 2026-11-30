@@ -36,22 +36,29 @@ public function up(): void
             // Already a reference/distributed table or running on single-node PostgreSQL
         }
 
-        DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION prevent_billing_audit_log_modification()
-            RETURNS trigger AS $$
-            BEGIN
-                RAISE EXCEPTION 'billing_audit_logs is append-only and immutable';
-            END;
-            $$ LANGUAGE plpgsql;
-        SQL);
+        // Citus reference tables disallow triggers; enforce append-only via rules + optional trigger
+        DB::statement('CREATE OR REPLACE RULE billing_audit_logs_no_update AS ON UPDATE TO billing_audit_logs DO INSTEAD NOTHING;');
+        DB::statement('CREATE OR REPLACE RULE billing_audit_logs_no_delete AS ON DELETE TO billing_audit_logs DO INSTEAD NOTHING;');
 
-        DB::statement('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON billing_audit_logs;');
-        DB::statement(<<<'SQL'
-            CREATE TRIGGER trg_protect_billing_audit_logs
-            BEFORE UPDATE OR DELETE ON billing_audit_logs
-            FOR EACH ROW
-            EXECUTE FUNCTION prevent_billing_audit_log_modification();
-        SQL);
+        try {
+            DB::statement(<<<'SQL'
+                CREATE OR REPLACE FUNCTION prevent_billing_audit_log_modification()
+                RETURNS trigger AS $$
+                BEGIN
+                    RAISE EXCEPTION 'billing_audit_logs is append-only and immutable';
+                END;
+                $$ LANGUAGE plpgsql;
+            SQL);
+            DB::statement('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON billing_audit_logs;');
+            DB::statement(<<<'SQL'
+                CREATE TRIGGER trg_protect_billing_audit_logs
+                BEFORE UPDATE OR DELETE ON billing_audit_logs
+                FOR EACH ROW
+                EXECUTE FUNCTION prevent_billing_audit_log_modification();
+            SQL);
+        } catch (\Throwable $e) {
+            // Reference tables use DO INSTEAD NOTHING rules above
+        }
     }
 }
 
