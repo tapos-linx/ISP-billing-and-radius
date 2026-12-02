@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Network;
 
 use App\Contracts\Network\RouterDriverInterface;
+use App\Services\Network\Drivers\AccelPppRouterDriver;
+use App\Services\Network\Drivers\CiscoRouterDriver;
+use App\Services\Network\Drivers\HuaweiRouterDriver;
+use App\Services\Network\Drivers\JuniperRouterDriver;
+use App\Services\Network\Drivers\MikrotikRouterDriver;
 use InvalidArgumentException;
 
 class RouterDriverFactory
@@ -17,11 +22,11 @@ class RouterDriverFactory
         $normalizedVendor = strtolower(trim($vendorType));
 
         return match ($normalizedVendor) {
-            'mikrotik', 'routeros' => app(\App\Services\Network\Drivers\MikrotikRouterDriver::class),
-            'cisco', 'cisco_ios', 'asr' => app(\App\Services\Network\Drivers\CiscoRouterDriver::class),
-            'huawei', 'huawei_vrp' => app(\App\Services\Network\Drivers\HuaweiRouterDriver::class),
-            'juniper', 'junos' => app(\App\Services\Network\Drivers\JuniperRouterDriver::class),
-            'accel_ppp', 'accel', 'radius' => app(\App\Services\Network\Drivers\AccelPppRouterDriver::class),
+            'mikrotik', 'routeros' => app(MikrotikRouterDriver::class),
+            'cisco', 'cisco_ios', 'asr' => app(CiscoRouterDriver::class),
+            'huawei', 'huawei_vrp' => app(HuaweiRouterDriver::class),
+            'juniper', 'junos' => app(JuniperRouterDriver::class),
+            'accel_ppp', 'accel', 'radius' => app(AccelPppRouterDriver::class),
             default => throw new InvalidArgumentException("Unsupported router vendor type: [{$vendorType}]"),
         };
     }

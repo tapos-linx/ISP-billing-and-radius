@@ -12,7 +12,7 @@ final class CiscoRouterDriver implements RouterDriverInterface
 {
     private function isDryRun(): bool
     {
-        return (bool) config('network.dry_run', env('NETWORK_DRY_RUN', true));
+        return (bool) config('network.dry_run', true);
     }
 
     public function pushProfile(Nas $nas, Subscriber $subscriber, array $profileParams): array
@@ -39,8 +39,8 @@ final class CiscoRouterDriver implements RouterDriverInterface
 
     public function updateBandwidth(Nas $nas, Subscriber $subscriber, int $downloadKbps, int $uploadKbps): array
     {
-        $rxRate = ($uploadKbps * 1000) . ' bps';
-        $txRate = ($downloadKbps * 1000) . ' bps';
+        $rxRate = ($uploadKbps * 1000).' bps';
+        $txRate = ($downloadKbps * 1000).' bps';
 
         return [
             'success' => true,
