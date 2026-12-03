@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Phase 6: Multi-Tenant Scoped NAS Router Model
+ * Phase 2: Multi-vendor support with vendor_type, firmware_family, driver_config
  */
 class Nas extends Model
 {
@@ -30,6 +31,19 @@ class Nas extends Model
         'description',
         'server',
         'tenant_id',
+        'vendor',
+        'vendor_type',
+        'firmware_family',
+        'transport_protocol',
+        'ssh_port',
+        'netconf_port',
+        'api_host',
+        'api_port',
+        'api_username',
+        'api_password_encrypted',
+        'api_use_tls',
+        'capabilities',
+        'driver_config',
     ];
 
     protected function casts(): array
@@ -38,6 +52,12 @@ class Nas extends Model
             'ports' => 'integer',
             'coa_port' => 'integer',
             'tenant_id' => 'integer',
+            'ssh_port' => 'integer',
+            'netconf_port' => 'integer',
+            'api_port' => 'integer',
+            'api_use_tls' => 'boolean',
+            'capabilities' => 'array',
+            'driver_config' => 'array',
         ];
     }
 
@@ -49,5 +69,81 @@ class Nas extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
+    }
+
+    /**
+     * Get the vendor type for driver resolution (falls back to legacy vendor column)
+     */
+    public function getDriverVendorType(): string
+    {
+        return $this->vendor_type ?? $this->vendor ?? 'mikrotik';
+    }
+
+    /**
+     * Get driver config with sensible defaults per vendor
+     */
+    public function getDriverConfig(): array
+    {
+        $defaults = $this->getDefaultDriverConfig();
+        $custom = $this->driver_config ?? [];
+
+        return array_merge($defaults, $custom);
+    }
+
+    /**
+     * Default driver configuration per vendor
+     */
+    protected function getDefaultDriverConfig(): array
+    {
+        $vendor = $this->getDriverVendorType();
+
+        return match ($vendor) {
+            'mikrotik', 'routeros' => [
+                'coa_timeout' => 2,
+                'coa_retries' => 2,
+                'api_timeout' => 10,
+                'api_port' => 8728,
+                'api_use_tls' => true,
+            ],
+            'cisco', 'cisco_ios', 'asr' => [
+                'coa_timeout' => 3,
+                'coa_retries' => 2,
+                'ssh_timeout' => 10,
+                'ssh_port' => 22,
+                'netconf_port' => 830,
+            ],
+            'huawei', 'huawei_vrp' => [
+                'coa_timeout' => 3,
+                'coa_retries' => 2,
+                'ssh_timeout' => 10,
+                'ssh_port' => 22,
+                'netconf_port' => 830,
+            ],
+            'juniper', 'junos' => [
+                'coa_timeout' => 3,
+                'coa_retries' => 2,
+                'ssh_timeout' => 10,
+                'ssh_port' => 22,
+                'netconf_port' => 830,
+            ],
+            'accel_ppp', 'accel', 'radius' => [
+                'coa_timeout' => 2,
+                'coa_retries' => 3,
+                'ssh_timeout' => 10,
+                'ssh_port' => 22,
+            ],
+            'olt_tr069', 'olt', 'tr069', 'gpon', 'xgspon' => [
+                'coa_timeout' => 5,
+                'coa_retries' => 2,
+                'tr069_timeout' => 15,
+                'tr069_port' => 7557,
+                'ssh_timeout' => 15,
+                'ssh_port' => 22,
+            ],
+            default => [
+                'coa_timeout' => 2,
+                'coa_retries' => 2,
+            ],
+        };
     }
 }

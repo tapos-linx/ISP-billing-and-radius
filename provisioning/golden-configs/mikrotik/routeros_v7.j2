@@ -1,0 +1,80 @@
+# ==============================================================================
+# MikroTik RouterOS v7 Golden Config Template
+# Parameterized for automated provisioning via Ansible/Netmiko
+# ==============================================================================
+
+# System Identity
+/system identity set name="{{ nas_shortname }}"
+
+# Time & NTP
+/system ntp client set enabled=yes primary-ntp={{ ntp_primary | default('203.112.112.112') }} secondary-ntp={{ ntp_secondary | default('203.112.112.222') }}
+/system clock set time-zone-name={{ timezone | default('Asia/Dhaka') }}
+
+# AAA / RADIUS Configuration
+/radius add service=ppp,login,hotspot address={{ radius_server }} secret="{{ radius_secret }}" authentication-port=1812 accounting-port=1813 timeout=3s src-address={{ nas_loopback_ip }}
+/radius incoming set accept=yes port=3799
+
+# PPP Profiles
+{% for profile in ppp_profiles %}
+/ppp profile add name="{{ profile.name }}" rate-limit="{{ profile.rate_limit }}" local-address="{{ profile.local_address | default('10.10.10.1') }}" remote-address="{{ profile.remote_address | default('pppoe_active_pool') }}" use-mpls=no use-compression=default use-encryption=default only-one=default change-tcp-mss=default
+{% endfor %}
+
+# IP Pools
+{% for pool in ip_pools %}
+/ip pool add name="{{ pool.name }}" ranges={{ pool.range }}
+{% endfor %}
+
+# PPP Secrets (for static users - dynamic via RADIUS)
+/ppp aaa set use-radius=yes accounting=yes interim-update=5m
+
+# Interface Configuration
+{% for interface in interfaces %}
+/interface {{ interface.type }} set [ find default-name={{ interface.default_name }} ] name="{{ interface.name }}" {% if interface.mtu %}mtu={{ interface.mtu }} {% endif %}{% if interface.mac %}mac-address={{ interface.mac }} {% endif %}
+{% endfor %}
+
+# Bridge Configuration (for PPPoE)
+/interface bridge add name=bridge-pppoe protocol-mode=none
+{% for port in bridge_ports %}
+/interface bridge port add bridge=bridge-pppoe interface={{ port }}
+{% endfor %}
+
+# PPPoE Server
+/interface pppoe-server server add service-name=pppoe_service interface=bridge-pppoe default-profile=default_10M authentication=mschap2,chap,pap keepalime-timeout=60 max-mru=1480 max-mtu=1480 mrru=disabled one-session-per-host=yes
+
+# Firewall - Basic Protection
+/ip firewall filter
+add chain=input action=accept connection-state=established,related comment="Allow established/related"
+add chain=input action=accept protocol=icmp comment="Allow ICMP"
+add chain=input action=accept dst-port=22,8728,8729 protocol=tcp src-address-list=management_ips comment="Allow management access"
+add chain=input action=drop comment="Drop all other input"
+
+# Firewall - NAT
+/ip firewall nat
+add chain=srcnat action=masquerade out-interface={{ wan_interface }} comment="Masquerade LAN to WAN"
+
+# Address Lists for Management
+/ip firewall address-list
+{% for mgmt_ip in management_ips %}
+add address={{ mgmt_ip }} list=management_ips comment="Management IP"
+{% endfor %}
+
+# Logging
+/system logging action add name=disk_log target=disk disk-file-name=routeros_log disk-lines-per-file=10000
+/system logging add action=disk_log topics=info,error,warning,critical
+/system logging add action=disk_log topics=pppoe,ppp,radius
+
+# SNMP (optional)
+{% if snmp_enabled %}
+/snmp community add name="{{ snmp_community | default('public') }}" addresses={{ snmp_allowed_ips | default('10.10.0.0/24') }} read-access=yes
+/snmp set enabled=yes contact="{{ snmp_contact | default('NOC') }}" location="{{ snmp_location | default('Data Center') }}"
+{% endif %}
+
+# RouterOS Auto-Update (security)
+/system package update set channel=stable
+
+# Backup Scheduler
+/system scheduler add name=daily_backup start-time=02:00:00 interval=1d on-event="/system backup save name=backup_\$[/system clock get date] password=\"{{ backup_password }}\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon
+
+# ==============================================================================
+# End of MikroTik RouterOS v7 Golden Config
+# ==============================================================================

@@ -1,0 +1,172 @@
+# ==============================================================================
+# Multi-Vendor Interoperability Lab - Containerlab Topology
+# Simulates 6 vendor BNG/OLT devices + FreeRADIUS + Citus PostgreSQL
+# ==============================================================================
+
+name: multi-vendor-interop
+
+topology:
+  nodes:
+    # FreeRADIUS Server (Primary AAA)
+    freeradius:
+      kind: linux
+      image: freeradius/freeradius-server:3.2.6
+      binds:
+        - ../../infra/freeradius:/etc/freeradius/3.0
+        - ./scripts:/scripts
+      env:
+        DB_PASSWORD: "test_password"
+      exec:
+        - radiusd -X -f
+
+    # PostgreSQL Citus Coordinator
+    citus_master:
+      kind: linux
+      image: citusdata/citus:16.0
+      env:
+        POSTGRES_DB: isp_bss_oss
+        POSTGRES_USER: isp_admin
+        POSTGRES_PASSWORD: "test_password"
+      binds:
+        - ./sql:/docker-entrypoint-initdb.d
+      ports:
+        - "5432:5432"
+
+    # Redis 7 for Fast-Path
+    redis:
+      kind: linux
+      image: redis:7-alpine
+      ports:
+        - "6379:6379"
+
+    # MikroTik CHR (RouterOS v7)
+    mikrotik-bng:
+      kind: vr-mikrotik_chr
+      image: mikrotik/chr:7.15.3
+      licenses: ../../licenses/mikrotik.chr.license
+      startup-config: ./configs/mikrotik/bootstrap.rsc
+      ports:
+        - "8728:8728"  # API
+        - "8729:8729"  # API-SSL
+        - "1812:1812/udp"  # RADIUS Auth
+        - "1813:1813/udp"  # RADIUS Acct
+        - "3799:3799/udp"  # CoA
+
+    # Cisco IOS-XE (CSR1000v)
+    cisco-bng:
+      kind: vr-iosxev
+      image: cisco/csr1000v:17.12.01
+      startup-config: ./configs/cisco/ios_xe_bng.cfg
+      ports:
+        - "1814:1812/udp"  # RADIUS Auth (alt port)
+        - "1815:1813/udp"  # RADIUS Acct (alt port)
+        - "3800:3799/udp"  # CoA (alt port)
+        - "830:830"        # NETCONF
+        - "2222:22"        # SSH
+
+    # Huawei VRP (NE40E Simulator)
+    huawei-bng:
+      kind: linux
+      image: huawei/vrp-simulator:8.190
+      startup-config: ./configs/huawei/vrp_me60.cfg
+      ports:
+        - "1816:1812/udp"
+        - "1817:1813/udp"
+        - "3801:3799/udp"
+        - "831:830"
+        - "2223:22"
+
+    # Juniper Junos (vMX)
+    juniper-bng:
+      kind: vr-junos
+      image: juniper/vmx:23.2R1
+      startup-config: ./configs/juniper/junos_bng.conf
+      ports:
+        - "1818:1812/udp"
+        - "1819:1813/udp"
+        - "3802:3799/udp"
+        - "832:830"
+        - "2224:22"
+
+    # Accel-PPP (Linux BNG)
+    accel-ppp-bng:
+      kind: linux
+      image: accel-ppp/accel-ppp:1.12.0
+      binds:
+        - ./configs/accel-ppp/accel-ppp.conf:/etc/accel-ppp.conf
+      ports:
+        - "1820:1812/udp"
+        - "1821:1813/udp"
+        - "3803:3799/udp"
+        - "2225:22"
+        - "2001:2001"  # CLI
+
+    # OLT Simulator (ZTE/VSOL style)
+    olt-tr069:
+      kind: linux
+      image: zte/olt-simulator:latest
+      startup-config: ./configs/olt/olt_config.cfg
+      ports:
+        - "1822:1812/udp"
+        - "1823:1813/udp"
+        - "3804:3799/udp"
+        - "7557:7557"  # TR-069
+        - "2226:22"
+
+    # GenieACS (TR-069 ACS)
+    genieacs:
+      kind: linux
+      image: genieacs/genieacs:1.2.13
+      env:
+        MONGO_URL: mongodb://mongo:27017/genieacs
+      ports:
+        - "7557:7557"
+        - "7547:7547"  # CWMP
+        - "3000:3000"  # NBI
+
+    # MongoDB for GenieACS
+    mongo:
+      kind: linux
+      image: mongo:6
+      ports:
+        - "27017:27017"
+
+    # Test Runner / NOC Simulator
+    test-runner:
+      kind: linux
+      image: python:3.12-slim
+      binds:
+        - ../../scripts:/scripts
+        - ../../backend:/app
+      working_dir: /scripts
+      exec:
+        - sleep infinity
+
+  links:
+    # All BNGs connect to FreeRADIUS
+    - endpoints: ["freeradius:eth1", "mikrotik-bng:eth1"]
+    - endpoints: ["freeradius:eth2", "cisco-bng:eth1"]
+    - endpoints: ["freeradius:eth3", "huawei-bng:eth1"]
+    - endpoints: ["freeradius:eth4", "juniper-bng:eth1"]
+    - endpoints: ["freeradius:eth5", "accel-ppp-bng:eth1"]
+    - endpoints: ["freeradius:eth6", "olt-tr069:eth1"]
+
+    # FreeRADIUS to Database
+    - endpoints: ["freeradius:eth7", "citus_master:eth1"]
+    - endpoints: ["freeradius:eth8", "redis:eth1"]
+
+    # Test runner to all devices
+    - endpoints: ["test-runner:eth1", "mikrotik-bng:eth2"]
+    - endpoints: ["test-runner:eth2", "cisco-bng:eth2"]
+    - endpoints: ["test-runner:eth3", "huawei-bng:eth2"]
+    - endpoints: ["test-runner:eth4", "juniper-bng:eth2"]
+    - endpoints: ["test-runner:eth5", "accel-ppp-bng:eth2"]
+    - endpoints: ["test-runner:eth6", "olt-tr069:eth2"]
+    - endpoints: ["test-runner:eth7", "genieacs:eth1"]
+
+    # OLT to GenieACS
+    - endpoints: ["olt-tr069:eth3", "genieacs:eth2"]
+
+mgmt:
+  network: clab-mgmt
+  ipv4-subnet: 172.20.20.0/24

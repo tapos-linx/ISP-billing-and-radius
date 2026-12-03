@@ -42,10 +42,10 @@ return new class extends Migration
         if (DB::getDriverName() === 'pgsql') {
             try {
                 $hasCitus = DB::selectOne("SELECT 1 FROM pg_proc WHERE proname = 'create_reference_table'");
-if ($hasCitus) {
-    DB::statement("SELECT create_reference_table('ledger_accounts')");
-}
-            } catch (\Throwable) {
+                if ($hasCitus) {
+                    DB::statement("SELECT create_reference_table('ledger_accounts')");
+                }
+            } catch (Throwable) {
                 // Already a reference table or non-Citus PostgreSQL node
             }
         }

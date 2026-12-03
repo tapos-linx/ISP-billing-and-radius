@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Radius;
 
+use App\Models\Nas;
+use App\Models\Subscriber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use RuntimeException;
@@ -13,6 +15,7 @@ use Throwable;
  * Stage 8 Vertical Slice 1:
  * Atomically synchronizes Citus subscriber state to FreeRADIUS (radcheck, radreply)
  * and warms the Redis 7 Fast-Path cache (<0.4ms auth lookup).
+ * Phase 2: Multi-vendor VSA mapping based on NAS vendor_type.
  */
 final class RadiusSyncService
 {
@@ -24,13 +27,15 @@ final class RadiusSyncService
 
     /**
      * Sync subscriber credentials, rate-limit, and pool to Citus + Redis.
+     * Uses multi-vendor VSA mapping based on the subscriber's NAS vendor_type.
      *
      * @param array{
      *   subscriber_id: string,
      *   username: string,
      *   password: string,
      *   rate_limit: string,
-     *   status: string
+     *   status: string,
+     *   nas_id?: int
      * } $subscriber
      */
     public function syncSubscriber(array $subscriber): void
@@ -43,7 +48,19 @@ final class RadiusSyncService
         $isActive = ($subscriber['status'] ?? 'active') === 'active';
         $targetPool = $isActive ? self::ACTIVE_POOL : self::WALLED_GARDEN_POOL;
 
-        DB::transaction(function () use ($subscriber, $username, $targetPool): void {
+        // Get NAS to determine vendor type for VSA mapping
+        $nasId = $subscriber['nas_id'] ?? null;
+        $vendorType = 'mikrotik';
+        if ($nasId) {
+            $nas = Nas::query()->where('id', $nasId)->first();
+            if ($nas) {
+                $vendorType = $nas->getDriverVendorType();
+            }
+        }
+
+        $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $subscriber['rate_limit'], $targetPool);
+
+        DB::transaction(function () use ($subscriber, $username, $vsaAttributes): void {
             $subId = $subscriber['subscriber_id'];
 
             // 1. Upsert Cleartext-Password in co-located radcheck (128 shards on subscriber_id)
@@ -63,20 +80,23 @@ final class RadiusSyncService
                 ]);
             }
 
-            // 2. Upsert Mikrotik-Rate-Limit in co-located radreply
-            $updatedRate = DB::table('radreply')
+            // 2. Upsert vendor-specific rate-limit attributes in co-located radreply
+            // First, delete existing vendor-specific rate attributes for this subscriber
+            $rateAttributes = ['Mikrotik-Rate-Limit', 'cisco-avpair', 'Huawei-Input-Average-Rate', 'Huawei-Output-Average-Rate', 'ERX-Ingress-Policy-Name', 'ERX-Egress-Policy-Name', 'Accel-Rate-Limit'];
+            DB::table('radreply')
                 ->where('subscriber_id', $subId)
                 ->where('username', $username)
-                ->where('attribute', 'Mikrotik-Rate-Limit')
-                ->update(['op' => ':=', 'value' => $subscriber['rate_limit']]);
+                ->whereIn('attribute', $rateAttributes)
+                ->delete();
 
-            if ($updatedRate === 0) {
+            // Insert new vendor-specific attributes
+            foreach ($vsaAttributes as $attr) {
                 DB::table('radreply')->insert([
                     'subscriber_id' => $subId,
                     'username' => $username,
-                    'attribute' => 'Mikrotik-Rate-Limit',
-                    'op' => ':=',
-                    'value' => $subscriber['rate_limit'],
+                    'attribute' => $attr['attribute'],
+                    'op' => $attr['op'],
+                    'value' => $attr['value'],
                 ]);
             }
 
@@ -99,24 +119,44 @@ final class RadiusSyncService
         });
 
         // 4. Refresh Redis 7 Fast-Path cache outside DB lock
-        $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool);
+        $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool, $vendorType);
+    }
+
+    /**
+     * Build vendor-specific RADIUS reply attributes based on vendor type.
+     *
+     * @return array<int, array{attribute: string, op: string, value: string}>
+     */
+    private function buildVendorReplyAttributes(string $vendorType, string $rateLimit, string $pool): array
+    {
+        $multiVendorVsa = app(\App\Services\Radius\MultiVendorVsaService::class);
+        return $multiVendorVsa->formatVendorReply($vendorType, $rateLimit, $pool);
     }
 
     public function refreshFastPathCache(
         string $username,
         string $password,
         string $rateLimit,
-        string $framedPool
+        string $framedPool,
+        string $vendorType = 'mikrotik'
     ): void {
         try {
-            $payload = json_encode([
+            $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $rateLimit, $framedPool);
+
+            // Build cache payload with vendor-specific attributes
+            $payload = [
                 'password' => $password,
-                'Mikrotik-Rate-Limit' => $rateLimit,
                 'Framed-Pool' => $framedPool,
                 'Acct-Interim-Interval' => 300,
-            ], JSON_THROW_ON_ERROR);
+                'vendor_type' => $vendorType,
+            ];
 
-            Redis::setex("radius:auth:{$username}", self::CACHE_TTL_SECONDS, $payload);
+            // Add vendor-specific rate attributes to cache
+            foreach ($vsaAttributes as $attr) {
+                $payload[$attr['attribute']] = $attr['value'];
+            }
+
+            Redis::setex("radius:auth:{$username}", self::CACHE_TTL_SECONDS, json_encode($payload, JSON_THROW_ON_ERROR));
         } catch (Throwable $e) {
             // Log warning; FreeRADIUS falls back to rlm_sql (<10ms) if Redis is warming
             logger()->warning('Redis Fast-Path cache refresh failed', [
@@ -124,5 +164,21 @@ final class RadiusSyncService
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Sync subscriber by model instance with full NAS context.
+     */
+    public function syncSubscriberModel(Subscriber $subscriber): void
+    {
+        $nasId = $subscriber->nas_id ?? null;
+        $this->syncSubscriber([
+            'subscriber_id' => $subscriber->subscriber_id,
+            'username' => $subscriber->username,
+            'password' => $subscriber->password ?? '',
+            'rate_limit' => $subscriber->rate_limit ?? '20M/20M',
+            'status' => $subscriber->status ?? 'active',
+            'nas_id' => $nasId,
+        ]);
     }
 }

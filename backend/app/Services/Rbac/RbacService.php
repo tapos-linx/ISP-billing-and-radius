@@ -3,13 +3,12 @@
 declare(strict_types=1);
 
 namespace App\Services\Rbac;
-
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Phase 6: Role-Based Access Control (RBAC) & Granular Permission Engine
- * Defines carrier roles: SuperAdmin, TenantAdmin, NocEngineer, Reseller, BillingClerk.
+ * Defines carrier roles: SuperAdmin, TenantAdmin, NocEngineer, ResellerAgent, BillingAuditor, BillingClerk.
  * Validates role-to-permission mapping and strictly blocks cross-tenant resource tampering.
  */
 class RbacService
@@ -20,7 +19,9 @@ class RbacService
 
     public const ROLE_NOC_ENGINEER = 'NocEngineer';
 
-    public const ROLE_RESELLER = 'Reseller';
+    public const ROLE_RESELLER_AGENT = 'ResellerAgent';
+
+    public const ROLE_BILLING_AUDITOR = 'BillingAuditor';
 
     public const ROLE_BILLING_CLERK = 'BillingClerk';
 
@@ -40,30 +41,51 @@ class RbacService
             'invoices.create',
             'invoices.settle',
             'payments.view',
+            'payments.refund',
             'ip_pools.view',
+            'ip_pools.manage',
             'radius.coa',
             'radius.view_sessions',
+            'nas.view',
+            'nas.manage',
             'reports.vat',
             'reports.btrc',
+            'reports.audit',
             'users.view',
             'users.manage',
+            'config.push',
+            'config.drift_check',
         ],
         self::ROLE_NOC_ENGINEER => [
             'subscribers.view',
+            'subscribers.update',  // For bandwidth changes, disconnections
             'radius.coa',
             'radius.view_sessions',
-            'nas.manage',
             'nas.view',
+            'nas.manage',
             'ip_pools.view',
             'metrics.view',
+            'config.drift_check',
+            'config.push',  // Emergency config push
         ],
-        self::ROLE_RESELLER => [
+        self::ROLE_RESELLER_AGENT => [
             'subscribers.view',
             'subscribers.create',
             'subscribers.update',
             'invoices.view',
+            'invoices.create',
             'payments.view',
             'ip_pools.view',
+            'reports.reseller',  // Reseller-specific reports
+        ],
+        self::ROLE_BILLING_AUDITOR => [
+            'subscribers.view',
+            'invoices.view',
+            'payments.view',
+            'reports.vat',
+            'reports.btrc',
+            'reports.audit',  // Full audit trail access
+            'reports.compliance',  // BTRC, VAT compliance reports
         ],
         self::ROLE_BILLING_CLERK => [
             'subscribers.view',
@@ -135,5 +157,21 @@ class RbacService
         }
 
         return false;
+    }
+
+    /**
+     * Get all permissions for a role.
+     */
+    public function getPermissions(string $role): array
+    {
+        return self::ROLE_PERMISSIONS[$role] ?? [];
+    }
+
+    /**
+     * Get all available roles.
+     */
+    public function getRoles(): array
+    {
+        return array_keys(self::ROLE_PERMISSIONS);
     }
 }

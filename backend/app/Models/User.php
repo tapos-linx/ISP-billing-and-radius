@@ -72,17 +72,22 @@ class User extends Authenticatable
         return $this->role === RbacService::ROLE_TENANT_ADMIN;
     }
 
-    public function isNoc(): bool
+    public function isNocEngineer(): bool
     {
         return $this->role === RbacService::ROLE_NOC_ENGINEER;
     }
 
-    public function isReseller(): bool
+    public function isResellerAgent(): bool
     {
-        return $this->role === RbacService::ROLE_RESELLER;
+        return $this->role === RbacService::ROLE_RESELLER_AGENT;
     }
 
-    public function isBilling(): bool
+    public function isBillingAuditor(): bool
+    {
+        return $this->role === RbacService::ROLE_BILLING_AUDITOR;
+    }
+
+    public function isBillingClerk(): bool
     {
         return $this->role === RbacService::ROLE_BILLING_CLERK;
     }

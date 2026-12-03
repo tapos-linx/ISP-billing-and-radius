@@ -1,0 +1,103 @@
+# ==============================================================================
+# Linux Accel-PPP BNG Configuration Template
+# Parameterized for automated provisioning via Ansible / Jinja2
+# ==============================================================================
+
+[modules]
+log_file
+log_syslog
+#log_tcp
+pppoe
+auth_chap_md5
+auth_chap_msv1
+auth_chap_msv2
+auth_pap
+ippool
+radius
+sigchld
+chap-secrets
+shaper
+net-snmp
+
+[core]
+log-fail-reason=1
+thread-count={{ thread_count | default(4) }}
+
+[ppp]
+verbose=1
+min-mtu=1280
+mtu=1492
+mru=1492
+accept-user-dns=1
+ccp=0
+sid-case=upper
+check-ip=0
+mppe=require
+ipv4=require
+ipv6={{ ipv6_enabled | default('deny') }}
+ipv6-pool={{ ipv6_pool | default('') }}
+
+[auth]
+any-local=1
+dns1={{ dns_primary | default('8.8.8.8') }}
+dns2={{ dns_secondary | default('8.8.4.4') }}
+
+[pppoe]
+verbose=1
+interface={{ pppoe_interface | default('eth1') }}
+service-name={{ service_name | default('ISP-PPPoE') }}
+ac-name={{ ac_name | default('Accel-PPP-BNG-01') }}
+pado-delay={{ pado_delay | default('0') }}
+#pado-delay=0,100:100,200:200,-1:500
+sessions-limit={{ sessions_limit | default(10000) }}
+attr-prefix=PPPD-
+
+[radius]
+server={{ radius_server }},{{ radius_secret }},1812,1813
+auth-timeout={{ auth_timeout | default(3) }}
+auth-retry={{ auth_retry | default(2) }}
+acct-timeout={{ acct_timeout | default(3) }}
+acct-retry={{ acct_retry | default(2) }}
+dae-server={{ nas_loopback_ip }}:3799,{{ radius_secret }}
+nas-identifier={{ nas_shortname }}
+nas-ip-address={{ nas_loopback_ip }}
+gw-unicast-arp=1
+filter-quirks=avp-name
+dictionary=/usr/local/share/accel-ppp/radius/dictionary
+
+[client-ip-pool]
+{% for pool in ip_pools %}
+{{ pool.name }}=\
+    gw={{ pool.gateway }},\
+    range={{ pool.start_ip }}-{{ pool.end_ip }}
+{% endfor %}
+
+[shaper]
+verbose=1
+down-burst-factor=1.1
+up-burst-factor=1.1
+latency=50
+cburst=1500
+ipr=1
+quantum=1500
+r2q=10
+
+[snmp]
+master-agent=1
+agentx-path=/var/run/agentx.socket
+
+[cli]
+verbose=1
+tcp=127.0.0.1:2001
+password={{ cli_password | default('accel_cli_secret') }}
+
+[log]
+log-file=/var/log/accel-ppp/accel-ppp.log
+syslog=accel-ppp
+copy=1
+level=3
+# 1-emerg, 2-alert, 3-crit, 4-err, 5-warn, 6-notice, 7-info, 8-debug
+
+# ==============================================================================
+# End of Linux Accel-PPP BNG Configuration Template
+# ==============================================================================

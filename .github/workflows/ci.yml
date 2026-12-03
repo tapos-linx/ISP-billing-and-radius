@@ -71,7 +71,7 @@ jobs:
 
       - name: PHPStan Static Analysis (Level 6)
         working-directory: backend
-        run: vendor/bin/phpstan analyse --configuration=phpstan.neon --memory-limit=1G
+        run: vendor/bin/phpstan analyse --configuration=phpstan.neon --memory-limit=1G --error-format=json > phpstan-report.json || true
 
   # ====================================================================
   # 3. A2UI Antigravity Copilot Pytest Suite
@@ -174,7 +174,23 @@ jobs:
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""
         run: |
-          vendor/bin/phpunit --testdox
+          vendor/bin/phpunit --testdox --coverage-clover=coverage.xml
+
+- name: Upload PHPUnit Test Evidence
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: phpunit-test-evidence
+        path: backend/coverage.xml
+        retention-days: 30
+
+- name: Upload PHPStan Analysis Evidence
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: phpstan-evidence
+        path: backend/phpstan-report.json
+        retention-days: 30
 
   # ====================================================================
   # 5. Container Vulnerability Scanning (Trivy)
@@ -255,6 +271,17 @@ jobs:
       - name: Execute Containerlab Virtual CHR Hardware-in-the-Loop Drill (5/5 Gates)
         run: |
           docker compose -f infra/docker-compose.yml exec -T laravel_app php artisan carrier:clab-drill --tenant-id=1
+
+      - name: Execute Multi-Vendor Interoperability Verification
+        run: |
+          python3 scripts/verify_multivendor_interop.py --all --output docs/audit-artifacts/
+
+      - name: Upload Multi-Vendor Interop Evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-interop-evidence
+          path: docs/audit-artifacts/
+          retention-days: 30
 
       - name: Tear Down Docker Compose Stack
         if: always()

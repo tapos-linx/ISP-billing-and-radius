@@ -1,0 +1,100 @@
+---
+# ==============================================================================
+# Multi-Vendor Config Drift Check Playbook
+# Compares running configuration with golden template
+# ==============================================================================
+
+- name: Check Configuration Drift
+  hosts: all
+  gather_facts: false
+  vars:
+    dry_run: "{{ lookup('env', 'DRY_RUN') | default('true', true) | bool }}"
+    golden_config_path: "{{ playbook_dir }}/../golden-configs"
+
+  tasks:
+    - name: Get running config - MikroTik
+      community.network.routeros_command:
+        commands: /export terse
+      register: running_config
+      when: vendor_type == 'mikrotik'
+
+    - name: Get running config - Cisco
+      cisco.ios.ios_command:
+        commands: show running-config
+      register: running_config
+      when: vendor_type == 'cisco'
+
+    - name: Get running config - Huawei
+      community.network.vrp_command:
+        commands: display current-configuration
+      register: running_config
+      when: vendor_type == 'huawei'
+
+    - name: Get running config - Juniper
+      junipernetworks.junos.junos_command:
+        commands: show configuration | display set
+      register: running_config
+      when: vendor_type == 'juniper'
+
+    - name: Get running config - Accel-PPP
+      ansible.builtin.slurp:
+        src: /etc/accel-ppp.conf
+      register: running_config
+      when: vendor_type == 'accel_ppp'
+
+    - name: Get running config - OLT
+      ansible.builtin.raw: display current-configuration
+      register: running_config
+      when: vendor_type == 'olt_tr069'
+
+    - name: Render golden template
+      ansible.builtin.template:
+        src: "{{ golden_config_path }}/{{ vendor_type }}/{{ template_file }}"
+        dest: "/tmp/golden_{{ inventory_hostname }}.conf"
+      vars:
+        template_file: "{{ 'routeros_v7.j2' if vendor_type == 'mikrotik' else 'ios_xe_bng.j2' if vendor_type == 'cisco' else 'vrp_me60.j2' if vendor_type == 'huawei' else 'junos_bng.j2' if vendor_type == 'juniper' else 'accel-ppp.conf.j2' if vendor_type == 'accel_ppp' else 'olt_config.j2' }}"
+      register: golden_config
+
+    - name: Compare configs (diff)
+      ansible.builtin.command: diff -u /tmp/golden_{{ inventory_hostname }}.conf /tmp/running_{{ inventory_hostname }}.conf
+      register: config_diff
+      ignore_errors: true
+      changed_when: config_diff.rc == 1
+      failed_when: config_diff.rc > 1
+
+    - name: Report drift results
+      ansible.builtin.debug:
+        msg: |
+          Drift Check for {{ inventory_hostname }} ({{ vendor_type }}):
+          {% if config_diff.rc == 0 %}
+          ✅ NO DRIFT - Configuration matches golden template
+          {% elif config_diff.rc == 1 %}
+          ⚠️ DRIFT DETECTED:
+          {{ config_diff.stdout }}
+          {% else %}
+          ❌ ERROR comparing configs: {{ config_diff.stderr }}
+          {% endif %}
+      when: not dry_run
+
+    - name: Dry Run - Show drift check plan
+      ansible.builtin.debug:
+        msg: "[DRY_RUN] Would check drift for {{ inventory_hostname }} ({{ vendor_type }})"
+      when: dry_run
+
+    - name: Save drift report
+      ansible.builtin.copy:
+        content: |
+          Drift Report for {{ inventory_hostname }} ({{ vendor_type }})
+          Generated: {{ ansible_date_time.iso8601 }}
+          {% if config_diff.rc == 0 %}
+          Status: NO DRIFT
+          {% elif config_diff.rc == 1 %}
+          Status: DRIFT DETECTED
+          Diff:
+          {{ config_diff.stdout }}
+          {% else %}
+          Status: ERROR
+          Error: {{ config_diff.stderr }}
+          {% endif %}
+        dest: "{{ playbook_dir }}/../../docs/audit-artifacts/drift_{{ inventory_hostname }}_{{ ansible_date_time.iso8601 }}.txt"
+      when: not dry_run and config_diff is defined

@@ -1,0 +1,84 @@
+---
+# ==============================================================================
+# Multi-Vendor Config Rollback Playbook
+# Restores previous configuration from backup
+# ==============================================================================
+
+- name: Rollback BNG Configuration
+  hosts: all
+  gather_facts: false
+  vars:
+    dry_run: "{{ lookup('env', 'DRY_RUN') | default('true', true) | bool }}"
+
+  tasks:
+    - name: MikroTik Rollback
+      block:
+        - name: Restore MikroTik backup
+          community.network.routeros_command:
+            commands:
+              - /system backup load name=pre_push_backup
+          when: vendor_type == 'mikrotik'
+
+        - name: Verify MikroTik rollback
+          community.network.routeros_command:
+            commands:
+              - /system identity print
+          register: verify
+          when: vendor_type == 'mikrotik'
+      when: not dry_run
+
+    - name: Cisco IOS-XE Rollback
+      block:
+        - name: Configure replace (rollback)
+          cisco.ios.ios_config:
+            src: "rollback_configs/cisco_{{ inventory_hostname }}.cfg"
+            replace: config
+          when: vendor_type == 'cisco'
+      when: not dry_run
+
+    - name: Huawei VRP Rollback
+      block:
+        - name: Load Huawei backup
+          community.network.vrp_command:
+            commands:
+              - startup saved-configuration flash:/pre_push_backup.cfg
+          when: vendor_type == 'huawei'
+      when: not dry_run
+
+    - name: Juniper Junos Rollback
+      block:
+        - name: Rollback to previous commit
+          junipernetworks.junos.junos_config:
+            rollback: 1
+          when: vendor_type == 'juniper'
+      when: not dry_run
+
+    - name: Accel-PPP Rollback
+      block:
+        - name: Restore Accel-PPP config
+          ansible.builtin.copy:
+            src: "rollback_configs/accel-ppp_{{ inventory_hostname }}.conf"
+            dest: "/etc/accel-ppp.conf"
+          notify: restart accel-ppp
+          when: vendor_type == 'accel_ppp'
+      when: not dry_run
+
+    - name: OLT TR-069 Rollback
+      block:
+        - name: Load OLT backup
+          ansible.builtin.raw: |
+            startup saved-configuration flash:/pre_push_backup.cfg
+          when: vendor_type == 'olt_tr069'
+      when: not dry_run
+
+    - name: Dry Run - Show rollback plan
+      ansible.builtin.debug:
+        msg: "[DRY_RUN] Would rollback {{ inventory_hostname }} ({{ vendor_type }})"
+      when: dry_run
+
+  handlers:
+    - name: restart accel-ppp
+      ansible.builtin.service:
+        name: accel-ppp
+        state: restarted
+      when: not dry_run

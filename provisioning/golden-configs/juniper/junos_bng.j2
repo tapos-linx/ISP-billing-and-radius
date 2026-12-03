@@ -1,0 +1,280 @@
+## ==============================================================================
+## Juniper Junos MX/BNG Golden Config Template
+## Parameterized for automated provisioning via Ansible/Netmiko
+## ==============================================================================
+
+system {
+    host-name {{ nas_shortname }};
+    time-zone {{ timezone | default('Asia/Dhaka') }};
+    root-authentication {
+        encrypted-password "{{ root_password_hash }}";
+    }
+    login {
+        user admin {
+            uid 2000;
+            class super-user;
+            authentication {
+                encrypted-password "{{ admin_password_hash }}";
+            }
+        }
+    }
+    services {
+        ssh {
+            root-login allow;
+            protocol-version v2;
+            connection-limit 10;
+            rate-limit 5;
+        }
+        netconf {
+            ssh;
+        }
+        snmp {
+            {% if snmp_enabled %}
+            location "{{ snmp_location | default('Data Center') }}";
+            contact "{{ snmp_contact | default('NOC') }}";
+            community {{ snmp_community | default('public') }} {
+                authorization read-only;
+                clients {
+                    {% for mgmt_ip in management_ips %}
+                    {{ mgmt_ip }};
+                    {% endfor %}
+                }
+            }
+            trap-group NOC {
+                categories { link; startup; chassis; }
+                targets { {{ log_server | default('10.10.10.10') }}; }
+            }
+            {% endif %}
+        }
+    }
+    ntp {
+        server { {{ ntp_primary | default('203.112.112.112') }}; {{ ntp_secondary | default('203.112.112.222') }}; }
+    }
+    syslog {
+        host {{ log_server | default('10.10.10.10') }} {
+            port 514;
+            facility any;
+            any info;
+        }
+    }
+    archival {
+        configuration {
+            transfer-on-commit;
+            archive-sites { "scp://user@{{ archive_server }}/configs/{{ nas_shortname }}" password "{{ archive_password }}"; }
+        }
+    }
+}
+
+# RADIUS Configuration
+access {
+    radius-server {{ radius_server }} {
+        port 1812;
+        secret "{{ radius_secret }}";
+        timeout 3;
+        retry 2;
+        source-address {{ nas_loopback_ip }};
+    }
+    profile RADIUS_PROFILE {
+        authentication-server { {{ radius_server }}; }
+        accounting-server { {{ radius_server }}; }
+        accounting {
+            order radius;
+            accounting-stop-on-failure;
+            accounting-stop-on-access-deny;
+            immediate-update;
+            update-interval 5;
+            statistics volume-time;
+        }
+    }
+    # CoA Configuration
+    radius-server coa {
+        port 3799;
+        client {{ nas_loopback_ip }} {
+            secret "{{ radius_secret }}";
+        }
+    }
+}
+
+# Dynamic Profiles for Subscribers
+dynamic-profiles {
+    {{ dynamic_profile_name | default('PPPOE_SUB_PROFILE') }} {
+        interfaces {
+            "$junos-interface-ifd-name" {
+                unit "$junos-interface-unit" {
+                    family inet {
+                        unnumbered-address lo0.0;
+                    }
+                }
+            }
+        }
+        routing-instances {
+            "$junos-routing-instance" {
+                interface "$junos-interface-ifd-name". "$junos-interface-unit";
+            }
+        }
+    }
+    {% for profile in service_profiles %}
+    {{ profile.name }} {
+        interfaces {
+            "$junos-interface-ifd-name" {
+                unit "$junos-interface-unit" {
+                    family inet {
+                        filter {
+                            input {{ profile.input_filter }};
+                            output {{ profile.output_filter }};
+                        }
+                        unnumbered-address lo0.0;
+                    }
+                }
+            }
+        }
+    }
+    {% endfor %}
+}
+
+# Firewall Filters (Policers)
+firewall {
+    {% for policer in policers %}
+    policer {{ policer.name }} {
+        if-exceeding {
+            bandwidth-limit {{ policer.bandwidth_bps }};
+            burst-size-limit {{ policer.burst | default(8000) }};
+        }
+        then discard;
+    }
+    {% endfor %}
+    family inet {
+        {% for filter in filters %}
+        filter {{ filter.name }} {
+            term {{ filter.term }} {
+                from {
+                    {% if filter.protocol %}protocol {{ filter.protocol }}{% endif %}
+                    {% if filter.port %}port {{ filter.port }}{% endif %}
+                }
+                then {
+                    {% if filter.policer %}policer {{ filter.policer }}{% endif %}
+                    {% if filter.action %}{{ filter.action }}{% endif %}
+                }
+            }
+        }
+        {% endfor %}
+    }
+}
+
+# Interfaces
+interfaces {
+    {% for interface in interfaces %}
+    {{ interface.name }} {
+        description "{{ interface.description }}";
+        {% if interface.mtu %}mtu {{ interface.mtu }}{% endif %}
+        {% if interface.encapsulation %}encapsulation {{ interface.encapsulation }}{% endif %}
+        {% if interface.vlan_tagging %}vlan-tagging{% endif %}
+        {% for unit in interface.units %}
+        unit {{ unit.unit_id }} {
+            description "{{ unit.description }}";
+            {% if unit.vlan_id %}vlan-id {{ unit.vlan_id }}{% endif %}
+            {% if unit.family_inet %}
+            family inet {
+                {% if unit.address %}address {{ unit.address }}{% endif %}
+                {% if unit.unnumbered %}unnumbered-address lo0.0{% endif %}
+                {% if unit.filter_input %}filter { input {{ unit.filter_input }}; }{% endif %}
+                {% if unit.filter_output %}filter { output {{ unit.filter_output }}; }{% endif %}
+            }
+            {% endif %}
+            {% if unit.pppoe %}
+            pppoe-options {
+                underlying-interface {{ unit.underlying_interface }};
+                server;
+            }
+            {% endif %}
+        }
+        {% endfor %}
+    }
+    {% endfor %}
+    lo0 {
+        unit 0 {
+            family inet {
+                address {{ nas_loopback_ip }}/32;
+            }
+            family inet6 {
+                address {{ nas_loopback_ipv6 | default('::1/128') }};
+            }
+        }
+    }
+}
+
+# Routing Instances (VRFs for multi-tenancy)
+{% for vrf in vrfs %}
+routing-instances {
+    {{ vrf.name }} {
+        instance-type vrf;
+        interface {{ vrf.interfaces | join(', ') }};
+        route-distinguisher {{ vrf.rd }};
+        vrf-target { {{ vrf.rt_export }}; {{ vrf.rt_import }}; };
+        protocols {
+            pppoe {
+                interface {{ vrf.pppoe_interface }};
+            }
+        }
+    }
+}
+{% endfor %}
+
+# Access Configuration (PPPoE)
+access {
+    pppoe {
+        {% for iface in pppoe_interfaces %}
+        interface {{ iface.name }} {
+            underlying-interface {{ iface.underlying }};
+            dynamic-profile {{ iface.dynamic_profile | default('PPPOE_SUB_PROFILE') }};
+            service-name-table {{ iface.service_table | default('DEFAULT') }};
+            max-sessions {{ iface.max_sessions | default(8000) }};
+            max-sessions-vsa ignore;
+            duplicate-protection;
+            client-idle-timeout 180;
+        }
+        {% endfor %}
+    }
+}
+
+# IP Address Assignment Pools
+access {
+    address-assignment {
+        pool {{ pool_name | default('PPPOE_POOL') }} {
+            family inet {
+                network {{ pool_network }};
+                range {{ pool_range_name }} {
+                    low {{ pool_low }};
+                    high {{ pool_high }};
+                }
+                dhcp-attributes {
+                    router { {{ pool_gateway }}; }
+                    dns-server { {{ pool_dns | join('; ') }}; }
+                    lease-time {{ pool_lease | default(86400) }};
+                }
+            }
+        }
+    }
+}
+
+# Class of Service (CoS)
+class-of-service {
+    {% for cos in cos_profiles %}
+    traffic-control-profiles {{ cos.name }} {
+        scheduler-map {{ cos.scheduler_map }};
+        shaping-rate {{ cos.shaping_rate }};
+        guaranteed-rate {{ cos.guaranteed_rate }};
+    }
+    {% endfor %}
+    interfaces {
+        {% for iface in cos_interfaces %}
+        {{ iface.name }} {
+            output-traffic-control-profile {{ iface.tcp_profile }};
+        }
+        {% endfor %}
+    }
+}
+
+# ==============================================================================
+# End of Juniper Junos MX/BNG Golden Config
+# ==============================================================================

@@ -34,7 +34,7 @@ return new class extends Migration
         if (DB::getDriverName() === 'pgsql') {
             try {
                 DB::statement("SELECT create_reference_table('billing_audit_logs');");
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 // Already a reference table or single-node PostgreSQL
             }
 

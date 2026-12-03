@@ -1,0 +1,78 @@
+---
+# ==============================================================================
+# Multi-Vendor Golden Config Push Playbook
+# Supports MikroTik, Cisco, Huawei, Juniper, and Accel-PPP
+# ==============================================================================
+
+- name: Push Golden Config to BNG Router
+  hosts: all
+  gather_facts: false
+  vars:
+    dry_run: "{{ lookup('env', 'DRY_RUN') | default('true', true) | bool }}"
+    backup_before_push: true
+
+  tasks:
+    # 1. Vendor-Specific Backup
+    - name: Backup current configuration
+      block:
+        - name: MikroTik Backup
+          community.network.routeros_command:
+            commands: /export file=pre_push_backup
+          when: vendor_type == 'mikrotik'
+
+        - name: Cisco IOS-XE Backup
+          cisco.ios.ios_command:
+            commands: show running-config
+          register: cisco_backup
+          when: vendor_type == 'cisco'
+
+        - name: Huawei VRP Backup
+          community.network.vrp_command:
+            commands: display current-configuration
+          register: huawei_backup
+          when: vendor_type == 'huawei'
+      when: backup_before_push and not dry_run
+
+    # 2. Template Rendering & Push
+    - name: Render and push golden config
+      block:
+        - name: MikroTik Golden Config
+          community.network.routeros_config:
+            src: "../golden-configs/mikrotik/routeros_v7.j2"
+          when: vendor_type == 'mikrotik'
+
+        - name: Cisco IOS-XE Golden Config
+          cisco.ios.ios_config:
+            src: "../golden-configs/cisco/ios_xe_bng.j2"
+          when: vendor_type == 'cisco'
+
+        - name: Huawei VRP Golden Config
+          community.network.vrp_config:
+            src: "../golden-configs/huawei/vrp_me60.j2"
+          when: vendor_type == 'huawei'
+
+        - name: Juniper Junos Golden Config
+          junipernetworks.junos.junos_config:
+            src: "../golden-configs/juniper/junos_bng.j2"
+            update: merge
+          when: vendor_type == 'juniper'
+
+        - name: Accel-PPP Config (via Template)
+          ansible.builtin.template:
+            src: "../golden-configs/accel-ppp/accel-ppp.conf.j2"
+            dest: "/etc/accel-ppp.conf"
+          notify: restart accel-ppp
+          when: vendor_type == 'accel_ppp'
+      when: not dry_run
+
+    - name: Dry Run - Render config without pushing
+      ansible.builtin.debug:
+        msg: "[DRY_RUN] Config would be pushed for {{ inventory_hostname }} ({{ vendor_type }})"
+      when: dry_run
+
+  handlers:
+    - name: restart accel-ppp
+      ansible.builtin.service:
+        name: accel-ppp
+        state: restarted
+      when: not dry_run

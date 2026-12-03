@@ -7,60 +7,56 @@ namespace App\Services\Network\Drivers;
 use App\Contracts\Network\RouterDriverInterface;
 use App\Models\Nas;
 use App\Models\Subscriber;
+use App\Models\Package;
+use App\Models\BandwidthProfile;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 
+/**
+ * @deprecated Use OltTr069Driver instead
+ */
 final class OltDriver implements RouterDriverInterface
 {
     private function isDryRun(): bool
     {
-        return (bool) config('network.dry_run', true);
+        return (bool) Config::get('network.dry_run', true);
     }
 
-    public function pushProfile(Nas $nas, Subscriber $subscriber, array $profileParams): array
+    public function pushProfile(Subscriber $subscriber, Package $package): array
     {
+        Log::warning('OltDriver is deprecated, use OltTr069Driver instead');
         return [
-            'success' => true,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] GPON/XGS-PON OLT profile queued for %s', $subscriber->username ?? 'subscriber')
-                : 'GPON/XGS-PON OLT subscriber profile applied.',
-            'data' => ['vendor' => 'olt', 'dry_run' => $this->isDryRun(), 'profile' => $profileParams],
+            'success' => false,
+            'message' => 'OltDriver is deprecated. Use OltTr069Driver instead.',
         ];
     }
 
-    public function disconnectSession(Nas $nas, Subscriber $subscriber, ?string $sessionId = null): array
+    public function disconnectSession(string $sessionId, array $context = []): array
     {
+        Log::warning('OltDriver is deprecated, use OltTr069Driver instead');
         return [
-            'success' => true,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] GPON/XGS-PON OLT RFC 5176 PoD disconnect simulated for %s', $subscriber->username ?? 'subscriber')
-                : 'GPON/XGS-PON OLT active session disconnected.',
-            'session_id' => $sessionId ?? 'dry-run-session',
+            'success' => false,
+            'message' => 'OltDriver is deprecated. Use OltTr069Driver instead.',
+            'session_id' => $sessionId,
         ];
     }
 
-    public function updateBandwidth(Nas $nas, Subscriber $subscriber, int $downloadKbps, int $uploadKbps): array
+    public function updateBandwidth(Subscriber $subscriber, BandwidthProfile $profile): array
     {
-        $rxRate = $uploadKbps.'k';
-        $txRate = $downloadKbps.'k';
-
+        Log::warning('OltDriver is deprecated, use OltTr069Driver instead');
         return [
-            'success' => true,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] GPON/XGS-PON OLT CoA DBA-TCONT-Bandwidth-Profile=%s/%s simulated', $rxRate, $txRate)
-                : 'GPON/XGS-PON OLT bandwidth rate-limit updated.',
-            'rx_rate' => $rxRate,
-            'tx_rate' => $txRate,
+            'success' => false,
+            'message' => 'OltDriver is deprecated. Use OltTr069Driver instead.',
         ];
     }
 
-    public function testConnection(Nas $nas): array
+    public function testConnection(): array
     {
+        Log::warning('OltDriver is deprecated, use OltTr069Driver instead');
         return [
-            'success' => true,
-            'latency_ms' => 0.1,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] GPON/XGS-PON OLT management handshake simulated for %s', $nas->nasname ?? 'nas')
-                : 'GPON/XGS-PON OLT connection verified.',
-            'version' => 'OMCI/TR-069',
+            'success' => false,
+            'latency_ms' => 0,
+            'message' => 'OltDriver is deprecated. Use OltTr069Driver instead.',
         ];
     }
 }

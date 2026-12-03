@@ -7,60 +7,303 @@ namespace App\Services\Network\Drivers;
 use App\Contracts\Network\RouterDriverInterface;
 use App\Models\Nas;
 use App\Models\Subscriber;
+use App\Models\Package;
+use App\Models\BandwidthProfile;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 
 final class HuaweiRouterDriver implements RouterDriverInterface
 {
+    private ?Nas $nas = null;
+
     private function isDryRun(): bool
     {
-        return (bool) config('network.dry_run', true);
+        return (bool) Config::get('network.dry_run', true);
     }
 
-    public function pushProfile(Nas $nas, Subscriber $subscriber, array $profileParams): array
+    private function getNas(): ?Nas
     {
+        return $this->nas;
+    }
+
+    private function setNas(Nas $nas): void
+    {
+        $this->nas = $nas;
+    }
+
+    private function executeSshCommand(string $command): array
+    {
+        $nas = $this->getNas();
+        if (!$nas) {
+            throw new \RuntimeException('NAS not set on driver');
+        }
+
+        $host = $nas->nasname;
+        $port = $nas->ssh_port ?? 22;
+        $username = $nas->api_username ?? 'admin';
+
+        $password = '';
+        if (!empty($nas->api_password_encrypted)) {
+            try {
+                $password = decrypt((string) $nas->api_password_encrypted);
+            } catch (\Throwable) {
+                $password = (string) $nas->api_password_encrypted;
+            }
+        } elseif (!empty($nas->secret)) {
+            $password = (string) $nas->secret;
+        }
+
+        $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
+
+        $result = Process::run($sshCmd);
         return [
-            'success' => true,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] Huawei VRP/ME60 profile queued for %s', $subscriber->username ?? 'subscriber')
-                : 'Huawei VRP/ME60 subscriber profile applied.',
-            'data' => ['vendor' => 'huawei', 'dry_run' => $this->isDryRun(), 'profile' => $profileParams],
+            'success' => $result->successful(),
+            'output' => $result->output(),
+            'error' => $result->errorOutput(),
         ];
     }
 
-    public function disconnectSession(Nas $nas, Subscriber $subscriber, ?string $sessionId = null): array
+    public function pushProfile(Subscriber $subscriber, Package $package): array
     {
-        return [
-            'success' => true,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] Huawei VRP/ME60 RFC 5176 PoD disconnect simulated for %s', $subscriber->username ?? 'subscriber')
-                : 'Huawei VRP/ME60 active session disconnected.',
-            'session_id' => $sessionId ?? 'dry-run-session',
-        ];
+        $rateLimit = $package->rate_limit;
+
+        if ($this->isDryRun()) {
+            return [
+                'success' => true,
+                'message' => sprintf('[DRY_RUN] Huawei VRP/ME60 profile queued for %s', $subscriber->username),
+                'data' => ['vendor' => 'huawei', 'dry_run' => true, 'rate_limit' => $rateLimit],
+            ];
+        }
+
+        try {
+            // Huawei VRP/ME60: Configure domain and rate-limit
+            $domainName = "isp_domain";
+            $userProfile = "UPROF_{$package->package_id}";
+
+            [$downStr, $upStr] = explode('/', $rateLimit);
+            $downBps = $this->parseRateToBps($downStr);
+            $upBps = $this->parseRateToBps($upStr);
+
+            $commands = [
+                "system-view",
+                "aaa",
+                "domain {$domainName}",
+                "authentication-scheme radius_scheme",
+                "authorization-scheme radius_scheme",
+                "accounting-scheme radius_scheme",
+                "quit",
+                "user-profile {$userProfile} type ppp",
+                "rate-limit inbound {$upBps} outbound {$downBps}",
+                "quit",
+                "quit",
+                "quit",
+                "save",
+            ];
+
+            $fullCommand = implode('; ', $commands);
+            $result = $this->executeSshCommand($fullCommand);
+
+            if (!$result['success']) {
+                throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            }
+
+            // Trigger CoA for immediate effect
+            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
+
+            return [
+                'success' => true,
+                'message' => 'Huawei VRP/ME60 subscriber profile applied.',
+                'data' => ['vendor' => 'huawei', 'user_profile' => $userProfile, 'rate_limit' => $rateLimit],
+            ];
+        } catch (\Throwable $e) {
+            Log::error('Huawei pushProfile failed: ' . $e->getMessage(), [
+                'subscriber' => $subscriber->username,
+                'package' => $package->name,
+            ]);
+            return [
+                'success' => false,
+                'message' => 'Failed to push profile: ' . $e->getMessage(),
+                'data' => ['vendor' => 'huawei', 'error' => $e->getMessage()],
+            ];
+        }
     }
 
-    public function updateBandwidth(Nas $nas, Subscriber $subscriber, int $downloadKbps, int $uploadKbps): array
+    public function disconnectSession(string $sessionId, array $context = []): array
     {
-        $rxRate = $uploadKbps.'k';
-        $txRate = $downloadKbps.'k';
+        $username = $context['username'] ?? '';
+        $nasIp = $context['nas_ip'] ?? '';
 
-        return [
-            'success' => true,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] Huawei VRP/ME60 CoA Huawei-Input-Peak-Information-Rate=%s/%s simulated', $rxRate, $txRate)
-                : 'Huawei VRP/ME60 bandwidth rate-limit updated.',
-            'rx_rate' => $rxRate,
-            'tx_rate' => $txRate,
-        ];
+        if ($this->isDryRun()) {
+            return [
+                'success' => true,
+                'message' => sprintf('[DRY_RUN] Huawei VRP/ME60 RFC 5176 PoD disconnect simulated for %s', $username),
+                'session_id' => $sessionId,
+            ];
+        }
+
+        try {
+            // Try RADIUS PoD first
+            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $result = $coaService->disconnectSession(
+                username: $username,
+                nasIp: $nasIp,
+                secret: $context['secret'] ?? '',
+                acctSessionId: $sessionId,
+                coaPort: $context['coa_port'] ?? 3799
+            );
+
+            if ($result) {
+                return [
+                    'success' => true,
+                    'message' => 'Huawei VRP/ME60 active session disconnected via RADIUS PoD.',
+                    'session_id' => $sessionId,
+                ];
+            }
+
+            // Fallback to SSH: cut access-user
+            $command = "cut access-user username {$username}";
+            $result = $this->executeSshCommand($command);
+
+            if ($result['success']) {
+                return [
+                    'success' => true,
+                    'message' => 'Huawei VRP/ME60 active session disconnected via SSH (cut access-user).',
+                    'session_id' => $sessionId,
+                ];
+            }
+
+            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+        } catch (\Throwable $e) {
+            Log::error('Huawei disconnectSession failed: ' . $e->getMessage(), [
+                'username' => $username,
+                'session_id' => $sessionId,
+            ]);
+            return [
+                'success' => false,
+                'message' => 'Failed to disconnect: ' . $e->getMessage(),
+                'session_id' => $sessionId,
+            ];
+        }
     }
 
-    public function testConnection(Nas $nas): array
+    public function updateBandwidth(Subscriber $subscriber, BandwidthProfile $profile): array
     {
-        return [
-            'success' => true,
-            'latency_ms' => 0.1,
-            'message' => $this->isDryRun()
-                ? sprintf('[DRY_RUN] Huawei VRP/ME60 management handshake simulated for %s', $nas->nasname ?? 'nas')
-                : 'Huawei VRP/ME60 connection verified.',
-            'version' => 'VRP 8.x',
-        ];
+        $rxRate = $profile->getUploadRateString() . 'k';
+        $txRate = $profile->getDownloadRateString() . 'k';
+        $rateLimit = $profile->getMikrotikRateLimit();
+
+        if ($this->isDryRun()) {
+            return [
+                'success' => true,
+                'message' => sprintf('[DRY_RUN] Huawei VRP/ME60 CoA Huawei-Input-Peak-Information-Rate=%s/%s simulated', $rxRate, $txRate),
+                'rx_rate' => $rxRate,
+                'tx_rate' => $txRate,
+            ];
+        }
+
+        try {
+            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $result = $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
+
+            if ($result) {
+                return [
+                    'success' => true,
+                    'message' => 'Huawei VRP/ME60 bandwidth rate-limit updated via CoA.',
+                    'rx_rate' => $rxRate,
+                    'tx_rate' => $txRate,
+                ];
+            }
+
+            // Fallback to SSH: update user-profile rate-limit
+            $userProfile = "UPROF_{$subscriber->username}";
+            $downBps = $profile->download_kbps * 1000;
+            $upBps = $profile->upload_kbps * 1000;
+            $command = "system-view; aaa; user-profile {$userProfile} type ppp; rate-limit inbound {$upBps} outbound {$downBps}; quit; quit; quit; save";
+            $result = $this->executeSshCommand($command);
+
+            if ($result['success']) {
+                return [
+                    'success' => true,
+                    'message' => 'Huawei VRP/ME60 bandwidth rate-limit updated via SSH.',
+                    'rx_rate' => $rxRate,
+                    'tx_rate' => $txRate,
+                ];
+            }
+
+            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+        } catch (\Throwable $e) {
+            Log::error('Huawei updateBandwidth failed: ' . $e->getMessage(), [
+                'subscriber' => $subscriber->username,
+                'profile' => $profile->name,
+            ]);
+            return [
+                'success' => false,
+                'message' => 'Failed to update bandwidth: ' . $e->getMessage(),
+                'rx_rate' => $rxRate,
+                'tx_rate' => $txRate,
+            ];
+        }
+    }
+
+    public function testConnection(): array
+    {
+        $nas = $this->getNas();
+        $nasName = $nas?->nasname ?? 'unknown';
+
+        if ($this->isDryRun()) {
+            return [
+                'success' => true,
+                'latency_ms' => 0.1,
+                'message' => sprintf('[DRY_RUN] Huawei VRP/ME60 management handshake simulated for %s', $nasName),
+                'version' => 'VRP 8.x',
+            ];
+        }
+
+        $start = microtime(true);
+        try {
+            $result = $this->executeSshCommand('display version | include VRP');
+            $duration = (microtime(true) - $start) * 1000;
+
+            if ($result['success'] && str_contains($result['output'], 'VRP')) {
+                return [
+                    'success' => true,
+                    'latency_ms' => round($duration, 2),
+                    'message' => 'Huawei VRP/ME60 connection verified.',
+                    'version' => 'VRP 8.x',
+                    'output' => trim($result['output']),
+                ];
+            }
+
+            throw new \RuntimeException('SSH probe failed: ' . $result['error']);
+        } catch (\Throwable $e) {
+            $duration = (microtime(true) - $start) * 1000;
+            Log::error('Huawei testConnection failed: ' . $e->getMessage(), ['nas' => $nasName]);
+            return [
+                'success' => false,
+                'latency_ms' => round($duration, 2),
+                'message' => 'Connection failed: ' . $e->getMessage(),
+                'version' => 'VRP 8.x',
+            ];
+        }
+    }
+
+    public function withNas(Nas $nas): self
+    {
+        $this->setNas($nas);
+        return $this;
+    }
+
+    protected function parseRateToBps(string $rate): int
+    {
+        $rate = strtoupper(trim($rate));
+        if (str_ends_with($rate, 'M')) {
+            return ((int) substr($rate, 0, -1)) * 1_000_000;
+        }
+        if (str_ends_with($rate, 'K')) {
+            return ((int) substr($rate, 0, -1)) * 1_000;
+        }
+        return (int) $rate;
     }
 }
