@@ -23,27 +23,32 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_protect_ledger_entries ON ledger_entries;
-
 DO $$
 DECLARE
-    tbl text;
+    r record;
 BEGIN
-    FOR tbl IN
-        SELECT c.relname::text
+    FOR r IN
+        SELECT tg.tgname::text AS trg_name, c.relname::text AS tbl_name
+        FROM pg_trigger tg
+        JOIN pg_class c ON c.oid = tg.tgrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND NOT tg.tgisinternal
+          AND c.relname LIKE 'ledger_entries%'
+    LOOP
+        EXECUTE format('DROP TRIGGER IF EXISTS %I ON public.%I;', r.trg_name, r.tbl_name);
+    END LOOP;
+
+    FOR r IN
+        SELECT c.relname::text AS tbl_name
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public'
-          AND (
-              c.relname = 'billing_audit_logs'
-              OR c.oid IN (
-                  SELECT inhrelid FROM pg_inherits
-                  WHERE inhparent = 'public.billing_audit_logs'::regclass
-              )
-          )
+          AND c.relkind IN ('r', 'p')
+          AND c.relname LIKE 'billing_audit_logs%'
     LOOP
-        EXECUTE format('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON public.%I;', tbl);
-        EXECUTE format('CREATE TRIGGER trg_protect_billing_audit_logs BEFORE UPDATE OR DELETE ON public.%I FOR EACH ROW EXECUTE FUNCTION fn_prevent_append_only_mutation();', tbl);
+        EXECUTE format('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON public.%I;', r.tbl_name);
+        EXECUTE format('CREATE TRIGGER trg_protect_billing_audit_logs BEFORE UPDATE OR DELETE ON public.%I FOR EACH STATEMENT EXECUTE FUNCTION fn_prevent_append_only_mutation();', r.tbl_name);
     END LOOP;
 END $$;
 SQL);
@@ -58,22 +63,17 @@ SQL);
         DB::unprepared(<<<'SQL'
 DO $$
 DECLARE
-    tbl text;
+    r record;
 BEGIN
-    FOR tbl IN
-        SELECT c.relname::text
+    FOR r IN
+        SELECT c.relname::text AS tbl_name
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public'
-          AND (
-              c.relname = 'billing_audit_logs'
-              OR c.oid IN (
-                  SELECT inhrelid FROM pg_inherits
-                  WHERE inhparent = 'public.billing_audit_logs'::regclass
-              )
-          )
+          AND c.relkind IN ('r', 'p')
+          AND c.relname LIKE 'billing_audit_logs%'
     LOOP
-        EXECUTE format('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON public.%I;', tbl);
+        EXECUTE format('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON public.%I;', r.tbl_name);
     END LOOP;
 END $$;
 SQL);
