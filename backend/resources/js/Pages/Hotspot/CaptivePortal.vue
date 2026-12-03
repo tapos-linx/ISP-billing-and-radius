@@ -271,7 +271,7 @@ async function connectVoucher() {
   loginSuccess.value = ''
 
   try {
-    const res = await fetch('/api/v1/hotspot/vouchers/verify', {
+    const res = await fetch('/api/v1/hotspot/vouchers/auth-verify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ code: voucherCode.value.trim(), mac_address: props.clientMac })

@@ -130,15 +130,21 @@ fun SubscriberConsoleScreen(
             FilterChip(
                 selected = statusFilter == null,
                 onClick = { viewModel.updateSubscriberStatusFilter(null) },
-                label = { Text("All (${subscribers.size})", fontSize = 11.sp) }
+                label = { Text("All (${subscribers.size})", fontSize = 11.sp) },
+                modifier = Modifier.testTag("status_filter_all")
             )
-            listOf(SubscriberStatus.ACTIVE, SubscriberStatus.EXPIRED).forEach { st ->
+            listOf(
+                SubscriberStatus.ACTIVE,
+                SubscriberStatus.EXPIRED,
+                SubscriberStatus.DISABLED
+            ).forEach { st ->
                 FilterChip(
                     selected = statusFilter == st,
                     onClick = {
                         viewModel.updateSubscriberStatusFilter(if (statusFilter == st) null else st)
                     },
-                    label = { Text(st.name, fontSize = 11.sp) }
+                    label = { Text(st.name, fontSize = 11.sp) },
+                    modifier = Modifier.testTag("status_filter_${st.value}")
                 )
             }
             divisions.filter { it != "All" }.forEach { div ->

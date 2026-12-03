@@ -968,6 +968,26 @@ class IspArchitectViewModel : ViewModel() {
                 division = "Sylhet",
                 ontSerial = "ZTE-F670L-219",
                 opticalRxDbm = -19.1
+            ),
+            Subscriber(
+                id = 6,
+                username = "rajshahi_disabled_06",
+                cleartextPassword = "***",
+                ipAddress = "10.100.3.14",
+                macAddress = "C8:3A:35:88:12:4F",
+                profile = "10M_Starter",
+                rateLimit = "0k/0k (DISABLED)",
+                monthlyFee = 600.0,
+                expiryDate = "2026-10-05",
+                status = SubscriberStatus.DISABLED,
+                lastPaymentDate = "2026-09-05",
+                activeSessionId = null,
+                uptimeSeconds = 0,
+                inputBytes = 940000000,
+                outputBytes = 4100000000,
+                division = "Rajshahi",
+                ontSerial = "BDCOM-GP1702-404",
+                opticalRxDbm = -29.4
             )
         )
     }
