@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Network\Drivers;
 
 use App\Contracts\Network\RouterDriverInterface;
-use App\Models\Nas;
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
+use App\Models\Nas;
+use App\Models\Package;
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusCoaService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -35,7 +36,7 @@ final class JuniperRouterDriver implements RouterDriverInterface
     private function executeSshCommand(string $command): array
     {
         $nas = $this->getNas();
-        if (!$nas) {
+        if (! $nas) {
             throw new \RuntimeException('NAS not set on driver');
         }
 
@@ -44,19 +45,20 @@ final class JuniperRouterDriver implements RouterDriverInterface
         $username = $nas->api_username ?? 'admin';
 
         $password = '';
-        if (!empty($nas->api_password_encrypted)) {
+        if (! empty($nas->api_password_encrypted)) {
             try {
                 $password = decrypt((string) $nas->api_password_encrypted);
             } catch (\Throwable) {
                 $password = (string) $nas->api_password_encrypted;
             }
-        } elseif (!empty($nas->secret)) {
+        } elseif (! empty($nas->secret)) {
             $password = (string) $nas->secret;
         }
 
         $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
 
         $result = Process::run($sshCmd);
+
         return [
             'success' => $result->successful(),
             'output' => $result->output(),
@@ -87,22 +89,22 @@ final class JuniperRouterDriver implements RouterDriverInterface
             $policerDown = "POL_DOWN_{$package->package_id}";
 
             $commands = [
-                "configure",
+                'configure',
                 "firewall policer {$policerUp} if-exceeding bandwidth-limit {$upBps} burst-size-limit 8000 then discard",
                 "firewall policer {$policerDown} if-exceeding bandwidth-limit {$downBps} burst-size-limit 8000 then discard",
                 "dynamic-profiles {$dynamicProfile} interfaces \"\$\$junos-interface-ifd-name\" unit \"\$\$junos-interface-unit\" family inet filter input POL_IN_{$package->package_id} output POL_OUT_{$package->package_id}",
-                "commit",
+                'commit',
             ];
 
             $fullCommand = implode('; ', $commands);
             $result = $this->executeSshCommand($fullCommand);
 
-            if (!$result['success']) {
-                throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            if (! $result['success']) {
+                throw new \RuntimeException('SSH command failed: '.$result['error']);
             }
 
             // Trigger CoA for immediate effect
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             return [
@@ -111,13 +113,14 @@ final class JuniperRouterDriver implements RouterDriverInterface
                 'data' => ['vendor' => 'juniper', 'dynamic_profile' => $dynamicProfile, 'rate_limit' => $rateLimit],
             ];
         } catch (\Throwable $e) {
-            Log::error('Juniper pushProfile failed: ' . $e->getMessage(), [
+            Log::error('Juniper pushProfile failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'package' => $package->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to push profile: ' . $e->getMessage(),
+                'message' => 'Failed to push profile: '.$e->getMessage(),
                 'data' => ['vendor' => 'juniper', 'error' => $e->getMessage()],
             ];
         }
@@ -138,7 +141,7 @@ final class JuniperRouterDriver implements RouterDriverInterface
 
         try {
             // Try RADIUS PoD first
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->disconnectSession(
                 username: $username,
                 nasIp: $nasIp,
@@ -167,15 +170,16 @@ final class JuniperRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            throw new \RuntimeException('SSH command failed: '.$result['error']);
         } catch (\Throwable $e) {
-            Log::error('Juniper disconnectSession failed: ' . $e->getMessage(), [
+            Log::error('Juniper disconnectSession failed: '.$e->getMessage(), [
                 'username' => $username,
                 'session_id' => $sessionId,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to disconnect: ' . $e->getMessage(),
+                'message' => 'Failed to disconnect: '.$e->getMessage(),
                 'session_id' => $sessionId,
             ];
         }
@@ -183,8 +187,8 @@ final class JuniperRouterDriver implements RouterDriverInterface
 
     public function updateBandwidth(Subscriber $subscriber, BandwidthProfile $profile): array
     {
-        $rxRate = $profile->getUploadRateString() . 'k';
-        $txRate = $profile->getDownloadRateString() . 'k';
+        $rxRate = $profile->getUploadRateString().'k';
+        $txRate = $profile->getDownloadRateString().'k';
         $rateLimit = $profile->getMikrotikRateLimit();
 
         if ($this->isDryRun()) {
@@ -197,7 +201,7 @@ final class JuniperRouterDriver implements RouterDriverInterface
         }
 
         try {
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             if ($result) {
@@ -226,15 +230,16 @@ final class JuniperRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            throw new \RuntimeException('SSH command failed: '.$result['error']);
         } catch (\Throwable $e) {
-            Log::error('Juniper updateBandwidth failed: ' . $e->getMessage(), [
+            Log::error('Juniper updateBandwidth failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'profile' => $profile->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to update bandwidth: ' . $e->getMessage(),
+                'message' => 'Failed to update bandwidth: '.$e->getMessage(),
                 'rx_rate' => $rxRate,
                 'tx_rate' => $txRate,
             ];
@@ -244,7 +249,7 @@ final class JuniperRouterDriver implements RouterDriverInterface
     public function testConnection(): array
     {
         $nas = $this->getNas();
-        $nasName = $nas?->nasname ?? 'unknown';
+        $nasName = $nas->nasname ?? 'unknown';
 
         if ($this->isDryRun()) {
             return [
@@ -270,14 +275,15 @@ final class JuniperRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH probe failed: ' . $result['error']);
+            throw new \RuntimeException('SSH probe failed: '.$result['error']);
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000;
-            Log::error('Juniper testConnection failed: ' . $e->getMessage(), ['nas' => $nasName]);
+            Log::error('Juniper testConnection failed: '.$e->getMessage(), ['nas' => $nasName]);
+
             return [
                 'success' => false,
                 'latency_ms' => round($duration, 2),
-                'message' => 'Connection failed: ' . $e->getMessage(),
+                'message' => 'Connection failed: '.$e->getMessage(),
                 'version' => 'Junos 23.x',
             ];
         }
@@ -286,6 +292,7 @@ final class JuniperRouterDriver implements RouterDriverInterface
     public function withNas(Nas $nas): self
     {
         $this->setNas($nas);
+
         return $this;
     }
 
@@ -298,6 +305,7 @@ final class JuniperRouterDriver implements RouterDriverInterface
         if (str_ends_with($rate, 'K')) {
             return ((int) substr($rate, 0, -1)) * 1_000;
         }
+
         return (int) $rate;
     }
 }

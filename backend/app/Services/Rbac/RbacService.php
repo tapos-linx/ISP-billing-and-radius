@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 namespace App\Services\Rbac;
+
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,6 +21,8 @@ class RbacService
     public const ROLE_NOC_ENGINEER = 'NocEngineer';
 
     public const ROLE_RESELLER_AGENT = 'ResellerAgent';
+
+    public const ROLE_RESELLER = 'Reseller';
 
     public const ROLE_BILLING_AUDITOR = 'BillingAuditor';
 
@@ -111,8 +114,9 @@ class RbacService
             return true;
         }
 
-        // 2. Validate role permission grant
-        $userPerms = self::ROLE_PERMISSIONS[$user->role] ?? [];
+        // 2. Validate role permission grant (map legacy Reseller role to ResellerAgent)
+        $normalizedRole = $user->role === self::ROLE_RESELLER ? self::ROLE_RESELLER_AGENT : $user->role;
+        $userPerms = self::ROLE_PERMISSIONS[$normalizedRole] ?? [];
         $hasPermission = in_array('*', $userPerms, true)
             || in_array($permission, $userPerms, true)
             || $this->matchesWildcard($userPerms, $permission);

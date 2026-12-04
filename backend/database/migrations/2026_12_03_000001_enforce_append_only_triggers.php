@@ -47,6 +47,8 @@ BEGIN
           AND c.relkind IN ('r', 'p')
           AND c.relname LIKE 'billing_audit_logs%'
     LOOP
+        EXECUTE format('DROP RULE IF EXISTS billing_audit_logs_no_delete ON public.%I;', r.tbl_name);
+        EXECUTE format('DROP RULE IF EXISTS billing_audit_logs_no_update ON public.%I;', r.tbl_name);
         EXECUTE format('DROP TRIGGER IF EXISTS trg_protect_billing_audit_logs ON public.%I;', r.tbl_name);
         EXECUTE format('CREATE TRIGGER trg_protect_billing_audit_logs BEFORE UPDATE OR DELETE ON public.%I FOR EACH STATEMENT EXECUTE FUNCTION fn_prevent_append_only_mutation();', r.tbl_name);
     END LOOP;

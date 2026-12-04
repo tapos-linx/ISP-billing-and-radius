@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Network\Drivers;
 
 use App\Contracts\Network\RouterDriverInterface;
-use App\Models\Nas;
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
+use App\Models\Nas;
+use App\Models\Package;
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusCoaService;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 
@@ -35,7 +37,7 @@ final class AccelPppRouterDriver implements RouterDriverInterface
     private function executeSshCommand(string $command): array
     {
         $nas = $this->getNas();
-        if (!$nas) {
+        if (! $nas) {
             throw new \RuntimeException('NAS not set on driver');
         }
 
@@ -44,19 +46,20 @@ final class AccelPppRouterDriver implements RouterDriverInterface
         $username = $nas->api_username ?? 'admin';
 
         $password = '';
-        if (!empty($nas->api_password_encrypted)) {
+        if (! empty($nas->api_password_encrypted)) {
             try {
                 $password = decrypt((string) $nas->api_password_encrypted);
             } catch (\Throwable) {
                 $password = (string) $nas->api_password_encrypted;
             }
-        } elseif (!empty($nas->secret)) {
+        } elseif (! empty($nas->secret)) {
             $password = (string) $nas->secret;
         }
 
         $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
 
         $result = Process::run($sshCmd);
+
         return [
             'success' => $result->successful(),
             'output' => $result->output(),
@@ -100,7 +103,7 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
             // Set rate-limit via RADIUS attributes in accel-ppp.conf or accel-cmd
             // For dynamic sessions, we use CoA
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             return [
@@ -109,13 +112,14 @@ final class AccelPppRouterDriver implements RouterDriverInterface
                 'data' => ['vendor' => 'accel_ppp', 'rate_limit' => $rateLimit],
             ];
         } catch (\Throwable $e) {
-            Log::error('AccelPPP pushProfile failed: ' . $e->getMessage(), [
+            Log::error('AccelPPP pushProfile failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'package' => $package->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to push profile: ' . $e->getMessage(),
+                'message' => 'Failed to push profile: '.$e->getMessage(),
                 'data' => ['vendor' => 'accel_ppp', 'error' => $e->getMessage()],
             ];
         }
@@ -123,8 +127,8 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
     public function disconnectSession(string $sessionId, array $context = []): array
     {
-        $username = $context['username'] ?? '';
-        $nasIp = $context['nas_ip'] ?? '';
+        $username = (string) ($context['username'] ?? '');
+        $nasIp = (string) ($context['nas_ip'] ?? '');
 
         if ($this->isDryRun()) {
             return [
@@ -136,13 +140,13 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
         try {
             // Try RADIUS PoD first
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->disconnectSession(
                 username: $username,
                 nasIp: $nasIp,
-                secret: $context['secret'] ?? '',
+                secret: (string) ($context['secret'] ?? ''),
                 acctSessionId: $sessionId,
-                coaPort: $context['coa_port'] ?? 3799
+                coaPort: (int) ($context['coa_port'] ?? 3799)
             );
 
             if ($result) {
@@ -164,15 +168,16 @@ final class AccelPppRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('accel-cmd failed: ' . $result['error']);
+            throw new \RuntimeException('accel-cmd failed: '.$result['error']);
         } catch (\Throwable $e) {
-            Log::error('AccelPPP disconnectSession failed: ' . $e->getMessage(), [
+            Log::error('AccelPPP disconnectSession failed: '.$e->getMessage(), [
                 'username' => $username,
                 'session_id' => $sessionId,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to disconnect: ' . $e->getMessage(),
+                'message' => 'Failed to disconnect: '.$e->getMessage(),
                 'session_id' => $sessionId,
             ];
         }
@@ -180,8 +185,8 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
     public function updateBandwidth(Subscriber $subscriber, BandwidthProfile $profile): array
     {
-        $rxRate = $profile->getUploadRateString() . 'k';
-        $txRate = $profile->getDownloadRateString() . 'k';
+        $rxRate = $profile->getUploadRateString().'k';
+        $txRate = $profile->getDownloadRateString().'k';
         $rateLimit = $profile->getMikrotikRateLimit();
 
         if ($this->isDryRun()) {
@@ -194,7 +199,7 @@ final class AccelPppRouterDriver implements RouterDriverInterface
         }
 
         try {
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             if ($result) {
@@ -206,9 +211,14 @@ final class AccelPppRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            // Fallback: update shaper via accel-cmd (requires session lookup)
-            $sessionId = $context['session_id'] ?? '';
-            if ($sessionId) {
+            // Fallback: update shaper via accel-cmd (lookup active session in Citus-colocated radacct)
+            $sessionId = (string) (DB::table('radacct')
+                ->where('tenant_id', $subscriber->tenant_id)
+                ->where('subscriber_id', $subscriber->subscriber_id)
+                ->whereNull('acctstoptime')
+                ->orderByDesc('acctstarttime')
+                ->value('nasportid') ?? '');
+            if ($sessionId !== '') {
                 $result = $this->executeAccelCmd("shaper set ifname={$sessionId} rate-limit={$rateLimit}");
                 if ($result['success']) {
                     return [
@@ -222,13 +232,14 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
             throw new \RuntimeException('Failed to update bandwidth');
         } catch (\Throwable $e) {
-            Log::error('AccelPPP updateBandwidth failed: ' . $e->getMessage(), [
+            Log::error('AccelPPP updateBandwidth failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'profile' => $profile->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to update bandwidth: ' . $e->getMessage(),
+                'message' => 'Failed to update bandwidth: '.$e->getMessage(),
                 'rx_rate' => $rxRate,
                 'tx_rate' => $txRate,
             ];
@@ -238,7 +249,7 @@ final class AccelPppRouterDriver implements RouterDriverInterface
     public function testConnection(): array
     {
         $nas = $this->getNas();
-        $nasName = $nas?->nasname ?? 'unknown';
+        $nasName = $nas->nasname ?? 'unknown';
 
         if ($this->isDryRun()) {
             return [
@@ -282,11 +293,12 @@ final class AccelPppRouterDriver implements RouterDriverInterface
             throw new \RuntimeException('accel-cmd probe failed');
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000;
-            Log::error('AccelPPP testConnection failed: ' . $e->getMessage(), ['nas' => $nasName]);
+            Log::error('AccelPPP testConnection failed: '.$e->getMessage(), ['nas' => $nasName]);
+
             return [
                 'success' => false,
                 'latency_ms' => round($duration, 2),
-                'message' => 'Connection failed: ' . $e->getMessage(),
+                'message' => 'Connection failed: '.$e->getMessage(),
                 'version' => 'Accel-PPP 1.12',
             ];
         }
@@ -295,6 +307,7 @@ final class AccelPppRouterDriver implements RouterDriverInterface
     public function withNas(Nas $nas): self
     {
         $this->setNas($nas);
+
         return $this;
     }
 
@@ -307,6 +320,7 @@ final class AccelPppRouterDriver implements RouterDriverInterface
         if (str_ends_with($rate, 'K')) {
             return (int) substr($rate, 0, -1);
         }
+
         return (int) $rate;
     }
 }

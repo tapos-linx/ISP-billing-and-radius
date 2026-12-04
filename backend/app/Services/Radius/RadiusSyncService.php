@@ -60,7 +60,7 @@ final class RadiusSyncService
 
         $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $subscriber['rate_limit'], $targetPool);
 
-        DB::transaction(function () use ($subscriber, $username, $vsaAttributes): void {
+        DB::transaction(function () use ($subscriber, $username, $vsaAttributes, $targetPool): void {
             $subId = $subscriber['subscriber_id'];
 
             // 1. Upsert Cleartext-Password in co-located radcheck (128 shards on subscriber_id)
@@ -129,7 +129,8 @@ final class RadiusSyncService
      */
     private function buildVendorReplyAttributes(string $vendorType, string $rateLimit, string $pool): array
     {
-        $multiVendorVsa = app(\App\Services\Radius\MultiVendorVsaService::class);
+        $multiVendorVsa = app(MultiVendorVsaService::class);
+
         return $multiVendorVsa->formatVendorReply($vendorType, $rateLimit, $pool);
     }
 

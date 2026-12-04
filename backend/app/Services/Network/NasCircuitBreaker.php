@@ -71,7 +71,7 @@ class NasCircuitBreaker
             }
         } catch (Throwable $e) {
             // Fail open if cache backend is temporarily unavailable
-            Log::error('Circuit breaker recordFailure error: ' . $e->getMessage(), ['nas_ip' => $nasIp]);
+            Log::error('Circuit breaker recordFailure error: '.$e->getMessage(), ['nas_ip' => $nasIp]);
         }
 
         return false;
@@ -107,7 +107,7 @@ class NasCircuitBreaker
             Cache::forget($this->failuresKey($nasIp));
             Cache::forget($this->openKey($nasIp));
         } catch (Throwable $e) {
-            Log::error('Circuit breaker recordSuccess error: ' . $e->getMessage(), ['nas_ip' => $nasIp]);
+            Log::error('Circuit breaker recordSuccess error: '.$e->getMessage(), ['nas_ip' => $nasIp]);
         }
     }
 
@@ -122,7 +122,7 @@ class NasCircuitBreaker
 
             Log::info('Circuit breaker transitioned to HALF_OPEN', ['nas_ip' => $nasIp]);
         } catch (Throwable $e) {
-            Log::error('Circuit breaker transitionToHalfOpen error: ' . $e->getMessage(), ['nas_ip' => $nasIp]);
+            Log::error('Circuit breaker transitionToHalfOpen error: '.$e->getMessage(), ['nas_ip' => $nasIp]);
         }
     }
 
@@ -192,7 +192,7 @@ class NasCircuitBreaker
                 'duration_seconds' => $durationSeconds,
             ]);
         } catch (Throwable $e) {
-            Log::error('Circuit breaker forceOpen error: ' . $e->getMessage(), ['nas_ip' => $nasIp]);
+            Log::error('Circuit breaker forceOpen error: '.$e->getMessage(), ['nas_ip' => $nasIp]);
         }
     }
 
@@ -209,7 +209,7 @@ class NasCircuitBreaker
 
             Log::info('Circuit breaker FORCED CLOSE', ['nas_ip' => $nasIp]);
         } catch (Throwable $e) {
-            Log::error('Circuit breaker forceClose error: ' . $e->getMessage(), ['nas_ip' => $nasIp]);
+            Log::error('Circuit breaker forceClose error: '.$e->getMessage(), ['nas_ip' => $nasIp]);
         }
     }
 

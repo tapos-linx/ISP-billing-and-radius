@@ -10,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (!Schema::hasTable('nas')) {
+        if (! Schema::hasTable('nas')) {
             return;
         }
 
@@ -19,7 +19,7 @@ return new class extends Migration
         DB::statement("ALTER TABLE nas ADD COLUMN IF NOT EXISTS vendor_type varchar(32) NOT NULL DEFAULT 'mikrotik'");
 
         // firmware_family: routeros7, ios_xe, vrp8, junos23, accel_ppp_1_12, omci_tr069
-        DB::statement("ALTER TABLE nas ADD COLUMN IF NOT EXISTS firmware_family varchar(32) NULL");
+        DB::statement('ALTER TABLE nas ADD COLUMN IF NOT EXISTS firmware_family varchar(32) NULL');
 
         // driver_config: JSONB for vendor-specific config (ports, credentials, timeouts, retries)
         DB::statement('ALTER TABLE nas ADD COLUMN IF NOT EXISTS driver_config jsonb NULL');
@@ -30,14 +30,14 @@ return new class extends Migration
         }
 
         // Add index for vendor_type lookups
-        if (!Schema::hasIndex('nas', 'nas_vendor_type_idx')) {
+        if (! Schema::hasIndex('nas', 'nas_vendor_type_idx')) {
             DB::statement('CREATE INDEX IF NOT EXISTS nas_vendor_type_idx ON nas (vendor_type)');
         }
     }
 
     public function down(): void
     {
-        if (!Schema::hasTable('nas')) {
+        if (! Schema::hasTable('nas')) {
             return;
         }
 

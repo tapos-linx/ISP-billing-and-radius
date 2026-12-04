@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Services\Network\Drivers;
 
 use App\Contracts\Network\RouterDriverInterface;
-use App\Models\Nas;
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
+use App\Models\Nas;
+use App\Models\Package;
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusCoaService;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Config;
 
 final class MikrotikRouterDriver implements RouterDriverInterface
 {
@@ -33,10 +35,10 @@ final class MikrotikRouterDriver implements RouterDriverInterface
         $this->nas = $nas;
     }
 
-    private function getApiClient(): \Illuminate\Http\Client\PendingRequest
+    private function getApiClient(): PendingRequest
     {
         $nas = $this->getNas();
-        if (!$nas) {
+        if (! $nas) {
             throw new \RuntimeException('NAS not set on driver');
         }
 
@@ -46,13 +48,13 @@ final class MikrotikRouterDriver implements RouterDriverInterface
         $useTls = $nas->api_use_tls ?? true;
 
         $password = '';
-        if (!empty($nas->api_password_encrypted)) {
+        if (! empty($nas->api_password_encrypted)) {
             try {
                 $password = decrypt((string) $nas->api_password_encrypted);
             } catch (\Throwable) {
                 $password = (string) $nas->api_password_encrypted;
             }
-        } elseif (!empty($nas->secret)) {
+        } elseif (! empty($nas->secret)) {
             $password = (string) $nas->secret;
         }
 
@@ -86,14 +88,14 @@ final class MikrotikRouterDriver implements RouterDriverInterface
                 'remote-address' => $package->remote_address ?? 'pppoe_active_pool',
             ]);
 
-            if (!$response->successful()) {
-                throw new \RuntimeException('Failed to create PPP profile: ' . $response->body());
+            if (! $response->successful()) {
+                throw new \RuntimeException('Failed to create PPP profile: '.$response->body());
             }
 
             // Apply profile to subscriber via CoA or API
             $nas = $this->getNas();
             if ($nas) {
-                $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+                $coaService = app(RadiusCoaService::class);
                 $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
             }
 
@@ -103,13 +105,14 @@ final class MikrotikRouterDriver implements RouterDriverInterface
                 'data' => ['vendor' => 'mikrotik', 'profile' => $profileName, 'rate_limit' => $rateLimit],
             ];
         } catch (\Throwable $e) {
-            Log::error('Mikrotik pushProfile failed: ' . $e->getMessage(), [
+            Log::error('Mikrotik pushProfile failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'package' => $package->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to push profile: ' . $e->getMessage(),
+                'message' => 'Failed to push profile: '.$e->getMessage(),
                 'data' => ['vendor' => 'mikrotik', 'error' => $e->getMessage()],
             ];
         }
@@ -117,8 +120,8 @@ final class MikrotikRouterDriver implements RouterDriverInterface
 
     public function disconnectSession(string $sessionId, array $context = []): array
     {
-        $username = $context['username'] ?? '';
-        $nasIp = $context['nas_ip'] ?? '';
+        $username = (string) ($context['username'] ?? '');
+        $nasIp = (string) ($context['nas_ip'] ?? '');
 
         if ($this->isDryRun()) {
             return [
@@ -130,13 +133,13 @@ final class MikrotikRouterDriver implements RouterDriverInterface
 
         try {
             // Try RADIUS PoD first
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->disconnectSession(
                 username: $username,
                 nasIp: $nasIp,
-                secret: $context['secret'] ?? '',
+                secret: (string) ($context['secret'] ?? ''),
                 acctSessionId: $sessionId,
-                coaPort: $context['coa_port'] ?? 3799
+                coaPort: (int) ($context['coa_port'] ?? 3799)
             );
 
             if ($result) {
@@ -158,15 +161,16 @@ final class MikrotikRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('Failed to disconnect session: ' . $response->body());
+            throw new \RuntimeException('Failed to disconnect session: '.$response->body());
         } catch (\Throwable $e) {
-            Log::error('Mikrotik disconnectSession failed: ' . $e->getMessage(), [
+            Log::error('Mikrotik disconnectSession failed: '.$e->getMessage(), [
                 'username' => $username,
                 'session_id' => $sessionId,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to disconnect: ' . $e->getMessage(),
+                'message' => 'Failed to disconnect: '.$e->getMessage(),
                 'session_id' => $sessionId,
             ];
         }
@@ -188,7 +192,7 @@ final class MikrotikRouterDriver implements RouterDriverInterface
         }
 
         try {
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             if ($result) {
@@ -200,9 +204,14 @@ final class MikrotikRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            // Fallback to REST API
-            $sessionId = $context['session_id'] ?? '';
-            if ($sessionId) {
+            // Fallback to REST API (lookup active session in Citus-colocated radacct)
+            $sessionId = (string) (DB::table('radacct')
+                ->where('tenant_id', $subscriber->tenant_id)
+                ->where('subscriber_id', $subscriber->subscriber_id)
+                ->whereNull('acctstoptime')
+                ->orderByDesc('acctstarttime')
+                ->value('acctsessionid') ?? '');
+            if ($sessionId !== '') {
                 $response = $this->getApiClient()->put("/ppp/active/{$sessionId}", [
                     'rate-limit' => $rateLimit,
                 ]);
@@ -219,13 +228,14 @@ final class MikrotikRouterDriver implements RouterDriverInterface
 
             throw new \RuntimeException('Failed to update bandwidth');
         } catch (\Throwable $e) {
-            Log::error('Mikrotik updateBandwidth failed: ' . $e->getMessage(), [
+            Log::error('Mikrotik updateBandwidth failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'profile' => $profile->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to update bandwidth: ' . $e->getMessage(),
+                'message' => 'Failed to update bandwidth: '.$e->getMessage(),
                 'rx_rate' => $rxRate,
                 'tx_rate' => $txRate,
             ];
@@ -235,7 +245,7 @@ final class MikrotikRouterDriver implements RouterDriverInterface
     public function testConnection(): array
     {
         $nas = $this->getNas();
-        $nasName = $nas?->nasname ?? 'unknown';
+        $nasName = $nas->nasname ?? 'unknown';
 
         if ($this->isDryRun()) {
             return [
@@ -253,6 +263,7 @@ final class MikrotikRouterDriver implements RouterDriverInterface
 
             if ($response->successful()) {
                 $identity = $response->json('name') ?? 'MikroTik';
+
                 return [
                     'success' => true,
                     'latency_ms' => round($duration, 2),
@@ -262,14 +273,15 @@ final class MikrotikRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('API returned error: ' . $response->body());
+            throw new \RuntimeException('API returned error: '.$response->body());
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000;
-            Log::error('Mikrotik testConnection failed: ' . $e->getMessage(), ['nas' => $nasName]);
+            Log::error('Mikrotik testConnection failed: '.$e->getMessage(), ['nas' => $nasName]);
+
             return [
                 'success' => false,
                 'latency_ms' => round($duration, 2),
-                'message' => 'Connection failed: ' . $e->getMessage(),
+                'message' => 'Connection failed: '.$e->getMessage(),
                 'version' => 'RouterOS 7.x',
             ];
         }
@@ -281,6 +293,7 @@ final class MikrotikRouterDriver implements RouterDriverInterface
     public function withNas(Nas $nas): self
     {
         $this->setNas($nas);
+
         return $this;
     }
 }

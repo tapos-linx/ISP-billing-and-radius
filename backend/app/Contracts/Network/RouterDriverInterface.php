@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Contracts\Network;
 
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
+use App\Models\Package;
+use App\Models\Subscriber;
 
 /**
  * Interface RouterDriverInterface

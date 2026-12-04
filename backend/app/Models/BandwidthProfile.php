@@ -65,9 +65,10 @@ class BandwidthProfile extends Model
     public function getDownloadRateString(): string
     {
         if ($this->download_kbps >= 1000000) {
-            return ($this->download_kbps / 1000000) . 'M';
+            return ($this->download_kbps / 1000000).'M';
         }
-        return $this->download_kbps . 'k';
+
+        return $this->download_kbps.'k';
     }
 
     /**
@@ -76,9 +77,10 @@ class BandwidthProfile extends Model
     public function getUploadRateString(): string
     {
         if ($this->upload_kbps >= 1000000) {
-            return ($this->upload_kbps / 1000000) . 'M';
+            return ($this->upload_kbps / 1000000).'M';
         }
-        return $this->upload_kbps . 'k';
+
+        return $this->upload_kbps.'k';
     }
 
     /**
@@ -86,6 +88,6 @@ class BandwidthProfile extends Model
      */
     public function getMikrotikRateLimit(): string
     {
-        return $this->getUploadRateString() . '/' . $this->getDownloadRateString();
+        return $this->getUploadRateString().'/'.$this->getDownloadRateString();
     }
 }

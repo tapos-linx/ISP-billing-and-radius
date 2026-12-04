@@ -6,7 +6,6 @@ namespace Tests\Feature\Network;
 
 use App\Contracts\Network\RouterDriverInterface;
 use App\Models\Nas;
-use App\Models\Subscriber;
 use App\Services\Network\NasCircuitBreaker;
 use App\Services\Network\RouterDriverFactory;
 use App\Services\Radius\RadiusCoaService;
@@ -94,16 +93,17 @@ class CoaFallbackAndCircuitBreakerTest extends TestCase
         $mockDriver = Mockery::mock(RouterDriverInterface::class);
         $mockDriver->shouldReceive('disconnectSession')
             ->once()
-            ->withArgs(function (Nas $targetNas, Subscriber $sub, ?string $sessionId) use ($nasIp): bool {
-                return $targetNas->nasname === $nasIp
-                    && $sub->username === 'pppoe_huawei_user'
-                    && $sessionId === 'sess-9001';
+            ->withArgs(function (string $sessionId, array $context) use ($nasIp): bool {
+                return $sessionId === 'sess-9001'
+                    && ($context['nas_ip'] ?? null) === $nasIp
+                    && ($context['username'] ?? null) === 'pppoe_huawei_user';
             })
             ->andReturn(['success' => true, 'message' => 'Disconnected via Huawei NETCONF fallback']);
 
         $mockFactory = Mockery::mock(RouterDriverFactory::class);
-        $mockFactory->shouldReceive('make')
+        $mockFactory->shouldReceive('makeForNas')
             ->once()
+            ->withArgs(fn (Nas $targetNas): bool => $targetNas->nasname === $nasIp)
             ->andReturn($mockDriver);
 
         $this->app->instance(RouterDriverFactory::class, $mockFactory);

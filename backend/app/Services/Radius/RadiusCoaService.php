@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Radius;
 
+use App\Models\BandwidthProfile;
 use App\Models\Nas;
 use App\Models\Subscriber;
+use App\Services\Audit\BillingAuditService;
 use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Network\NasCircuitBreaker;
 use App\Services\Network\RouterDriverFactory;
@@ -189,7 +191,7 @@ class RadiusCoaService
 
         // All attempts failed
         if ($subscriberId !== null) {
-            $this->recordDeadLetter($subscriberId, $username, $nasIp, 'disconnect', $coaError ?? 'All fallback attempts failed');
+            $this->recordDeadLetter($subscriberId, $username, $nasIp, 'disconnect', $coaError);
         }
         $this->logAudit($username, $nasIp, 'disconnect', 'all_failed', false, $attemptLog);
 
@@ -268,18 +270,18 @@ class RadiusCoaService
                 // Get the bandwidth profile for the subscriber
                 $bandwidthProfile = null;
                 if ($subscriber->bandwidth_profile) {
-                    $bandwidthProfile = \App\Models\BandwidthProfile::query()
+                    $bandwidthProfile = BandwidthProfile::query()
                         ->where('profile_id', $subscriber->bandwidth_profile)
                         ->first();
                 }
 
-                if (!$bandwidthProfile) {
+                if (! $bandwidthProfile) {
                     // Create a temporary profile from rateLimit
                     [$downStr, $upStr] = explode('/', $rateLimit);
                     $downKbps = $this->parseRateToKbps($downStr);
                     $upKbps = $this->parseRateToKbps($upStr);
-                    $bandwidthProfile = new \App\Models\BandwidthProfile([
-                        'name' => 'temp_' . $rateLimit,
+                    $bandwidthProfile = new BandwidthProfile([
+                        'name' => 'temp_'.$rateLimit,
                         'download_kbps' => $downKbps,
                         'upload_kbps' => $upKbps,
                     ]);
@@ -317,7 +319,7 @@ class RadiusCoaService
 
         // All attempts failed
         if ($subscriberId !== null) {
-            $this->recordDeadLetter($subscriberId, $username, $nasIp, 'coa', $coaError ?? 'All fallback attempts failed');
+            $this->recordDeadLetter($subscriberId, $username, $nasIp, 'coa', $coaError);
         }
         $this->logAudit($username, $nasIp, 'coa', 'all_failed', false, $attemptLog);
 
@@ -380,26 +382,21 @@ class RadiusCoaService
         array $attemptLog
     ): void {
         try {
-            DB::table('billing_audit_logs')->insert([
-                'action' => "radius_{$action}_{$method}",
-                'description' => sprintf(
-                    'RADIUS %s for %s on %s via %s: %s',
-                    strtoupper($action),
-                    $username,
-                    $nasIp,
-                    $method,
-                    $success ? 'SUCCESS' : 'FAILED'
-                ),
-                'metadata' => json_encode([
+            app(BillingAuditService::class)->logEvent(
+                eventType: "radius_{$action}_{$method}",
+                entityType: 'radius_session',
+                entityId: "{$username}@{$nasIp}",
+                actorType: 'system',
+                actorId: 'radius_coa_service',
+                newState: [
                     'username' => $username,
                     'nas_ip' => $nasIp,
                     'action' => $action,
                     'method' => $method,
                     'success' => $success,
                     'attempts' => $attemptLog,
-                ], JSON_THROW_ON_ERROR),
-                'created_at' => now(),
-            ]);
+                ]
+            );
         } catch (Throwable $e) {
             Log::error('Failed to log CoA audit: '.$e->getMessage());
         }
@@ -456,6 +453,7 @@ class RadiusCoaService
         if (str_ends_with($rate, 'K')) {
             return (int) substr($rate, 0, -1);
         }
+
         return (int) $rate;
     }
 }

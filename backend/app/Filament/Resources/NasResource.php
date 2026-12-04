@@ -6,21 +6,22 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\NasResource\Pages;
 use App\Models\Nas;
-use Filament\Forms;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Textarea;
+use App\Services\Network\RouterDriverFactory;
+use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Section;
-use Filament\Forms\Components\Grid;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\BadgeColumn;
-use Filament\Tables\Table;
 use Filament\Tables\Actions\Action;
-use Illuminate\Database\Eloquent\Builder;
+use Filament\Tables\Columns\BadgeColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Support\Facades\Artisan;
 
 class NasResource extends Resource
 {
@@ -128,9 +129,8 @@ class NasResource extends Resource
                         ]),
 
                         Grid::make(3)->schema([
-                            TextInput::make('transport_protocol')
-                                ->label('Transport Protocol')
-                                ->options([
+                            Select::make('transport_protocol')
+                                ->label('Transport Protocol')->options([
                                     'api' => 'REST API (MikroTik)',
                                     'ssh' => 'SSH/CLI',
                                     'netconf' => 'NETCONF',
@@ -305,22 +305,22 @@ class NasResource extends Resource
                     ->relationship('tenant', 'name'),
             ])
             ->actions([
-                Tables\Actions\Action::make('test_connection')
+                Action::make('test_connection')
                     ->label('Test Connection')
                     ->icon('heroicon-o-wifi')
                     ->color('info')
                     ->action(function (Nas $record) {
-                        $driver = app(\App\Services\Network\RouterDriverFactory::class)->makeForNas($record);
+                        $driver = app(RouterDriverFactory::class)->makeForNas($record);
                         $result = $driver->testConnection();
 
                         if ($result['success']) {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('Connection Successful')
                                 ->body("{$record->shortname}: {$result['message']} (Latency: {$result['latency_ms']}ms)")
                                 ->success()
                                 ->send();
                         } else {
-                            \Filament\Notifications\Notification::make()
+                            Notification::make()
                                 ->title('Connection Failed')
                                 ->body("{$record->shortname}: {$result['message']}")
                                 ->danger()
@@ -331,20 +331,20 @@ class NasResource extends Resource
                     ->modalHeading('Test NAS Connection')
                     ->modalDescription('This will test connectivity to the NAS using the configured driver.'),
 
-                Tables\Actions\Action::make('config_drift_check')
+                Action::make('config_drift_check')
                     ->label('Config Drift Check')
                     ->icon('heroicon-o-magnifying-glass')
                     ->color('warning')
                     ->action(function (Nas $record) {
                         // Dispatch the artisan command
-                        \Illuminate\Support\Facades\Artisan::call('network:config-drift-check', [
+                        Artisan::call('network:config-drift-check', [
                             '--nas-id' => $record->id,
                             '--dry-run' => config('network.dry_run', true),
                         ]);
 
-                        $output = \Illuminate\Support\Facades\Artisan::output();
+                        $output = Artisan::output();
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Drift Check Completed')
                             ->body($output ?: 'No drift detected (dry-run mode)')
                             ->success()
@@ -354,13 +354,13 @@ class NasResource extends Resource
                     ->modalHeading('Config Drift Check')
                     ->modalDescription('Runs drift check against golden template. DRY_RUN mode is enabled by default.'),
 
-                Tables\Actions\Action::make('push_golden_config')
+                Action::make('push_golden_config')
                     ->label('Push Golden Config')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->color('primary')
                     ->action(function (Nas $record) {
                         // This would typically trigger an Ansible playbook
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('Config Push Initiated')
                             ->body("Golden config push queued for {$record->shortname}. Check Ansible logs for details.")
                             ->success()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\TenantResource\Pages;
 
 use App\Filament\Resources\TenantResource;
+use Filament\Actions;
 use Filament\Resources\Pages\ListRecords;
 
 class ListTenants extends ListRecords
@@ -14,7 +15,7 @@ class ListTenants extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            TenantResource::getCreateAction(),
+            Actions\CreateAction::make(),
         ];
     }
 }

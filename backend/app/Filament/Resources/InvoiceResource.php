@@ -6,18 +6,16 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\InvoiceResource\Pages;
 use App\Models\Invoice;
-use App\Models\Subscriber;
-use Filament\Forms;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Grid;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\Section;
-use Filament\Forms\Components\Grid;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
-use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\BadgeColumn;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
 class InvoiceResource extends Resource
@@ -56,7 +54,7 @@ class InvoiceResource extends Resource
                                 ->step(0.01)
                                 ->default(15.00),
 
-                            TextInput::make('status')
+                            Select::make('status')
                                 ->label('Status')
                                 ->required()
                                 ->default('unpaid')

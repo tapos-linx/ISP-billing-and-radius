@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Network\Drivers;
 
 use App\Contracts\Network\RouterDriverInterface;
-use App\Models\Nas;
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
+use App\Models\Nas;
+use App\Models\Package;
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusCoaService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -35,7 +36,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
     private function executeSshCommand(string $command): array
     {
         $nas = $this->getNas();
-        if (!$nas) {
+        if (! $nas) {
             throw new \RuntimeException('NAS not set on driver');
         }
 
@@ -44,19 +45,20 @@ final class HuaweiRouterDriver implements RouterDriverInterface
         $username = $nas->api_username ?? 'admin';
 
         $password = '';
-        if (!empty($nas->api_password_encrypted)) {
+        if (! empty($nas->api_password_encrypted)) {
             try {
                 $password = decrypt((string) $nas->api_password_encrypted);
             } catch (\Throwable) {
                 $password = (string) $nas->api_password_encrypted;
             }
-        } elseif (!empty($nas->secret)) {
+        } elseif (! empty($nas->secret)) {
             $password = (string) $nas->secret;
         }
 
         $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
 
         $result = Process::run($sshCmd);
+
         return [
             'success' => $result->successful(),
             'output' => $result->output(),
@@ -78,7 +80,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
 
         try {
             // Huawei VRP/ME60: Configure domain and rate-limit
-            $domainName = "isp_domain";
+            $domainName = 'isp_domain';
             $userProfile = "UPROF_{$package->package_id}";
 
             [$downStr, $upStr] = explode('/', $rateLimit);
@@ -86,30 +88,30 @@ final class HuaweiRouterDriver implements RouterDriverInterface
             $upBps = $this->parseRateToBps($upStr);
 
             $commands = [
-                "system-view",
-                "aaa",
+                'system-view',
+                'aaa',
                 "domain {$domainName}",
-                "authentication-scheme radius_scheme",
-                "authorization-scheme radius_scheme",
-                "accounting-scheme radius_scheme",
-                "quit",
+                'authentication-scheme radius_scheme',
+                'authorization-scheme radius_scheme',
+                'accounting-scheme radius_scheme',
+                'quit',
                 "user-profile {$userProfile} type ppp",
                 "rate-limit inbound {$upBps} outbound {$downBps}",
-                "quit",
-                "quit",
-                "quit",
-                "save",
+                'quit',
+                'quit',
+                'quit',
+                'save',
             ];
 
             $fullCommand = implode('; ', $commands);
             $result = $this->executeSshCommand($fullCommand);
 
-            if (!$result['success']) {
-                throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            if (! $result['success']) {
+                throw new \RuntimeException('SSH command failed: '.$result['error']);
             }
 
             // Trigger CoA for immediate effect
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             return [
@@ -118,13 +120,14 @@ final class HuaweiRouterDriver implements RouterDriverInterface
                 'data' => ['vendor' => 'huawei', 'user_profile' => $userProfile, 'rate_limit' => $rateLimit],
             ];
         } catch (\Throwable $e) {
-            Log::error('Huawei pushProfile failed: ' . $e->getMessage(), [
+            Log::error('Huawei pushProfile failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'package' => $package->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to push profile: ' . $e->getMessage(),
+                'message' => 'Failed to push profile: '.$e->getMessage(),
                 'data' => ['vendor' => 'huawei', 'error' => $e->getMessage()],
             ];
         }
@@ -145,7 +148,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
 
         try {
             // Try RADIUS PoD first
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->disconnectSession(
                 username: $username,
                 nasIp: $nasIp,
@@ -174,15 +177,16 @@ final class HuaweiRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            throw new \RuntimeException('SSH command failed: '.$result['error']);
         } catch (\Throwable $e) {
-            Log::error('Huawei disconnectSession failed: ' . $e->getMessage(), [
+            Log::error('Huawei disconnectSession failed: '.$e->getMessage(), [
                 'username' => $username,
                 'session_id' => $sessionId,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to disconnect: ' . $e->getMessage(),
+                'message' => 'Failed to disconnect: '.$e->getMessage(),
                 'session_id' => $sessionId,
             ];
         }
@@ -190,8 +194,8 @@ final class HuaweiRouterDriver implements RouterDriverInterface
 
     public function updateBandwidth(Subscriber $subscriber, BandwidthProfile $profile): array
     {
-        $rxRate = $profile->getUploadRateString() . 'k';
-        $txRate = $profile->getDownloadRateString() . 'k';
+        $rxRate = $profile->getUploadRateString().'k';
+        $txRate = $profile->getDownloadRateString().'k';
         $rateLimit = $profile->getMikrotikRateLimit();
 
         if ($this->isDryRun()) {
@@ -204,7 +208,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
         }
 
         try {
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->changeBandwidthForUser($subscriber->username, $rateLimit, $subscriber->subscriber_id);
 
             if ($result) {
@@ -232,15 +236,16 @@ final class HuaweiRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            throw new \RuntimeException('SSH command failed: '.$result['error']);
         } catch (\Throwable $e) {
-            Log::error('Huawei updateBandwidth failed: ' . $e->getMessage(), [
+            Log::error('Huawei updateBandwidth failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'profile' => $profile->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to update bandwidth: ' . $e->getMessage(),
+                'message' => 'Failed to update bandwidth: '.$e->getMessage(),
                 'rx_rate' => $rxRate,
                 'tx_rate' => $txRate,
             ];
@@ -250,7 +255,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
     public function testConnection(): array
     {
         $nas = $this->getNas();
-        $nasName = $nas?->nasname ?? 'unknown';
+        $nasName = $nas->nasname ?? 'unknown';
 
         if ($this->isDryRun()) {
             return [
@@ -276,14 +281,15 @@ final class HuaweiRouterDriver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH probe failed: ' . $result['error']);
+            throw new \RuntimeException('SSH probe failed: '.$result['error']);
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000;
-            Log::error('Huawei testConnection failed: ' . $e->getMessage(), ['nas' => $nasName]);
+            Log::error('Huawei testConnection failed: '.$e->getMessage(), ['nas' => $nasName]);
+
             return [
                 'success' => false,
                 'latency_ms' => round($duration, 2),
-                'message' => 'Connection failed: ' . $e->getMessage(),
+                'message' => 'Connection failed: '.$e->getMessage(),
                 'version' => 'VRP 8.x',
             ];
         }
@@ -292,6 +298,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
     public function withNas(Nas $nas): self
     {
         $this->setNas($nas);
+
         return $this;
     }
 
@@ -304,6 +311,7 @@ final class HuaweiRouterDriver implements RouterDriverInterface
         if (str_ends_with($rate, 'K')) {
             return ((int) substr($rate, 0, -1)) * 1_000;
         }
+
         return (int) $rate;
     }
 }

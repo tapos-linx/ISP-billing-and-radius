@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Network\Drivers;
 
 use App\Contracts\Network\RouterDriverInterface;
-use App\Models\Nas;
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
+use App\Models\Nas;
+use App\Models\Package;
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusCoaService;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -33,10 +35,10 @@ final class OltTr069Driver implements RouterDriverInterface
         $this->nas = $nas;
     }
 
-    private function getGenieAcsClient(): \Illuminate\Http\Client\PendingRequest
+    private function getGenieAcsClient(): PendingRequest
     {
         $nas = $this->getNas();
-        if (!$nas) {
+        if (! $nas) {
             throw new \RuntimeException('NAS not set on driver');
         }
 
@@ -45,13 +47,13 @@ final class OltTr069Driver implements RouterDriverInterface
         $username = $nas->api_username ?? 'admin';
 
         $password = '';
-        if (!empty($nas->api_password_encrypted)) {
+        if (! empty($nas->api_password_encrypted)) {
             try {
                 $password = decrypt((string) $nas->api_password_encrypted);
             } catch (\Throwable) {
                 $password = (string) $nas->api_password_encrypted;
             }
-        } elseif (!empty($nas->secret)) {
+        } elseif (! empty($nas->secret)) {
             $password = (string) $nas->secret;
         }
 
@@ -63,7 +65,7 @@ final class OltTr069Driver implements RouterDriverInterface
     private function executeSshCommand(string $command): array
     {
         $nas = $this->getNas();
-        if (!$nas) {
+        if (! $nas) {
             throw new \RuntimeException('NAS not set on driver');
         }
 
@@ -72,19 +74,20 @@ final class OltTr069Driver implements RouterDriverInterface
         $username = $nas->api_username ?? 'admin';
 
         $password = '';
-        if (!empty($nas->api_password_encrypted)) {
+        if (! empty($nas->api_password_encrypted)) {
             try {
                 $password = decrypt((string) $nas->api_password_encrypted);
             } catch (\Throwable) {
                 $password = (string) $nas->api_password_encrypted;
             }
-        } elseif (!empty($nas->secret)) {
+        } elseif (! empty($nas->secret)) {
             $password = (string) $nas->secret;
         }
 
         $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
 
         $result = Process::run($sshCmd);
+
         return [
             'success' => $result->successful(),
             'output' => $result->output(),
@@ -113,7 +116,7 @@ final class OltTr069Driver implements RouterDriverInterface
             // Try TR-069 via GenieACS first
             try {
                 $client = $this->getGenieAcsClient();
-                $deviceId = $context['device_id'] ?? $subscriber->username;
+                $deviceId = $subscriber->username;
 
                 // Set parameter values on ONT via TR-069
                 $params = [
@@ -138,26 +141,26 @@ final class OltTr069Driver implements RouterDriverInterface
             }
 
             // Fallback to SSH: Configure DBA T-CONT on OLT
-            $ontId = $context['ont_id'] ?? $subscriber->username;
-            $tcontId = $context['tcont_id'] ?? 1;
+            $ontId = $subscriber->username;
+            $tcontId = 1;
             $commands = [
-                "configure terminal",
-                "ont-lineprofile gpon profile-id 1",
+                'configure terminal',
+                'ont-lineprofile gpon profile-id 1',
                 "tcont {$tcontId} dba-profile DBAPROF_{$package->package_id}",
                 "dba-profile DBAPROF_{$package->package_id} type sr fixed {$upKbps} assured {$upKbps} maximum {$downKbps}",
-                "quit",
-                "interface gpon 0/1",
+                'quit',
+                'interface gpon 0/1',
                 "ont {$ontId} lineprofile 1",
-                "quit",
-                "quit",
-                "save",
+                'quit',
+                'quit',
+                'save',
             ];
 
             $fullCommand = implode('; ', $commands);
             $result = $this->executeSshCommand($fullCommand);
 
-            if (!$result['success']) {
-                throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            if (! $result['success']) {
+                throw new \RuntimeException('SSH command failed: '.$result['error']);
             }
 
             return [
@@ -166,13 +169,14 @@ final class OltTr069Driver implements RouterDriverInterface
                 'data' => ['vendor' => 'olt_tr069', 'method' => 'ssh', 'rate_limit' => $rateLimit],
             ];
         } catch (\Throwable $e) {
-            Log::error('OltTr069 pushProfile failed: ' . $e->getMessage(), [
+            Log::error('OltTr069 pushProfile failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'package' => $package->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to push profile: ' . $e->getMessage(),
+                'message' => 'Failed to push profile: '.$e->getMessage(),
                 'data' => ['vendor' => 'olt_tr069', 'error' => $e->getMessage()],
             ];
         }
@@ -180,8 +184,8 @@ final class OltTr069Driver implements RouterDriverInterface
 
     public function disconnectSession(string $sessionId, array $context = []): array
     {
-        $username = $context['username'] ?? '';
-        $nasIp = $context['nas_ip'] ?? '';
+        $username = '';
+        $nasIp = '';
 
         if ($this->isDryRun()) {
             return [
@@ -193,13 +197,13 @@ final class OltTr069Driver implements RouterDriverInterface
 
         try {
             // Try RADIUS PoD first (if OLT acts as RADIUS client)
-            $coaService = app(\App\Services\Radius\RadiusCoaService::class);
+            $coaService = app(RadiusCoaService::class);
             $result = $coaService->disconnectSession(
                 username: $username,
                 nasIp: $nasIp,
-                secret: $context['secret'] ?? '',
+                secret: '',
                 acctSessionId: $sessionId,
-                coaPort: $context['coa_port'] ?? 3799
+                coaPort: 3799
             );
 
             if ($result) {
@@ -211,7 +215,7 @@ final class OltTr069Driver implements RouterDriverInterface
             }
 
             // Fallback to SSH: deconfigure ONT
-            $ontId = $context['ont_id'] ?? $username;
+            $ontId = $username;
             $command = "configure terminal; interface gpon 0/1; no ont {$ontId}; quit; quit; save";
             $result = $this->executeSshCommand($command);
 
@@ -223,15 +227,16 @@ final class OltTr069Driver implements RouterDriverInterface
                 ];
             }
 
-            throw new \RuntimeException('SSH command failed: ' . $result['error']);
+            throw new \RuntimeException('SSH command failed: '.$result['error']);
         } catch (\Throwable $e) {
-            Log::error('OltTr069 disconnectSession failed: ' . $e->getMessage(), [
+            Log::error('OltTr069 disconnectSession failed: '.$e->getMessage(), [
                 'username' => $username,
                 'session_id' => $sessionId,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to disconnect: ' . $e->getMessage(),
+                'message' => 'Failed to disconnect: '.$e->getMessage(),
                 'session_id' => $sessionId,
             ];
         }
@@ -239,8 +244,8 @@ final class OltTr069Driver implements RouterDriverInterface
 
     public function updateBandwidth(Subscriber $subscriber, BandwidthProfile $profile): array
     {
-        $rxRate = $profile->getUploadRateString() . 'k';
-        $txRate = $profile->getDownloadRateString() . 'k';
+        $rxRate = $profile->getUploadRateString().'k';
+        $txRate = $profile->getDownloadRateString().'k';
         $rateLimit = $profile->getMikrotikRateLimit();
 
         if ($this->isDryRun()) {
@@ -256,7 +261,7 @@ final class OltTr069Driver implements RouterDriverInterface
             // Try TR-069 parameter update
             try {
                 $client = $this->getGenieAcsClient();
-                $deviceId = $context['device_id'] ?? $subscriber->username;
+                $deviceId = $subscriber->username;
 
                 $downKbps = $profile->download_kbps;
                 $upKbps = $profile->upload_kbps;
@@ -284,8 +289,8 @@ final class OltTr069Driver implements RouterDriverInterface
             }
 
             // Fallback to SSH: update DBA profile
-            $ontId = $context['ont_id'] ?? $subscriber->username;
-            $tcontId = $context['tcont_id'] ?? 1;
+            $ontId = $subscriber->username;
+            $tcontId = 1;
             $downKbps = $profile->download_kbps;
             $upKbps = $profile->upload_kbps;
             $command = "configure terminal; dba-profile DBAPROF_{$subscriber->username} type sr fixed {$upKbps} assured {$upKbps} maximum {$downKbps}; interface gpon 0/1; ont {$ontId} tcont {$tcontId} dba-profile DBAPROF_{$subscriber->username}; quit; quit; save";
@@ -302,13 +307,14 @@ final class OltTr069Driver implements RouterDriverInterface
 
             throw new \RuntimeException('Failed to update bandwidth');
         } catch (\Throwable $e) {
-            Log::error('OltTr069 updateBandwidth failed: ' . $e->getMessage(), [
+            Log::error('OltTr069 updateBandwidth failed: '.$e->getMessage(), [
                 'subscriber' => $subscriber->username,
                 'profile' => $profile->name,
             ]);
+
             return [
                 'success' => false,
-                'message' => 'Failed to update bandwidth: ' . $e->getMessage(),
+                'message' => 'Failed to update bandwidth: '.$e->getMessage(),
                 'rx_rate' => $rxRate,
                 'tx_rate' => $txRate,
             ];
@@ -318,7 +324,7 @@ final class OltTr069Driver implements RouterDriverInterface
     public function testConnection(): array
     {
         $nas = $this->getNas();
-        $nasName = $nas?->nasname ?? 'unknown';
+        $nasName = $nas->nasname ?? 'unknown';
 
         if ($this->isDryRun()) {
             return [
@@ -362,11 +368,12 @@ final class OltTr069Driver implements RouterDriverInterface
             throw new \RuntimeException('Both GenieACS and SSH probes failed');
         } catch (\Throwable $e) {
             $duration = (microtime(true) - $start) * 1000;
-            Log::error('OltTr069 testConnection failed: ' . $e->getMessage(), ['nas' => $nasName]);
+            Log::error('OltTr069 testConnection failed: '.$e->getMessage(), ['nas' => $nasName]);
+
             return [
                 'success' => false,
                 'latency_ms' => round($duration, 2),
-                'message' => 'Connection failed: ' . $e->getMessage(),
+                'message' => 'Connection failed: '.$e->getMessage(),
                 'version' => 'OMCI/TR-069',
             ];
         }
@@ -375,6 +382,7 @@ final class OltTr069Driver implements RouterDriverInterface
     public function withNas(Nas $nas): self
     {
         $this->setNas($nas);
+
         return $this;
     }
 
@@ -387,6 +395,7 @@ final class OltTr069Driver implements RouterDriverInterface
         if (str_ends_with($rate, 'K')) {
             return (int) substr($rate, 0, -1);
         }
+
         return (int) $rate;
     }
 }

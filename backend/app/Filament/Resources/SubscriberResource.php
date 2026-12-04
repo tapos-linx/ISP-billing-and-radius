@@ -5,25 +5,23 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\SubscriberResource\Pages;
-use App\Models\Subscriber;
-use App\Models\Package;
 use App\Models\BandwidthProfile;
-use Filament\Forms;
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusSyncService;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Grid;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\Section;
-use Filament\Forms\Components\Grid;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\BadgeColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Table;
 use Filament\Tables\Actions\Action;
-use Illuminate\Database\Eloquent\Builder;
+use Filament\Tables\Columns\BadgeColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 
 class SubscriberResource extends Resource
 {
@@ -200,14 +198,14 @@ class SubscriberResource extends Resource
                     ->relationship('tenant', 'name'),
             ])
             ->actions([
-                Tables\Actions\Action::make('sync_radius')
+                Action::make('sync_radius')
                     ->label('Sync RADIUS')
                     ->icon('heroicon-o-arrow-path')
                     ->color('info')
                     ->action(function (Subscriber $record) {
-                        app(\App\Services\Radius\RadiusSyncService::class)->syncSubscriberModel($record);
+                        app(RadiusSyncService::class)->syncSubscriberModel($record);
 
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('RADIUS Synced')
                             ->body("Subscriber {$record->username} synchronized to RADIUS.")
                             ->success()
@@ -215,13 +213,13 @@ class SubscriberResource extends Resource
                     })
                     ->requiresConfirmation(),
 
-                Tables\Actions\Action::make('coa_bandwidth')
+                Action::make('coa_bandwidth')
                     ->label('CoA Bandwidth')
                     ->icon('heroicon-o-bolt')
                     ->color('warning')
                     ->action(function (Subscriber $record) {
                         // This would trigger a CoA bandwidth change
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('CoA Triggered')
                             ->body("Bandwidth change CoA sent for {$record->username}.")
                             ->success()
@@ -229,13 +227,13 @@ class SubscriberResource extends Resource
                     })
                     ->requiresConfirmation(),
 
-                Tables\Actions\Action::make('pod_disconnect')
+                Action::make('pod_disconnect')
                     ->label('PoD Disconnect')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->action(function (Subscriber $record) {
                         // This would trigger a PoD disconnect
-                        \Filament\Notifications\Notification::make()
+                        Notification::make()
                             ->title('PoD Triggered')
                             ->body("Disconnect PoD sent for {$record->username}.")
                             ->success()
@@ -254,7 +252,7 @@ class SubscriberResource extends Resource
                         ->icon('heroicon-o-arrow-path')
                         ->color('info')
                         ->action(function ($records) {
-                            $syncService = app(\App\Services\Radius\RadiusSyncService::class);
+                            $syncService = app(RadiusSyncService::class);
                             foreach ($records as $record) {
                                 $syncService->syncSubscriberModel($record);
                             }
