@@ -14,6 +14,7 @@ use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
@@ -30,16 +31,22 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->brandName('SB Networks BD')
+            ->brandLogo(asset('images/sb-networks-logo.svg'))
+            ->brandLogoHeight('2.75rem')
+            ->favicon(asset('images/sb-networks-favicon.svg'))
             ->colors([
-                'primary' => Color::Indigo,
-                'info' => Color::Cyan,
+                'primary' => Color::Amber,
+                'info' => Color::Sky,
                 'success' => Color::Emerald,
-                'warning' => Color::Amber,
+                'warning' => Color::Orange,
                 'danger' => Color::Rose,
                 'gray' => Color::Slate,
             ])
             ->font('Plus Jakarta Sans')
-            ->darkMode(true)
+            ->darkMode(true, isForced: true)
+            ->sidebarCollapsibleOnDesktop()
+            ->maxContentWidth('full')
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->pages([
@@ -63,6 +70,10 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ])
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => '<link rel="stylesheet" href="' . asset('css/sb-noc-theme.css?v=20261205') . '">'
+            );
     }
 }

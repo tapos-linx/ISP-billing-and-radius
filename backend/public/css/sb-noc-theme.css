@@ -1,0 +1,140 @@
+/* SB Networks BD — NOC Cyber-Glass Theme v20261205 */
+:root {
+  --noc-canvas: #050811;
+  --noc-glass: rgba(11,17,32,0.80);
+  --noc-glass-border: rgba(56,189,248,0.24);
+  --noc-glass-border-hover: rgba(245,158,11,0.55);
+  --noc-gold: #f59e0b;
+  --noc-cyan: #0ea5e9;
+  --noc-emerald: #10b981;
+  --noc-rose: #f43f5e;
+  --noc-gold-glow: rgba(245,158,11,0.35);
+  --noc-cyan-glow: rgba(14,165,233,0.25);
+}
+
+html, body, .fi-page { background: var(--noc-canvas) !important; }
+
+/* Ambient radial glows on canvas */
+.fi-page::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(600px 400px at 80% 10%, rgba(14,165,233,0.16) 0%, transparent 60%),
+    radial-gradient(500px 350px at 15% 90%, rgba(245,158,11,0.12) 0%, transparent 55%);
+}
+
+/* Frosted dark-glass panels */
+.fi-wi-stats-overview-stat,
+.fi-section,
+.fi-ta-ctn,
+.fi-sidebar,
+.fi-topbar,
+.fi-main,
+.fi-simple-main,
+.fi-card {
+  background: var(--noc-glass) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border: 1px solid var(--noc-glass-border) !important;
+  border-radius: 1rem !important;
+  transition: border-color .25s ease, box-shadow .25s ease, background .25s ease;
+}
+
+.fi-wi-stats-overview-stat:hover,
+.fi-section:hover,
+.fi-card:hover,
+.fi-sidebar:hover,
+.fi-topbar:hover {
+  border-color: var(--noc-glass-border-hover) !important;
+  box-shadow: 0 0 24px rgba(14,165,233,0.12), 0 0 48px rgba(245,158,11,0.08) !important;
+}
+
+/* Stat widget icons constrained */
+.fi-wi-stats-overview-stat .fi-wi-stats-overview-stat__icon svg,
+.fi-wi-stats-overview-stat__icon svg { width: 1.25rem !important; height: 1.25rem !important; }
+
+/* NOC Telemetry Beacons */
+@keyframes nocPulse {
+  0%   { box-shadow: 0 0 0 0 currentColor, 0 0 8px 0 currentColor; }
+  50%  { box-shadow: 0 0 0 6px transparent, 0 0 16px 4px currentColor; }
+  100% { box-shadow: 0 0 0 0 transparent, 0 0 8px 0 currentColor; }
+}
+
+.noc-beacon,
+.noc-beacon-emerald,
+.noc-beacon-cyan,
+.noc-beacon-gold,
+.noc-beacon-rose {
+  display: inline-block;
+  width: 10px; height: 10px;
+  border-radius: 9999px;
+  animation: nocPulse 1.8s ease-out infinite;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+}
+
+.noc-beacon-emerald  { color: var(--noc-emerald); background: var(--noc-emerald); }
+.noc-beacon-cyan     { color: var(--noc-cyan);   background: var(--noc-cyan); }
+.noc-beacon-gold     { color: var(--noc-gold);   background: var(--noc-gold); }
+.noc-beacon-rose     { color: var(--noc-rose);   background: var(--noc-rose); }
+
+/* Login card — dark-glass with circular glowing logo */
+.fi-simple-main {
+  background: var(--noc-glass) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border: 1px solid var(--noc-glass-border) !important;
+  border-radius: 1.25rem !important;
+  box-shadow:
+    0 0 28px var(--noc-gold-glow),
+    0 0 48px var(--noc-cyan-glow),
+    0 24px 64px rgba(0,0,0,0.6) !important;
+}
+
+.fi-simple-main .fi-simple-form-logo,
+.fi-simple-main .fi-simple-main__logo {
+  width: 5.5rem !important; height: 5.5rem !important;
+  border-radius: 9999px !important;
+  padding: 0.5rem !important;
+  background: linear-gradient(135deg, rgba(14,165,233,0.12), rgba(245,158,11,0.10)) !important;
+  border: 2px solid var(--noc-glass-border-hover) !important;
+  box-shadow:
+    0 0 28px var(--noc-gold-glow),
+    0 0 48px var(--noc-cyan-glow) !important;
+  margin: 0 auto 1.5rem !important;
+  display: block !important;
+}
+
+.fi-simple-main .fi-simple-form-logo img,
+.fi-simple-main .fi-simple-main__logo img {
+  width: 100% !important; height: 100% !important;
+  border-radius: 9999px !important;
+  object-fit: contain !important;
+}
+
+/* Brand header badge */
+.fi-topbar .fi-topbar__brand-name::after {
+  content: "SB NETWORKS BD";
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.65rem; font-weight: 800; letter-spacing: 0.08em;
+  padding: 0.15rem 0.5rem; border-radius: 9999px;
+  background: linear-gradient(90deg, var(--noc-gold), var(--noc-cyan));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  margin-left: 0.5rem;
+  border: 1px solid var(--noc-glass-border-hover);
+}
+
+/* Sidebar brand logo circular */
+.fi-sidebar .fi-sidebar__brand-logo,
+.fi-sidebar .fi-sidebar__brand-logo img {
+  width: 2.75rem !important; height: 2.75rem !important;
+  border-radius: 9999px !important;
+  border: 2px solid var(--noc-glass-border-hover) !important;
+  box-shadow: 0 0 16px var(--noc-gold-glow), 0 0 24px var(--noc-cyan-glow) !important;
+}
+
+/* Scrollbar theming */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--noc-canvas); }
+::-webkit-scrollbar-thumb { background: var(--noc-glass-border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--noc-glass-border-hover); }

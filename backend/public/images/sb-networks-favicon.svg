@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#06b6d4"/><stop offset="50%" stop-color="#0891b2"/><stop offset="100%" stop-color="#0e7490"/>
+    </linearGradient>
+    <radialGradient id="glowGold" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.4"/><stop offset="70%" stop-color="#f59e0b" stop-opacity="0"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.35"/><stop offset="70%" stop-color="#06b6d4" stop-opacity="0"/><stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="innerGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- Outer ambient glows -->
+  <circle cx="60" cy="60" r="56" fill="url(#glowGold)" filter="url(#innerGlow)"/>
+  <circle cx="60" cy="60" r="50" fill="url(#glowCyan)" filter="url(#innerGlow)"/>
+  <!-- Base dark glass ring -->
+  <circle cx="60" cy="60" r="48" fill="#0b1120" stroke="url(#cyanGrad)" stroke-width="2" opacity="0.9"/>
+  <!-- Isometric fiber network cube -->
+  <g transform="translate(60,60) rotate(-15)">
+    <path d="M-24,-12 L-24,12 L0,24 L24,12 L24,-12 L0,-24 Z" fill="none" stroke="url(#goldGrad)" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-24,-12 L0,0 L0,24 L-24,12 Z" fill="url(#goldGrad)" opacity="0.25"/>
+    <path d="M24,-12 L0,0 L0,24 L24,12 Z" fill="url(#cyanGrad)" opacity="0.25"/>
+    <path d="M-24,12 L0,24 L0,0" fill="url(#goldGrad)" opacity="0.15"/>
+    <!-- Central signal burst -->
+    <g stroke="url(#cyanGrad)" stroke-width="1.5" stroke-linecap="round">
+      <line x1="0" y1="0" x2="0" y2="-18"/>
+      <line x1="0" y1="0" x2="14" y2="-9"/>
+      <line x1="0" y1="0" x2="14" y2="9"/>
+      <line x1="0" y1="0" x2="0" y2="18"/>
+      <line x1="0" y1="0" x2="-14" y2="9"/>
+      <line x1="0" y1="0" x2="-14" y2="-9"/>
+    </g>
+    <!-- Node rings -->
+    <circle cx="0" cy="0" r="6" fill="none" stroke="url(#goldGrad)" stroke-width="2"/>
+    <circle cx="0" cy="0" r="3" fill="#fbbf24"/>
+  </g>
+  <!-- SB Networks BD text badge -->
+  <text x="60" y="100" text-anchor="middle" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="url(#goldGrad)" letter-spacing="1.2">SB NETWORKS BD</text>
+</svg>

@@ -52,24 +52,36 @@ class NocTelemetryStripWidget extends BaseWidget
 
         return [
             Stat::make('Active PPPoE Sessions', (string) $activeSessions)
-                ->description('Live AAA Citus sessions')
+                ->description('<span class="noc-beacon noc-beacon-cyan"></span>Live AAA Citus sessions')
                 ->descriptionIcon('heroicon-m-signal')
-                ->color('cyan'),
+                ->color('cyan')
+                ->iconColor('cyan'),
 
             Stat::make('RADIUS Auth Latency', $radiusLatency)
-                ->description('Edge SLA <10ms verified')
+                ->description('<span class="noc-beacon noc-beacon-emerald"></span>Edge SLA <10ms verified')
                 ->descriptionIcon('heroicon-m-bolt')
-                ->color('emerald'),
+                ->color('emerald')
+                ->iconColor('emerald'),
 
             Stat::make('Critical ONT / LOS Alerts', (string) $criticalOnts)
-                ->description($criticalOnts > 0 ? 'Rx Power < -27.0 dBm' : 'All Optical Rx Normal')
+                ->description(
+                    $criticalOnts > 0
+                        ? '<span class="noc-beacon noc-beacon-rose"></span>Rx Power < -27.0 dBm'
+                        : '<span class="noc-beacon noc-beacon-emerald"></span>All Optical Rx Normal'
+                )
                 ->descriptionIcon('heroicon-m-exclamation-triangle')
-                ->color($criticalOnts > 0 ? 'danger' : 'emerald'),
+                ->color($criticalOnts > 0 ? 'danger' : 'emerald')
+                ->iconColor($criticalOnts > 0 ? 'danger' : 'emerald'),
 
             Stat::make('Critical Queue Depth', (string) $criticalQueueDepth)
-                ->description('Horizon queues:critical')
+                ->description(
+                    $criticalQueueDepth > 5
+                        ? '<span class="noc-beacon noc-beacon-rose"></span>Horizon queues:critical'
+                        : '<span class="noc-beacon noc-beacon-gold"></span>Horizon queues:critical'
+                )
                 ->descriptionIcon('heroicon-m-queue-list')
-                ->color($criticalQueueDepth > 5 ? 'rose' : 'indigo'),
+                ->color($criticalQueueDepth > 5 ? 'rose' : 'amber')
+                ->iconColor($criticalQueueDepth > 5 ? 'rose' : 'amber'),
         ];
     }
 }

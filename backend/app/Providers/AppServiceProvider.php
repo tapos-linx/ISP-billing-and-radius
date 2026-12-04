@@ -16,6 +16,7 @@ use App\Services\Tenant\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 final class AppServiceProvider extends ServiceProvider
@@ -47,6 +48,10 @@ final class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if (request()->header('X-Forwarded-Proto') === 'https' || str_contains((string) request()->getHost(), 'trycloudflare.com')) {
+            URL::forceScheme('https');
+        }
+
         RateLimiter::for('api', fn (Request $request): Limit => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'guest')));
         RateLimiter::for('api-v1', fn (Request $request): Limit => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'guest')));
         RateLimiter::for('mfs-webhook', fn (Request $request): Limit => Limit::perMinute(240)->by((string) ($request->ip() ?? 'mfs-gateway')));
