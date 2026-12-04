@@ -117,8 +117,7 @@ class RbacService
         // 2. Validate role permission grant (map legacy Reseller role to ResellerAgent)
         $normalizedRole = $user->role === self::ROLE_RESELLER ? self::ROLE_RESELLER_AGENT : $user->role;
         $userPerms = self::ROLE_PERMISSIONS[$normalizedRole] ?? [];
-        $hasPermission = in_array('*', $userPerms, true)
-            || in_array($permission, $userPerms, true)
+        $hasPermission = in_array($permission, $userPerms, true)
             || $this->matchesWildcard($userPerms, $permission);
 
         if (! $hasPermission) {

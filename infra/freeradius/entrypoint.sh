@@ -14,7 +14,7 @@ RADDB_DIR="/etc/raddb"
 sed "s|\${ENV:RADIUS_SECRET}|${RADIUS_SECRET}|g" /tmp/custom_raddb/clients.conf > "${RADDB_DIR}/clients.conf"
 sed "s|\${ENV:DB_PASSWORD}|${DB_PASSWORD}|g" /tmp/custom_raddb/sql.conf > "${RADDB_DIR}/mods-enabled/sql"
 cp /tmp/custom_raddb/radiusd.conf "${RADDB_DIR}/radiusd.conf"
-if [ -f "/tmp/custom_raddb/queries.conf" ]; then
+if [ -f "/tmp/custom_raddb/queries.conf" ] && [ ! "/tmp/custom_raddb/queries.conf" -ef "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf" ]; then
     mkdir -p "${RADDB_DIR}/mods-config/sql/main/postgresql"
     cp /tmp/custom_raddb/queries.conf "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf"
     chmod 640 "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf"
