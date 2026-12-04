@@ -30,7 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserRole::class,
             'permission' => EnsureUserPermission::class,
         ]);
-        $middleware->trustProxies(at: '*', headers: TrustProxies::HEADER_X_FORWARDED_ALL);
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_ALL);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //
