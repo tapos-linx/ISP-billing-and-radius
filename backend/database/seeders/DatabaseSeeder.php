@@ -23,5 +23,8 @@ class DatabaseSeeder extends Seeder
                 'email_verified_at' => now(),
             ]
         );
+
+        // Seed the Customer Demo User (restricted read/preview access)
+        $this->call(DemoUserSeeder::class);
     }
 }
