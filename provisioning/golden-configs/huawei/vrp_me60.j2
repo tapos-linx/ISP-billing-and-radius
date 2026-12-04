@@ -1,0 +1,124 @@
+# ==============================================================================
+# Huawei VRP/ME60 BNG Golden Config Template
+# Parameterized for automated provisioning via Ansible/Netmiko
+# ==============================================================================
+
+sysname {{ nas_shortname }}
+
+# Time & NTP
+clock timezone {{ timezone | default('Asia/Dhaka') }} add 06:00:00
+ntp-service unicast-server {{ ntp_primary | default('203.112.112.112') }}
+ntp-service unicast-server {{ ntp_secondary | default('203.112.112.222') }}
+
+# AAA / RADIUS Configuration
+radius-server template RADIUS_TEMPLATE
+ radius-server authentication {{ radius_server }} 1812
+ radius-server accounting {{ radius_server }} 1813
+ radius-server shared-key-cipher {{ radius_secret }}
+ radius-server timeout 3
+ radius-server retransmit 2
+!
+aaa
+ authentication-scheme RADIUS_AUTH
+  authentication-mode radius
+ authorization-scheme RADIUS_AUTHZ
+  authorization-mode radius
+ accounting-scheme RADIUS_ACCT
+  accounting-mode radius
+  accounting realtime 5
+  accounting start-fail online
+ domain isp_domain
+  authentication-scheme RADIUS_AUTH
+  authorization-scheme RADIUS_AUTHZ
+  accounting-scheme RADIUS_ACCT
+  radius-server RADIUS_TEMPLATE
+  ip-pool {{ pppoe_pool | default('PPPOE_POOL') }
+!
+# CoA Configuration
+radius-server coa-server {{ nas_loopback_ip }} 3799 key-cipher {{ radius_secret }}
+
+# User Profile Templates (for rate limiting)
+{% for profile in user_profiles %}
+user-profile {{ profile.name }} type ppp
+ rate-limit inbound {{ profile.up_bps }} outbound {{ profile.down_bps }}
+!
+{% endfor %}
+
+# IP Pools
+{% for pool in ip_pools %}
+ip pool {{ pool.name }} baselocal
+ gateway {{ pool.gateway }}
+ section 0 {{ pool.start_ip }} {{ pool.end_ip }}
+!
+{% endfor %}
+
+# BAS Interface Configuration
+{% for interface in bas_interfaces %}
+interface {{ interface.name }}
+ description {{ interface.description }}
+ {% if interface.ipv4 %}ip address {{ interface.ipv4 }} {% endif %}
+ {% if interface.vlan %}vlan-type dot1q {{ interface.vlan }} {% endif %}
+ pppoe-server bind Virtual-Template 1
+ bas
+  access-type layer2-subscriber default-domain authentication isp_domain
+  authentication-method ppp
+!
+{% endfor %}
+
+# Virtual Template for PPPoE
+interface Virtual-Template1
+ ppp authentication-mode chap pap mschap mschapv2
+ ip address unnumbered interface LoopBack0
+ remote address pool {{ pppoe_pool | default('PPPOE_POOL') }
+!
+# Loopback for RADIUS/Management
+interface LoopBack0
+ ip address {{ nas_loopback_ip }} 255.255.255.255
+!
+
+# Management Interface
+{% for mgmt in management_interfaces %}
+interface {{ mgmt.name }}
+ description Management
+ ip address {{ mgmt.ip }}
+!
+{% endfor %}
+
+# Access Control for Management
+acl number 2000
+{% for mgmt_ip in management_ips %}
+ rule {{ loop.index * 5 }} permit source {{ mgmt_ip }} 0.0.0.0
+{% endfor %}
+!
+
+# SSH Server
+ssh server enable
+ssh authentication-type default password
+ssh user {{ ssh_username | default('admin') }}
+ ssh user {{ ssh_username | default('admin') }} authentication-type password
+ ssh user {{ ssh_username | default('admin') }} service-type ssh
+!
+# NETCONF
+netconf ssh server enable
+
+# Logging
+info-center loghost {{ log_server | default('10.10.10.10') }} transport udp port 514
+info-center source default channel 2 log level informational
+info-center enable
+
+# SNMP
+{% if snmp_enabled %}
+snmp-agent sys-info version v2c v3
+snmp-agent community read {{ snmp_community | default('public') }} acl 2000
+snmp-agent sys-info contact "{{ snmp_contact | default('NOC') }}"
+snmp-agent sys-info location "{{ snmp_location | default('Data Center') }}"
+snmp-agent trap enable radius
+{% endif %}
+
+# Configuration Backup
+backup configuration interval 1440
+backup configuration destination flash:/config_backup/
+
+# ==============================================================================
+# End of Huawei VRP/ME60 BNG Golden Config
+# ==============================================================================

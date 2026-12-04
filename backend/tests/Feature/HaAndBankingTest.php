@@ -228,6 +228,7 @@ class HaAndBankingTest extends TestCase
 
     public function test_tamper_evident_audit_log_hash_chain_verification_and_tamper_detection(): void
     {
+        DB::statement('TRUNCATE TABLE billing_audit_logs RESTART IDENTITY');
         /** @var BillingAuditService $auditService */
         $auditService = app(BillingAuditService::class);
         /** @var AuditChainVerificationService $verifyService */

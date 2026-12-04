@@ -1,0 +1,146 @@
+! ==============================================================================
+! Cisco IOS-XE BNG Golden Config Template
+! Parameterized for automated provisioning via Ansible/Netmiko
+! ==============================================================================
+
+hostname {{ nas_shortname }}
+
+! Time & NTP
+clock timezone {{ timezone | default('Asia/Dhaka') }} 6
+ntp server {{ ntp_primary | default('203.112.112.112') }}
+ntp server {{ ntp_secondary | default('203.112.112.222') }}
+
+! AAA / RADIUS Configuration
+aaa new-model
+radius server RADIUS_SERVER
+ address ipv4 {{ radius_server }} auth-port 1812 acct-port 1813
+ key {{ radius_secret }}
+ timeout 3
+ retransmit 2
+!
+aaa group server radius RADIUS_GROUP
+ server name RADIUS_SERVER
+!
+aaa authentication ppp default group RADIUS_GROUP
+aaa authorization network default group RADIUS_GROUP
+aaa accounting network default start-stop group RADIUS_GROUP
+aaa accounting update periodic 5
+
+! CoA Configuration
+aaa server radius dynamic-author
+ client {{ nas_loopback_ip }} server-key {{ radius_secret }} coa
+ port 3799
+
+! BNG Service Policy Templates
+{% for profile in service_policies %}
+policy-map {{ profile.name }}
+ class class-default
+  police cir {{ profile.up_bps }} bc 8000 be 8000 conform-action transmit exceed-action drop
+  police cir {{ profile.down_bps }} bc 8000 be 8000 conform-action transmit exceed-action drop
+  set qos-group {{ profile.qos_group }}
+!
+{% endfor %}
+
+! Dynamic Template for PPPoE Subscribers
+subscriber authorization enable
+subscriber profile {{ default_subscriber_profile | default('DEFAULT_SUB_PROFILE') }}
+service-policy output {{ default_service_policy | default('POL_DEFAULT') }}
+
+! Virtual Template for PPPoE
+interface Virtual-Template1
+ ip unnumbered Loopback0
+ ppp authentication chap pap ms-chap ms-chap-v2
+ ppp authorization default
+ ppp accounting default
+ peer default ip address pool {{ pppoe_pool | default('PPPOE_POOL') }}
+ no peer neighbor-route
+ keepalive 30
+
+! PPPoE Server (BBA Group)
+bba-group pppoe {{ bba_group_name | default('BBA_PPPOE') }}
+ virtual-template 1
+ sessions max limit {{ max_sessions | default(8000) }}
+ sessions per-mac limit 1
+ sessions per-vlan limit {{ max_sessions_per_vlan | default(4000) }}
+
+! Interface Configuration
+{% for interface in interfaces %}
+interface {{ interface.name }}
+ description {{ interface.description }}
+ {% if interface.ipv4 %}ip address {{ interface.ipv4 }} {% endif %}
+ {% if interface.ipv6 %}ipv6 address {{ interface.ipv6 }} {% endif %}
+ {% if interface.mtu %}mtu {{ interface.mtu }} {% endif %}
+ {% if interface.negotiation %}negotiation {{ interface.negotiation }} {% endif %}
+ {% if interface.vrf %}vrf forwarding {{ interface.vrf }} {% endif %}
+ no shutdown
+!
+{% endfor %}
+
+! Loopback for RADIUS/Management
+interface Loopback0
+ ip address {{ nas_loopback_ip }} 255.255.255.255
+ ipv6 address {{ nas_loopback_ipv6 | default('::1/128') }}
+
+! IP Pools
+{% for pool in ip_pools %}
+ip local pool {{ pool.name }} {{ pool.start_ip }} {{ pool.end_ip }}
+{% endfor %}
+
+! VRF Configuration (if multi-tenant)
+{% for vrf in vrfs %}
+vrf definition {{ vrf.name }}
+ rd {{ vrf.rd }}
+ route-target export {{ vrf.rt_export }}
+ route-target import {{ vrf.rt_import }}
+ !
+ address-family ipv4
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+{% endfor %}
+
+! Access Control for Management
+ip access-list standard MGMT_ACL
+{% for mgmt_ip in management_ips %}
+ permit {{ mgmt_ip }}
+{% endfor %}
+!
+
+! Control Plane Policing (CoPP)
+policy-map COPP_POLICY
+ class class-default
+  police rate {{ copp_rate | default(1000) }} pps
+!
+control-plane
+ service-policy input COPP_POLICY
+
+! Logging
+logging host {{ log_server | default('10.10.10.10') }} transport udp port 514
+logging trap informational
+logging source-interface Loopback0
+
+! SNMP
+{% if snmp_enabled %}
+snmp-server community {{ snmp_community | default('public') }} RO {{ snmp_acl | default('MGMT_ACL') }}
+snmp-server location "{{ snmp_location | default('Data Center') }}"
+snmp-server contact "{{ snmp_contact | default('NOC') }}"
+snmp-server enable traps snmp linkup linkdown coldstart warmstart
+snmp-server enable traps radius server-not-responding
+{% endif %}
+
+! Netconf/Yang for Automation
+netconf-yang
+ ssh server v2
+
+! Archive/Config Backup
+archive
+ path flash:config_archive/$h_
+ maximum 14
+ write-memory
+ time-period 1440
+
+! ==============================================================================
+! End of Cisco IOS-XE BNG Golden Config
+! ==============================================================================

@@ -1,0 +1,14 @@
+[Unit]
+Description=ISP Demo Tunnel - 24/7 Customer HTTPS Demo
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8000
+Restart=always
+RestartSec=5
+Environment=MIKROTIK_MOCK_MODE=true
+
+[Install]
+WantedBy=multi-user.target

@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 /**
  * P1-3: Multi-Vendor RADIUS VSA Dictionaries & Proxy Failover Service
- * Supports MikroTik, Cisco, Juniper, and Huawei BRAS/BNG dictionaries
+ * Supports MikroTik, Cisco, Juniper, Huawei, Accel-PPP, and OLT TR-069 BRAS/BNG dictionaries
  */
 class MultiVendorVsaService
 {
@@ -23,13 +23,15 @@ class MultiVendorVsaService
         [$downStr, $upStr] = explode('/', $rateLimit);
         $downBps = $this->parseRateToBps($downStr);
         $upBps = $this->parseRateToBps($upStr);
+        $downKbps = $downBps / 1000;
+        $upKbps = $upBps / 1000;
 
         return match (strtolower($vendor)) {
-            'mikrotik' => [
+            'mikrotik', 'routeros' => [
                 ['attribute' => 'Mikrotik-Rate-Limit', 'op' => ':=', 'value' => $rateLimit],
                 ['attribute' => 'Framed-Pool', 'op' => ':=', 'value' => $pool],
             ],
-            'cisco' => [
+            'cisco', 'cisco_ios', 'asr' => [
                 [
                     'attribute' => 'cisco-avpair',
                     'op' => '+=',
@@ -42,15 +44,27 @@ class MultiVendorVsaService
                 ],
                 ['attribute' => 'Framed-Pool', 'op' => ':=', 'value' => $pool],
             ],
-            'juniper' => [
+            'juniper', 'junos' => [
                 ['attribute' => 'ERX-Virtual-Router-Name', 'op' => ':=', 'value' => 'default'],
                 ['attribute' => 'ERX-Ingress-Policy-Name', 'op' => ':=', 'value' => "POLICY-UP-{$upStr}"],
                 ['attribute' => 'ERX-Egress-Policy-Name', 'op' => ':=', 'value' => "POLICY-DOWN-{$downStr}"],
                 ['attribute' => 'Framed-Pool', 'op' => ':=', 'value' => $pool],
             ],
-            'huawei' => [
+            'huawei', 'huawei_vrp' => [
                 ['attribute' => 'Huawei-Input-Average-Rate', 'op' => ':=', 'value' => (string) $upBps],
                 ['attribute' => 'Huawei-Output-Average-Rate', 'op' => ':=', 'value' => (string) $downBps],
+                ['attribute' => 'Framed-Pool', 'op' => ':=', 'value' => $pool],
+            ],
+            'accel_ppp', 'accel', 'radius' => [
+                ['attribute' => 'PPPD-Upstream-Speed-Limit', 'op' => ':=', 'value' => (string) $upKbps],
+                ['attribute' => 'PPPD-Downstream-Speed-Limit', 'op' => ':=', 'value' => (string) $downKbps],
+                ['attribute' => 'Framed-Pool', 'op' => ':=', 'value' => $pool],
+            ],
+            'olt_tr069', 'olt', 'tr069', 'gpon', 'xgspon' => [
+                // For GPON/XGS-PON, rate limiting is done via DBA T-CONT profiles
+                // The RADIUS reply carries the profile name
+                ['attribute' => 'ERX-Ingress-Policy-Name', 'op' => ':=', 'value' => "DBA-UP-{$upStr}"],
+                ['attribute' => 'ERX-Egress-Policy-Name', 'op' => ':=', 'value' => "DBA-DOWN-{$downStr}"],
                 ['attribute' => 'Framed-Pool', 'op' => ':=', 'value' => $pool],
             ],
             default => throw new InvalidArgumentException("Unsupported NAS vendor: {$vendor}"),
@@ -73,6 +87,22 @@ class MultiVendorVsaService
             'primary_status' => $isPrimaryHealthy ? 'healthy' : 'unreachable',
             'backup_status' => 'standby_ready',
         ];
+    }
+
+    /**
+     * Get the vendor dictionary file name for FreeRADIUS
+     */
+    public function getDictionaryFile(string $vendor): string
+    {
+        return match (strtolower($vendor)) {
+            'mikrotik', 'routeros' => 'dictionary.mikrotik',
+            'cisco', 'cisco_ios', 'asr' => 'dictionary.cisco',
+            'juniper', 'junos' => 'dictionary.juniper',
+            'huawei', 'huawei_vrp' => 'dictionary.huawei',
+            'accel_ppp', 'accel', 'radius' => 'dictionary.accel',
+            'olt_tr069', 'olt', 'tr069', 'gpon', 'xgspon' => 'dictionary.erx', // Juniper ERX dict works for OLT
+            default => 'dictionary',
+        };
     }
 
     protected function parseRateToBps(string $rate): int

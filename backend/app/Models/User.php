@@ -6,13 +6,15 @@ namespace App\Models;
 
 use App\Services\Rbac\RbacService;
 use Database\Factories\UserFactory;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-class User extends Authenticatable
+class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -72,17 +74,22 @@ class User extends Authenticatable
         return $this->role === RbacService::ROLE_TENANT_ADMIN;
     }
 
-    public function isNoc(): bool
+    public function isNocEngineer(): bool
     {
         return $this->role === RbacService::ROLE_NOC_ENGINEER;
     }
 
-    public function isReseller(): bool
+    public function isResellerAgent(): bool
     {
-        return $this->role === RbacService::ROLE_RESELLER;
+        return $this->role === RbacService::ROLE_RESELLER_AGENT;
     }
 
-    public function isBilling(): bool
+    public function isBillingAuditor(): bool
+    {
+        return $this->role === RbacService::ROLE_BILLING_AUDITOR;
+    }
+
+    public function isBillingClerk(): bool
     {
         return $this->role === RbacService::ROLE_BILLING_CLERK;
     }
@@ -90,5 +97,41 @@ class User extends Authenticatable
     public function canAccess(string $permission, ?Model $resource = null): bool
     {
         return app(RbacService::class)->can($this, $permission, $resource);
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        // SuperAdmin always has access
+        if ($this->role === RbacService::ROLE_SUPER_ADMIN) {
+            return true;
+        }
+
+        // Allow TenantAdmin access to admin panel in both local and production
+        if ($this->role === RbacService::ROLE_TENANT_ADMIN) {
+            return true;
+        }
+
+        // Allow NocEngineer access
+        if ($this->role === RbacService::ROLE_NOC_ENGINEER) {
+            return true;
+        }
+
+        // Allow BillingAuditor access
+        if ($this->role === RbacService::ROLE_BILLING_AUDITOR) {
+            return true;
+        }
+
+        // Allow BillingClerk access
+        if ($this->role === RbacService::ROLE_BILLING_CLERK) {
+            return true;
+        }
+
+        // Allow ResellerAgent access
+        if ($this->role === RbacService::ROLE_RESELLER_AGENT) {
+            return true;
+        }
+
+        // Default deny for other roles
+        return false;
     }
 }
