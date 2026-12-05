@@ -32,6 +32,15 @@ foreach ($name in $secretNames) {
     Copy-Item -Path $s1 -Destination $s2 -Force
 }
 
+# Also ensure _prev secret files exist for dual-key rotation (can be empty initially)
+$prevSecretNames = @("bkash_secret", "nagad_secret")
+foreach ($name in $prevSecretNames) {
+    $s1 = ".\secrets\${name}_prev.txt"
+    $s2 = ".\infra\secrets\${name}_prev.txt"
+    if (-not (Test-Path $s1)) { New-Item -ItemType File -Path $s1 -Force | Out-Null }
+    if (-not (Test-Path $s2)) { New-Item -ItemType File -Path $s2 -Force | Out-Null }
+}
+
 Write-Host "=== [3/6] Configuring backend/.env ===" -ForegroundColor Cyan
 if (-not (Test-Path ".\backend\.env")) {
     Copy-Item ".\backend\.env.example" ".\backend\.env"

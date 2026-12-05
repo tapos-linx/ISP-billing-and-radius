@@ -38,26 +38,51 @@ final class MfsWebhookController extends Controller
 
     public function handleBkash(MfsWebhookRequest $request): JsonResponse
     {
-        $secret = $this->resolveWebhookSecret('bkash');
+        $secrets = $this->resolveWebhookSecrets('bkash');
 
-        return $this->processWebhook($request, 'bkash', $secret);
+        return $this->processWebhook($request, 'bkash', $secrets);
     }
 
     public function handleNagad(MfsWebhookRequest $request): JsonResponse
     {
-        $secret = $this->resolveWebhookSecret('nagad');
+        $secrets = $this->resolveWebhookSecrets('nagad');
 
-        return $this->processWebhook($request, 'nagad', $secret);
+        return $this->processWebhook($request, 'nagad', $secrets);
     }
 
     /**
-     * Resolve webhook secret with precedence:
-     * 1. Docker secret file (/run/secrets/{gateway}_secret)
-     * 2. Config service setting (services.{gateway}.webhook_secret)
-     * 3. Environment variable (BKASH_APP_SECRET, etc.)
-     * 4. Strict exception in production if unconfigured
+     * Resolve all valid webhook secrets for a gateway (supports dual-key rotation).
+     * Returns array of secrets to try in order (current first, then previous).
+     * During key rotation, both old and new keys are valid for 24-48 hour overlap.
      */
-    private function resolveWebhookSecret(string $gateway): string
+    private function resolveWebhookSecrets(string $gateway): array
+    {
+        $configKey = "services.{$gateway}.webhook_secrets";
+        $secrets = config($configKey);
+
+        if (is_array($secrets) && count($secrets) > 0) {
+            // Filter out empty values
+            return array_values(array_filter($secrets, fn ($s) => ! empty($s)));
+        }
+
+        // Fallback to legacy single secret resolution
+        $legacySecret = $this->resolveLegacyWebhookSecret($gateway);
+        if ($legacySecret !== '') {
+            return [$legacySecret];
+        }
+
+        if (app()->environment('production')) {
+            Log::critical("MFS webhook secret is missing in production environment for gateway: {$gateway}");
+            abort(500, 'Webhook gateway secret not configured');
+        }
+
+        return ["sandbox_{$gateway}_secret_2026"];
+    }
+
+    /**
+     * Legacy single secret resolution for backward compatibility.
+     */
+    private function resolveLegacyWebhookSecret(string $gateway): string
     {
         $secretFile = "/run/secrets/{$gateway}_secret";
         if (file_exists($secretFile) && is_readable($secretFile)) {
@@ -75,26 +100,26 @@ final class MfsWebhookController extends Controller
             default => null,
         };
 
-        if (! empty($val)) {
-            return (string) $val;
-        }
-
-        if (app()->environment('production')) {
-            Log::critical("MFS webhook secret is missing in production environment for gateway: {$gateway}");
-            abort(500, 'Webhook gateway secret not configured');
-        }
-
-        return "sandbox_{$gateway}_secret_2026";
+        return $val ?? '';
     }
 
-    private function processWebhook(MfsWebhookRequest $request, string $gateway, string $secret): JsonResponse
+    private function processWebhook(MfsWebhookRequest $request, string $gateway, array $secrets): JsonResponse
     {
         $startTime = microtime(true);
         $signature = (string) ($request->header('X-Webhook-Signature') ?: $request->header('X-MFS-Signature', ''));
         $rawContent = (string) $request->getContent();
-        $expected = hash_hmac('sha256', $rawContent, $secret);
 
-        if (! hash_equals($expected, $signature)) {
+        // Try each secret in order (current first, then previous for rotation overlap)
+        $valid = false;
+        foreach ($secrets as $secret) {
+            $expected = hash_hmac('sha256', $rawContent, $secret);
+            if (hash_equals($expected, $signature)) {
+                $valid = true;
+                break;
+            }
+        }
+
+        if (! $valid) {
             $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'rejected']);
             Log::warning('MFS Webhook invalid HMAC signature', [
                 'gateway' => $gateway,

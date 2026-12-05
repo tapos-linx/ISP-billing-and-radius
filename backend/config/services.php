@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * Resolve secret with support for dual-key rotation (current + previous).
+ * During key rotation, both keys are valid for a 24-48 hour overlap window.
+ */
 $resolveSecret = static function (string $name, ?string $envVal = null): ?string {
+    // 1. Check Docker secret file (current)
     $secretFile = "/run/secrets/{$name}";
     if (file_exists($secretFile) && is_readable($secretFile)) {
         $val = trim((string) file_get_contents($secretFile));
@@ -11,7 +16,50 @@ $resolveSecret = static function (string $name, ?string $envVal = null): ?string
         }
     }
 
+    // 2. Check Docker secret file (previous) - for rotation overlap
+    $prevSecretFile = "/run/secrets/{$name}_prev";
+    if (file_exists($prevSecretFile) && is_readable($prevSecretFile)) {
+        $val = trim((string) file_get_contents($prevSecretFile));
+        if ($val !== '') {
+            return $val;
+        }
+    }
+
+    // 3. Fall back to environment variable
     return $envVal;
+};
+
+/**
+ * Get all valid secrets for a gateway (current + previous) for HMAC validation.
+ * Returns array of secrets to try in order (current first, then previous).
+ */
+$resolveAllSecrets = static function (string $name, ?string $envVal = null): array {
+    $secrets = [];
+
+    // Current secret
+    $secretFile = "/run/secrets/{$name}";
+    if (file_exists($secretFile) && is_readable($secretFile)) {
+        $val = trim((string) file_get_contents($secretFile));
+        if ($val !== '') {
+            $secrets[] = $val;
+        }
+    }
+
+    // Previous secret (for rotation overlap)
+    $prevSecretFile = "/run/secrets/{$name}_prev";
+    if (file_exists($prevSecretFile) && is_readable($prevSecretFile)) {
+        $val = trim((string) file_get_contents($prevSecretFile));
+        if ($val !== '') {
+            $secrets[] = $val;
+        }
+    }
+
+    // Environment fallback
+    if ($envVal !== null && $envVal !== '') {
+        $secrets[] = $envVal;
+    }
+
+    return $secrets;
 };
 
 return [
@@ -39,11 +87,13 @@ return [
 
     'bkash' => [
         'webhook_secret' => $resolveSecret('bkash_secret', env('BKASH_WEBHOOK_SECRET', env('MFS_WEBHOOK_HMAC_KEY', env('BKASH_APP_SECRET')))),
+        'webhook_secrets' => $resolveAllSecrets('bkash_secret', env('BKASH_WEBHOOK_SECRET', env('MFS_WEBHOOK_HMAC_KEY', env('BKASH_APP_SECRET')))),
         'app_secret' => $resolveSecret('bkash_secret', env('BKASH_APP_SECRET')),
     ],
 
     'nagad' => [
         'webhook_secret' => $resolveSecret('nagad_secret', env('NAGAD_WEBHOOK_SECRET', env('MFS_WEBHOOK_HMAC_KEY', env('NAGAD_MERCHANT_KEY')))),
+        'webhook_secrets' => $resolveAllSecrets('nagad_secret', env('NAGAD_WEBHOOK_SECRET', env('MFS_WEBHOOK_HMAC_KEY', env('NAGAD_MERCHANT_KEY')))),
         'merchant_key' => $resolveSecret('nagad_secret', env('NAGAD_MERCHANT_KEY')),
     ],
 
