@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Olt;
+
+use App\Models\Olt;
+use App\Services\Olt\OltManagerService;
+use App\Services\Tenant\TenantContext;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use Tests\TestCase;
+
+class OltManagerServiceTest extends TestCase
+{
+    private TenantContext $tenantContext;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tenantContext = app(TenantContext::class);
+        $this->tenantContext->setTenantId(1);
+        $this->tenantContext->setSuperAdmin(false);
+
+        DB::table('olts')->delete();
+
+        $this->olt = new Olt([
+            'olt_id' => 'olt_mgr_1',
+            'tenant_id' => 1,
+            'name' => 'Mgr OLT',
+            'vendor' => 'huawei',
+            'ip_address' => '10.0.0.1',
+            'status' => 'online',
+        ]);
+        $this->olt->save();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tenantContext->reset();
+        parent::tearDown();
+    }
+
+    public function test_get_driver_returns_correct_driver_per_vendor(): void
+    {
+        $service = new OltManagerService();
+
+        $this->assertInstanceOf(\App\Services\Olt\Drivers\HuaweiGponDriver::class, $service->getDriver('huawei'));
+        $this->assertInstanceOf(\App\Services\Olt\Drivers\ZteGponDriver::class, $service->getDriver('zte'));
+        $this->assertInstanceOf(\App\Services\Olt\Drivers\VsolGponDriver::class, $service->getDriver('vsol'));
+        $this->assertInstanceOf(\App\Services\Olt\Drivers\CdataGponDriver::class, $service->getDriver('cdata'));
+    }
+
+    public function test_discover_onus_delegates_to_vendor_driver(): void
+    {
+        $service = new OltManagerService();
+
+        $onus = $service->discoverOnus($this->olt);
+
+        $this->assertCount(2, $onus);
+        $this->assertSame('HWTC', $onus[0]['vendor_id']);
+        $this->assertSame('0/1/1', $onus[0]['pon_port']);
+    }
+
+    public function test_get_driver_throws_for_unsupported_vendor(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unsupported OLT vendor');
+
+        (new OltManagerService())->getDriver('bdcom'); // BDCOM intentionally out of scope
+    }
+}

@@ -10,35 +10,82 @@ use App\Models\MobilePushNotification;
 use App\Models\Subscriber;
 use App\Services\Mobile\MobilePushService;
 use App\Services\Mobile\SubscriberSelfCareMobileService;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Release 2.2: Mobile Self-Care API Bridge for React Native & Flutter Apps
+ *
+ * P0-03 remediation: all subscriber/invoice/notification lookups are now
+ * explicitly scoped to the authenticated user's tenant context. Caller-supplied
+ * tenant_id is rejected for non-SuperAdmin callers; the cross-tenant "first
+ * active subscriber" fallback is removed.
  */
 class MobileSelfCareController extends Controller
 {
     public function __construct(
         protected SubscriberSelfCareMobileService $selfCareService,
-        protected MobilePushService $pushService
+        protected MobilePushService $pushService,
+        protected TenantContext $tenantContext
     ) {}
 
     /**
-     * Resolve target subscriber ID from request or authenticated bearer token
+     * Scope a builder to the active tenant unless SuperAdmin has global view.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
+
+    /**
+     * Resolve the target subscriber for the authenticated tenant only.
+     * Never falls back to another tenant's subscriber.
      */
     protected function resolveSubscriberId(Request $request): string
     {
+        $user = Auth::user();
         $subscriberId = $request->input('subscriber_id') ?? $request->query('subscriber_id');
 
         if (! empty($subscriberId)) {
-            return (string) $subscriberId;
+            $subscriber = $this->tenantScope(
+                Subscriber::withoutGlobalScopes()->where('subscriber_id', $subscriberId)
+            )->first();
+
+            if ($subscriber === null) {
+                return '';
+            }
+
+            return (string) $subscriber->subscriber_id;
         }
 
-        // Fallback to first active subscriber in tenant for dev/testing
-        $first = Subscriber::withoutGlobalScopes()->where('status', 'active')->first();
+        // Fall back to the authenticated user's own tenant, never another tenant.
+        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : null);
 
-        return $first ? $first->subscriber_id : '11111111-1111-1111-1111-111111111111';
+        if ($tenantId === null) {
+            return '';
+        }
+
+        $first = Subscriber::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'active')
+            ->first();
+
+        return $first ? (string) $first->subscriber_id : '';
     }
 
     /**
@@ -47,6 +94,14 @@ class MobileSelfCareController extends Controller
     public function profile(Request $request): JsonResponse
     {
         $subscriberId = $this->resolveSubscriberId($request);
+
+        if ($subscriberId === '') {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No accessible subscriber in the active tenant context',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $data = $this->selfCareService->getSubscriberProfile($subscriberId);
 
         return response()->json([
@@ -61,6 +116,14 @@ class MobileSelfCareController extends Controller
     public function usage(Request $request): JsonResponse
     {
         $subscriberId = $this->resolveSubscriberId($request);
+
+        if ($subscriberId === '') {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No accessible subscriber in the active tenant context',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $data = $this->selfCareService->getBandwidthUsage($subscriberId);
 
         return response()->json([
@@ -76,7 +139,15 @@ class MobileSelfCareController extends Controller
     {
         $subscriberId = $this->resolveSubscriberId($request);
 
+        if ($subscriberId === '') {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No accessible subscriber in the active tenant context',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $invoices = Invoice::withoutGlobalScopes()
+            ->where('tenant_id', $this->tenantContext->getTenantId())
             ->where('subscriber_id', $subscriberId)
             ->orderByDesc('due_date')
             ->limit(20)
@@ -95,6 +166,14 @@ class MobileSelfCareController extends Controller
     public function diagnose(Request $request): JsonResponse
     {
         $subscriberId = $this->resolveSubscriberId($request);
+
+        if ($subscriberId === '') {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No accessible subscriber in the active tenant context',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $data = $this->selfCareService->runOntDiagnostics($subscriberId);
 
         return response()->json([
@@ -115,6 +194,14 @@ class MobileSelfCareController extends Controller
         ]);
 
         $subscriberId = $validated['subscriber_id'] ?? $this->resolveSubscriberId($request);
+
+        if ($subscriberId === '') {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No accessible subscriber in the active tenant context',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $speed = (int) ($validated['boost_speed_mbps'] ?? 100);
         $duration = (int) ($validated['duration_hours'] ?? 6);
 
@@ -128,13 +215,13 @@ class MobileSelfCareController extends Controller
     }
 
     /**
-     * Register or update mobile push device token
+     * Register or update mobile push device token.
+     * tenant_id is taken from the authenticated context, never from the caller.
      */
     public function registerDevice(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'subscriber_id' => ['required', 'uuid'],
-            'tenant_id' => ['nullable', 'integer'],
             'device_uuid' => ['required', 'string', 'max:64'],
             'platform' => ['required', 'string', 'in:android,ios'],
             'fcm_token' => ['required', 'string'],
@@ -142,7 +229,27 @@ class MobileSelfCareController extends Controller
             'app_version' => ['nullable', 'string', 'max:32'],
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? 1);
+        $user = Auth::user();
+        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : null);
+
+        if ($tenantId === null) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No active tenant context for device registration',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        // Confirm the subscriber belongs to the active tenant.
+        $subscriber = $this->tenantScope(
+            Subscriber::withoutGlobalScopes()->where('subscriber_id', $validated['subscriber_id'])
+        )->first();
+
+        if ($subscriber === null) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Subscriber not found in the active tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
         $device = $this->pushService->registerDevice(
             $validated['subscriber_id'],
@@ -170,7 +277,15 @@ class MobileSelfCareController extends Controller
     {
         $subscriberId = $this->resolveSubscriberId($request);
 
+        if ($subscriberId === '') {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No accessible subscriber in the active tenant context',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $notifications = MobilePushNotification::withoutGlobalScopes()
+            ->where('tenant_id', $this->tenantContext->getTenantId())
             ->where('subscriber_id', $subscriberId)
             ->orderByDesc('created_at')
             ->limit(30)

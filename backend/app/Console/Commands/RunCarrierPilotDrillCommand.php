@@ -50,6 +50,7 @@ class RunCarrierPilotDrillCommand extends Command
         $this->newLine();
         $this->info('[1/7] Provisioning Carrier PPPoE Subscriber & AAA Fast-Path Cache...');
         $tariff = Tariff::withoutGlobalScopes()->first() ?? Tariff::create([
+            'tenant_id' => $tenantId,
             'name' => 'Carrier Fiber 50M',
             'download_speed' => 50,
             'upload_speed' => 50,

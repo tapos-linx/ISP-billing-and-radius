@@ -101,6 +101,11 @@ return [
         'secret' => $resolveSecret('radius_secret', env('RADIUS_SECRET', '${RADIUS_SECRET}')),
     ],
 
+    'sslcommerz' => [
+        'webhook_secret' => $resolveSecret('sslcommerz_secret', env('SSLCOMMERZ_IPN_SECRET', env('MFS_WEBHOOK_HMAC_KEY', ''))),
+        'app_secret' => $resolveSecret('sslcommerz_secret', env('SSLCOMMERZ_IPN_SECRET', env('MFS_WEBHOOK_HMAC_KEY', ''))),
+    ],
+
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY', ''),
         'model' => env('GEMINI_MODEL', env('GEMINI_FLASH_MODEL', 'gemini-1.5-flash')),

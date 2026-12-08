@@ -7,21 +7,51 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\Helpdesk\TicketService;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * P0-13: Helpdesk Ticketing & SLA API Controller
+ *
+ * P0-03 remediation: ticket listings/lookups are now explicitly tenant-scoped
+ * unless the caller is a SuperAdmin with a global context, and ticket creation
+ * uses the authenticated tenant context instead of a hardcoded tenant_id of 1.
  */
 class HelpdeskController extends Controller
 {
     public function __construct(
-        protected TicketService $ticketService
+        protected TicketService $ticketService,
+        protected TenantContext $tenantContext
     ) {}
+
+    /**
+     * Scope a builder to the active tenant unless SuperAdmin has global view.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
 
     public function index(Request $request): JsonResponse
     {
-        $query = Ticket::withoutGlobalScopes()->with('comments')->latest();
+        $query = $this->tenantScope(
+            Ticket::withoutGlobalScopes()->with('comments')->latest()
+        );
 
         if ($request->has('status')) {
             $query->where('status', $request->query('status'));
@@ -49,8 +79,18 @@ class HelpdeskController extends Controller
             'initial_comment' => 'nullable|string',
         ]);
 
+        $user = Auth::user();
+        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : null);
+
+        if ($tenantId === null) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'No active tenant context for ticket creation',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $ticket = $this->ticketService->createTicket(
-            tenantId: 1,
+            tenantId: $tenantId,
             subject: $validated['subject'],
             category: $validated['category'],
             priority: $validated['priority'] ?? 'medium',
@@ -66,7 +106,9 @@ class HelpdeskController extends Controller
 
     public function show(string $id): JsonResponse
     {
-        $ticket = Ticket::withoutGlobalScopes()->where('ticket_id', $id)->with(['comments', 'subscriber'])->firstOrFail();
+        $ticket = $this->tenantScope(
+            Ticket::withoutGlobalScopes()->where('ticket_id', $id)->with(['comments', 'subscriber'])
+        )->firstOrFail();
 
         return response()->json([
             'status' => 'success',
@@ -81,7 +123,10 @@ class HelpdeskController extends Controller
             'is_internal' => 'nullable|boolean',
         ]);
 
-        $ticket = Ticket::withoutGlobalScopes()->where('ticket_id', $id)->firstOrFail();
+        $ticket = $this->tenantScope(
+            Ticket::withoutGlobalScopes()->where('ticket_id', $id)
+        )->firstOrFail();
+
         $comment = $this->ticketService->addComment(
             ticket: $ticket,
             comment: $validated['comment'],
@@ -100,7 +145,9 @@ class HelpdeskController extends Controller
             'notes' => 'required|string',
         ]);
 
-        $ticket = Ticket::withoutGlobalScopes()->where('ticket_id', $id)->firstOrFail();
+        $ticket = $this->tenantScope(
+            Ticket::withoutGlobalScopes()->where('ticket_id', $id)
+        )->firstOrFail();
         $resolved = $this->ticketService->resolveTicket($ticket, $validated['notes']);
 
         return response()->json([
@@ -111,9 +158,11 @@ class HelpdeskController extends Controller
 
     public function cannedReplies(): JsonResponse
     {
+        $tenantId = $this->tenantContext->getTenantId();
+
         return response()->json([
             'status' => 'success',
-            'data' => $this->ticketService->getCannedReplies(1),
+            'data' => $this->ticketService->getCannedReplies($tenantId ?? 1),
         ]);
     }
 }

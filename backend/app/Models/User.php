@@ -31,8 +31,23 @@ class User extends Authenticatable implements FilamentUser
         'tenant_id',
         'role',
         'status',
-        'api_token',
     ];
+
+    /**
+     * Hash the API token at rest before persisting.
+     *
+     * API tokens are never stored plaintext. The token is HMAC-SHA256
+     * keyed by the application key so a single lookup by the derived hash
+     * is possible while verification stays constant-time (hash_equals).
+     *
+     * @param string|null $value
+     */
+    public function setApiTokenAttribute(?string $value): void
+    {
+        $this->attributes['api_token'] = $value === null
+            ? null
+            : hash_hmac('sha256', $value, (string) config('app.key'));
+    }
 
     /**
      * The attributes that should be hidden for serialization.
@@ -56,6 +71,8 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'tenant_id' => 'integer',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_enabled' => 'boolean',
         ];
     }
 
@@ -133,5 +150,31 @@ class User extends Authenticatable implements FilamentUser
 
         // Default deny for other roles
         return false;
+    }
+
+    /**
+     * Compute the at-rest HMAC-SHA256 hash of a plaintext API token.
+     *
+     * @param string $token
+     * @return string
+     */
+    public static function hashApiToken(string $token): string
+    {
+        return hash_hmac('sha256', $token, (string) config('app.key'));
+    }
+
+    /**
+     * Verify a plaintext API token against the stored hash in constant time.
+     *
+     * @param string|null $token
+     * @return bool
+     */
+    public function verifyApiToken(?string $token): bool
+    {
+        if ($token === null || $token === '' || $this->api_token === null) {
+            return false;
+        }
+
+        return hash_equals($this->api_token, static::hashApiToken($token));
     }
 }

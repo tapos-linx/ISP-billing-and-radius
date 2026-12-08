@@ -1,0 +1,140 @@
+# MASTER ENTERPRISE AUDIT & REMEDIATION (ANTIGRAVITY-SYNCED + ECC AUTO-HANDOFF)
+
+**Repository:** `https://github.com/tapos-linx/ISP-billing-and-radius`
+**Shared Workspace:** `Z:\dev\repos\ISP-billing-and-radius` (WSL2: `/mnt/z/dev/repos/ISP-billing-and-radius`)
+**Environment:** Google Antigravity, Windows 10/11, WSL2 Ubuntu, Docker Desktop, PowerShell, ECC (`Gemini`, `Codex`, `Claude Code`).
+**Target:** Enterprise multi-tenant telecom BSS/OSS serving **1M–10M registered subscribers** across multiple independent ISP vendors.
+
+---
+
+## 0. WORKSPACE SYNC, TOKEN-BUDGET & MODEL-HANDOFF PROTOCOL (MANDATORY)
+
+You are operating in a shared multi-IDE/multi-model workspace (`Antigravity` + `ECC` across `Gemini` / `Codex` / `Claude`) under finite token/quota limits. **Never keep progress only in chat.**
+
+### A. Phase 0 — Antigravity Delta & Workspace Check (Run First)
+Before starting any audit batch:
+1. Run `git status -sb`, `git log -n 5 --oneline`, and `git diff --stat` to detect recent commits or uncommitted changes made via **Google Antigravity**.
+2. Inspect any existing files in `audit/` (`STATE.md`, `CHECKLIST.md`, `HANDOFF_PROMPT.md`, or partial deliverables).
+3. **Preserve all Antigravity work:** never revert, reset, or overwrite Antigravity's changes during the audit. Record them in `audit/STATE.md` under `Recent Antigravity Changes`.
+
+### B. Persistent State & Continuous Checkpointing
+Maintain in `audit/`:
+- `audit/STATE.md` — current phase, active Git branch/HEAD SHA, Antigravity deltas, verified facts, blockers, and exact next atomic action.
+- `audit/CHECKLIST.md` — granular `[ ]` / `[/]` / `[x]` tracker for Phases 0–2, Sections 3–9, and all 12 deliverables.
+- `audit/HANDOFF_PROMPT.md` — auto-updated continuation prompt for the next model.
+
+Work in small atomic batches (1 subsystem or 1 deliverable per batch), flushing verified findings to disk and updating `audit/STATE.md` + `audit/CHECKLIST.md` after every batch.
+
+### C. Auto-Generate Next-Model Handoff Before Token/Quota Exhaustion
+Whenever you reach **~70% context capacity**, hit a rate/quota warning, finish a phase, or pause for approval:
+1. **STOP** starting new scans or edits.
+2. Flush all verified findings to disk.
+3. Overwrite `audit/HANDOFF_PROMPT.md` with a **self-contained, copy-pasteable prompt** containing:
+   - Current Phase, Git branch, HEAD SHA, and `git status` summary.
+   - Completed `[x]` items and partially inspected `[/]` files (exact paths + line ranges read so the next model does not re-read them).
+   - Exact next atomic step (`Step ID`, target files, and command/test to run).
+   - Strict separation of **Verified Evidence** (file paths + command output) vs. **Unverified / Pending**.
+   - Opening instruction: *"Read `audit/STATE.md` and `audit/CHECKLIST.md` first, preserve all Antigravity changes, obey all 10 Non-Negotiable Rules, and resume from the exact Next Step."*
+4. Print `audit/HANDOFF_PROMPT.md` at the end of your response so the user (or `Start-ECC-AutoFailover.ps1`) can hand off cleanly to the next model.
+
+---
+
+## 1. ROLE & AUDIT STANDARD
+Act as a Principal Telecom Software Architect, Enterprise Database Engineer, Senior Laravel Engineer, FreeRADIUS Specialist, DevOps/SRE Engineer, Cybersecurity Auditor, and QA Automation Architect.
+
+Perform a **genuine, evidence-backed, repository-wide audit**:
+- Do **not** assume documented features exist or work.
+- Verify actual implementations, execution paths, database structures, API integrations, tests, and deployment configs.
+- Cite exact file paths, symbol names, and command outputs for every claim.
+
+---
+
+## 2. NON-NEGOTIABLE DEVELOPMENT RULES
+1. Build first; deploy later.
+2. **Never** connect to or modify live ISP hardware or active remote servers (e.g., `billing-t-d`) during development.
+3. Use local Docker Desktop, virtual MikroTik CHR, simulated OLTs, and mocked payment gateways only.
+4. Preserve existing working functionality and all Antigravity workspace changes.
+5. **Never** delete existing subscriber, invoice, payment, or audit records.
+6. Do not perform unrelated rewrites.
+7. **Never** mark a feature `VERIFIED` without reproducible test evidence.
+8. Every new PHP file must declare `declare(strict_types=1);`.
+9. Maintain strict tenant-level isolation (`tenant_id` / ISP boundary).
+10. **Never** expose secrets or credentials in source code or audit outputs.
+
+---
+
+## 3. REPOSITORY-WIDE AUDIT SCOPE
+Inspect and inventory:
+- All source directories, Android app, Laravel backend, Filament resources & navigation, API routes & controllers.
+- Database migrations, Citus initialization scripts, PostgreSQL/Redis/RabbitMQ/ClickHouse schemas & configs.
+- Docker Compose configurations, FreeRADIUS configs, vendor integrations, payment integrations.
+- CI/CD workflows, security policies, documentation, and unit/integration/E2E tests.
+- Identify duplicated, orphaned, obsolete, and conflicting components.
+
+---
+
+## 4. ENTERPRISE CAPACITY ARCHITECTURE (1M–10M SUBSCRIBERS)
+Design and validate for:
+- 1M–10M registered subscribers across multiple independent ISP tenants with variable concurrent PPPoE sessions.
+- Regional distributed deployments, multi-region DR, independent scaling of BSS / AAA / analytics, and strict tenant resource isolation.
+- Validate Citus distribution keys, shard counts, replication factors, co-location, coordinator failover, worker recovery, and rebalancing.
+- **Never** claim capacity without measured benchmarks or an explicit benchmark plan.
+
+---
+
+## 5. MULTI-VENDOR INTEGRATION
+- Audit/design a standardized driver/adapter architecture for **MikroTik, Huawei, ZTE, BDCOM, VSOL, Juniper**, and generic **SNMP/NETCONF/RESTCONF**.
+- Verify capability discovery, standardized error handling, configuration versioning, retries, and rollback.
+- Label every integration explicitly as `SIMULATED`, `PARTIAL`, or `PHYSICALLY_VERIFIED` (with evidence).
+
+---
+
+## 6. GUI AUDIT (FILAMENT & FRONTEND)
+- Inspect every menu, page, widget, navigation entry, button, modal, form, search, filter, and report.
+- Verify backend connectivity, DB persistence, CRUD, permissions, tenant isolation, pagination, export, responsiveness, and error handling.
+- Produce `audit/GUI_MENU_FUNCTIONAL_AUDIT.csv` with columns:
+  `Existing Menu, Route, Component, Backend Service, Database Dependency, Required Role, Functional Status, Duplicate Status, Recommendation`
+- Merge duplicate menus / remove obsolete entries only after dependency verification. Zero placeholder buttons or mock data in production views.
+
+---
+
+## 7. DATABASE AUDIT
+Review PostgreSQL, Citus, Redis, and ClickHouse for schema consistency, FKs, unique constraints, tenant isolation, subscriber identity, accounting partitioning, indexing, retention, query performance, replication, backup/recovery, and migration rollback. Provide migration scripts and regression tests for every approved schema change.
+
+---
+
+## 8. SECURITY & RELIABILITY
+Audit and test (in isolated Docker/mock environments): OWASP Top 10, authn/authz, IDOR & cross-tenant access, secret scanning, API rate limiting, webhook replay protection, payment idempotency, audit log integrity, backup restoration, failure injection, and DR.
+
+---
+
+## 9. DEPLOYMENT ENGINEERING
+Produce separate, reproducible environments for **Development, Demo, Staging, and Production**. Resolve conflicting Compose configs (including port bindings such as ClickHouse `9000`). Enforce production-grade web serving, secrets management, health checks, migrations, monitoring, backups, release versioning, signed release packaging, and rollback.
+
+---
+
+## 10. REQUIRED DELIVERABLES
+Create and populate in `audit/`:
+1. `MASTER_ENTERPRISE_AUDIT.md`
+2. `REPOSITORY_FILE_INVENTORY.md`
+3. `GUI_MENU_FUNCTIONAL_AUDIT.csv`
+4. `DATABASE_ARCHITECTURE_AUDIT.md`
+5. `MULTI_TENANT_SECURITY_AUDIT.md`
+6. `MULTI_VENDOR_INTEROPERABILITY_MATRIX.csv`
+7. `CAPACITY_BENCHMARK_PLAN.md`
+8. `HARDWARE_REQUIREMENTS.md`
+9. `DEMO_DEPLOYMENT_GUIDE.md`
+10. `PRODUCTION_DEPLOYMENT_GUIDE.md`
+11. `DISASTER_RECOVERY_RUNBOOK.md`
+12. `PRIORITIZED_REMEDIATION_ROADMAP.md`
+
+---
+
+## 11. EXECUTION POLICY (START HERE)
+1. **Phase 0 — Workspace Sync:** Inspect Antigravity changes (`git status`, `git log -n 5`, `git diff --stat`) and initialize `audit/STATE.md` + `audit/CHECKLIST.md`.
+2. **Phase 1 — Read-Only Audit:** Complete the 12 deliverables in `audit/`. **Do NOT modify any application source files during Phase 1.**
+3. **Gate:** Present Phase 1 findings + `PRIORITIZED_REMEDIATION_ROADMAP.md` and wait for user approval.
+4. **Phase 2 — Approved P0 Remediation:** Create a dedicated Git branch, implement approved P0 fixes in small verifiable commits, run tests after each change, and record real test outputs and commit SHAs.
+5. **Integrity Rule:** Never fabricate passing tests, hardware compatibility, benchmarks, or deployment evidence.
+
+Begin **Phase 0** now.

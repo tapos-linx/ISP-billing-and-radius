@@ -4,14 +4,26 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Services\Auth\TotpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Self-care portal controller.
+ *
+ * P1-02: two-factor verification now performs real time-bound TOTP
+ * verification against the enrolled user secret (hash_equals), is bound
+ * to the authenticated user, and is rate-limited. No accept-any-code bypass.
+ */
 class SelfCareController extends Controller
 {
+
     public function index(Request $request): Response|JsonResponse
     {
         $subscriberId = $request->query('subscriber_id')
@@ -101,15 +113,37 @@ class SelfCareController extends Controller
 
     public function twoFactorChallenge(Request $request): JsonResponse
     {
+        $user = Auth::user();
+
+        if (! $user) {
+            return response()->json(['error' => 'Unauthenticated.'], 401);
+        }
+
+        $key = '2fa:'.$request->ip().':'.$user->id;
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return response()->json(['error' => 'Too many 2FA attempts. Try again later.'], 429);
+        }
+
         $validated = $request->validate([
             'code' => ['required', 'string', 'size:6'],
         ]);
 
-        if ($validated['code'] === '000000') {
+        $secret = $user->two_factor_secret;
+
+        if (empty($secret)) {
+            RateLimiter::hit($key, 60);
+            return response()->json(['error' => 'No 2FA secret enrolled for this account.'], 422);
+        }
+
+        if (! TotpService::verify($secret, $validated['code'])) {
+            RateLimiter::hit($key, 60);
             return response()->json(['error' => 'Invalid authentication code.'], 422);
         }
 
+        RateLimiter::clear($key);
         $request->session()->put('2fa_verified', true);
+        $request->session()->put('2fa_verified_'.$user->id, true);
 
         return response()->json([
             'status' => 'authenticated',
@@ -119,8 +153,15 @@ class SelfCareController extends Controller
 
     public function toggleTwoFactor(Request $request): JsonResponse
     {
-        $current = (bool) $request->session()->get('2fa_enabled', false);
-        $request->session()->put('2fa_enabled', ! $current);
+        $user = Auth::user();
+
+        if (! $user) {
+            return response()->json(['error' => 'Unauthenticated.'], 401);
+        }
+
+        $current = (bool) $user->two_factor_enabled;
+        $user->two_factor_enabled = ! $current;
+        $user->save();
 
         return response()->json([
             'twoFactorEnabled' => ! $current,

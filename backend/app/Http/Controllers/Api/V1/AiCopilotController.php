@@ -7,17 +7,48 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Onu;
 use App\Models\Subscriber;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
  * P0-14: Wire Live AI NOC Copilot with RADIUS Rejects, Accounting & Optical Telemetry
+ *
+ * P0-03 remediation: subscriber/ONU telemetry lookups are now explicitly
+ * tenant-scoped unless the caller is a SuperAdmin with a global context, so an
+ * authenticated NOC user cannot pull another tenant's diagnostic telemetry.
  */
 final class AiCopilotController extends Controller
 {
+    public function __construct(
+        protected TenantContext $tenantContext
+    ) {}
+
+    /**
+     * Scope a builder to the active tenant unless SuperAdmin has global view.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
+
     public function diagnose(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -26,11 +57,25 @@ final class AiCopilotController extends Controller
         ]);
 
         $username = $data['username'];
+        $user = Auth::user();
 
-        // 1. Gather Live Subscriber Profile
-        $subscriber = Subscriber::withoutGlobalScopes()->where('username', $username)->first();
+        // 1. Gather Live Subscriber Profile — tenant-scoped so a non-SuperAdmin
+        //    cannot diagnose another tenant's subscriber.
+        $subscriber = $this->tenantScope(
+            Subscriber::withoutGlobalScopes()->where('username', $username)
+        )->first();
 
-        // 2. Fetch Last 20 radpostauth rejects / auth attempts
+        if ($subscriber !== null && $user !== null && ! $this->tenantContext->isSuperAdmin()) {
+            if ((int) $subscriber->tenant_id !== (int) $user->tenant_id) {
+                return response()->json([
+                    'error' => 'Forbidden',
+                    'message' => 'Cross-tenant subscriber diagnostic access strictly prohibited',
+                ], Response::HTTP_FORBIDDEN);
+            }
+        }
+
+        // 2. Fetch Last 20 radpostauth rejects / auth attempts (bounded to the
+        //    in-tenant subscriber's username above).
         $recentAuths = DB::table('radpostauth')
             ->where('username', $username)
             ->orderByDesc('authdate')
@@ -54,8 +99,10 @@ final class AiCopilotController extends Controller
             ->get(['nas_ip', 'action', 'error_reason', 'created_at'])
             ->toArray();
 
-        // 5. Fetch GPON / OLT Optical Telemetry
-        $onu = $subscriber ? Onu::withoutGlobalScopes()->where('subscriber_id', $subscriber->subscriber_id)->first() : null;
+        // 5. Fetch GPON / OLT Optical Telemetry — tenant-scoped.
+        $onu = $subscriber ? $this->tenantScope(
+            Onu::withoutGlobalScopes()->where('subscriber_id', $subscriber->subscriber_id)
+        )->first() : null;
         $opticalData = $onu ? [
             'pon_port' => $onu->pon_port,
             'serial_number' => $onu->serial_number,
