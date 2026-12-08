@@ -33,11 +33,13 @@ class AuthenticateApiToken
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        $user = User::where('api_token', $token)
+        $tokenHash = User::hashApiToken($token);
+
+        $user = User::where('api_token', $tokenHash)
             ->where('status', 'active')
             ->first();
 
-        if ($user === null) {
+        if ($user === null || ! $user->verifyApiToken($token)) {
             return response()->json([
                 'error' => 'Unauthenticated',
                 'message' => 'Invalid or expired API token',

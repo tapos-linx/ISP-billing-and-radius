@@ -102,13 +102,14 @@ class SubscriberController extends Controller
                 'expires_at' => now()->addDays(30),
             ]);
 
-            // Add radcheck credential
+            // Add radcheck credential (hashed at rest; never plaintext).
+            // FreeRADIUS 3.2 verifies {SSHA} via rlm_pap/Auth-Type System.
             DB::table('radcheck')->insert([
                 'subscriber_id' => $subId,
                 'username' => $data['username'],
-                'attribute' => 'Cleartext-Password',
+                'attribute' => 'SSHA-Password',
                 'op' => ':=',
-                'value' => $data['password'],
+                'value' => static::hashPassword($data['password']),
             ]);
 
             return $sub;
@@ -141,5 +142,21 @@ class SubscriberController extends Controller
             'status' => 'updated',
             'subscriber' => $subscriber,
         ]);
+    }
+
+    /**
+     * Hash a subscriber password for FreeRADIUS radcheck storage.
+     *
+     * Produces an SSHA-Password value ({SSHA} + base64(sha1(password+salt).salt))
+     * so plaintext passwords are never written to radcheck.
+     *
+     * @param string $password
+     * @return string
+     */
+    private static function hashPassword(string $password): string
+    {
+        $salt = random_bytes(8);
+
+        return '{SSHA}'.base64_encode(sha1($password.$salt, true).$salt);
     }
 }
