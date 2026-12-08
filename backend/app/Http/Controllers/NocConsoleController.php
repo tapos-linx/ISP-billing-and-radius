@@ -16,6 +16,7 @@ use App\Models\Tariff;
 use App\Models\Ticket;
 use App\Models\VoipCdr;
 use App\Services\Radius\AnycastRadiusTopologyService;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,22 +25,52 @@ use Inertia\Response;
 
 /**
  * P0-1: Unified NOC & Admin Console Controller
+ *
+ * P0-03 remediation: every `withoutGlobalScopes()` read is now explicitly
+ * tenant-scoped unless the caller is a SuperAdmin with a global (tenantId ===
+ * null) context. Non-SuperAdmin users can only read/mutate their own tenant's
+ * records; SuperAdmin/system overrides remain unrestricted.
  */
 class NocConsoleController extends Controller
 {
+    public function __construct(
+        protected TenantContext $tenantContext
+    ) {}
+
+    /**
+     * Apply tenant scoping to a builder unless the active context is a
+     * SuperAdmin with global (tenantId === null) visibility.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
+
     public function dashboard(Request $request): Response|JsonResponse
     {
         $stats = [
-            'total_subscribers' => Subscriber::withoutGlobalScopes()->count(),
-            'active_subscribers' => Subscriber::withoutGlobalScopes()->where('status', 'active')->count(),
-            'expired_subscribers' => Subscriber::withoutGlobalScopes()->where('status', 'expired')->count(),
-            'unpaid_invoices_bdt' => (float) Invoice::withoutGlobalScopes()->where('status', 'unpaid')->sum('total_bdt'),
-            'open_tickets' => Ticket::withoutGlobalScopes()->whereIn('status', ['open', 'in_progress'])->count(),
-            'online_olts' => Olt::withoutGlobalScopes()->where('status', 'online')->count(),
-            'provisioned_onus' => Onu::withoutGlobalScopes()->where('status', 'provisioned')->count(),
-            'network_devices' => NetworkDevice::withoutGlobalScopes()->count(),
-            'failed_coa_count' => DB::table('failed_coa_jobs')->count(),
-            'hotspot_vouchers_count' => DB::table('hotspot_vouchers')->count(),
+            'total_subscribers' => $this->tenantScope(Subscriber::withoutGlobalScopes())->count(),
+            'active_subscribers' => $this->tenantScope(Subscriber::withoutGlobalScopes()->where('status', 'active'))->count(),
+            'expired_subscribers' => $this->tenantScope(Subscriber::withoutGlobalScopes()->where('status', 'expired'))->count(),
+            'unpaid_invoices_bdt' => (float) $this->tenantScope(Invoice::withoutGlobalScopes()->where('status', 'unpaid'))->sum('total_bdt'),
+            'open_tickets' => $this->tenantScope(Ticket::withoutGlobalScopes()->whereIn('status', ['open', 'in_progress']))->count(),
+            'online_olts' => $this->tenantScope(Olt::withoutGlobalScopes()->where('status', 'online'))->count(),
+            'provisioned_onus' => $this->tenantScope(Onu::withoutGlobalScopes()->where('status', 'provisioned'))->count(),
+            'network_devices' => $this->tenantScope(NetworkDevice::withoutGlobalScopes())->count(),
+            'failed_coa_count' => $this->tenantScope(DB::table('failed_coa_jobs'))->count(),
+            'hotspot_vouchers_count' => $this->tenantScope(DB::table('hotspot_vouchers'))->count(),
         ];
 
         if ($request->wantsJson()) {
@@ -51,23 +82,23 @@ class NocConsoleController extends Controller
 
         return Inertia::render('Noc/Dashboard', [
             'stats' => $stats,
-            'recentSubscribers' => Subscriber::withoutGlobalScopes()->latest('created_at')->limit(10)->get(),
-            'recentTickets' => Ticket::withoutGlobalScopes()->latest('created_at')->limit(10)->get(),
+            'recentSubscribers' => $this->tenantScope(Subscriber::withoutGlobalScopes()->latest('created_at')->limit(10))->get(),
+            'recentTickets' => $this->tenantScope(Ticket::withoutGlobalScopes()->latest('created_at')->limit(10))->get(),
         ]);
     }
 
     public function resources(Request $request, string $resource): JsonResponse
     {
         $data = match ($resource) {
-            'subscribers' => Subscriber::withoutGlobalScopes()->paginate(25),
+            'subscribers' => $this->tenantScope(Subscriber::withoutGlobalScopes())->paginate(25),
             'nas' => DB::table('nas')->get(),
-            'tariffs' => Tariff::withoutGlobalScopes()->get(),
-            'invoices' => Invoice::withoutGlobalScopes()->latest('created_at')->paginate(25),
-            'ledger' => DB::table('ledger_entries')->latest('posted_at')->paginate(25),
-            'failed-coa' => DB::table('failed_coa_jobs')->latest('created_at')->paginate(25),
-            'tickets' => Ticket::withoutGlobalScopes()->latest('created_at')->paginate(25),
-            'olts' => Olt::withoutGlobalScopes()->with('onus')->get(),
-            'devices' => NetworkDevice::withoutGlobalScopes()->with('metrics')->get(),
+            'tariffs' => $this->tenantScope(Tariff::withoutGlobalScopes())->get(),
+            'invoices' => $this->tenantScope(Invoice::withoutGlobalScopes()->latest('created_at'))->paginate(25),
+            'ledger' => $this->tenantScope(DB::table('ledger_entries')->latest('posted_at'))->paginate(25),
+            'failed-coa' => $this->tenantScope(DB::table('failed_coa_jobs')->latest('created_at'))->paginate(25),
+            'tickets' => $this->tenantScope(Ticket::withoutGlobalScopes()->latest('created_at'))->paginate(25),
+            'olts' => $this->tenantScope(Olt::withoutGlobalScopes()->with('onus'))->get(),
+            'devices' => $this->tenantScope(NetworkDevice::withoutGlobalScopes()->with('metrics'))->get(),
             default => null,
         };
 
@@ -90,10 +121,10 @@ class NocConsoleController extends Controller
         AnycastRadiusTopologyService $anycastService
     ): Response|JsonResponse {
         $anycastTopology = $anycastService->getTopologyStatus();
-        $recentBatches = BeftnBatch::withoutGlobalScopes()->latest()->limit(5)->get();
-        $recentCdrs = VoipCdr::withoutGlobalScopes()->latest()->limit(10)->get();
-        $recentTraces = OtdrTrace::withoutGlobalScopes()->orderByDesc('traced_at')->limit(5)->get();
-        $recentDrills = DrFailoverDrill::withoutGlobalScopes()->latest()->limit(5)->get();
+        $recentBatches = $this->tenantScope(BeftnBatch::withoutGlobalScopes()->latest())->limit(5)->get();
+        $recentCdrs = $this->tenantScope(VoipCdr::withoutGlobalScopes()->latest())->limit(10)->get();
+        $recentTraces = $this->tenantScope(OtdrTrace::withoutGlobalScopes()->orderByDesc('traced_at'))->limit(5)->get();
+        $recentDrills = $this->tenantScope(DrFailoverDrill::withoutGlobalScopes()->latest())->limit(5)->get();
 
         if ($request->wantsJson()) {
             return response()->json([

@@ -12,6 +12,7 @@ use App\Services\Monitoring\DevicePollingService;
 use App\Services\Network\RouterOsApiClient;
 use App\Services\Olt\OltManagerService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * P0-9, P0-10, P0-11, P0-12: Network Operations, MikroTik, OLT, Polling & IPAM Controller
+ *
+ * P0-03 remediation: `withoutGlobalScopes()` OLT/ONU lookups are now explicitly
+ * tenant-scoped unless the caller is a SuperAdmin with a global context, and
+ * `provisionOnu` writes `tenant_id` from the in-tenant OLT. Non-SuperAdmin
+ * users cannot read or mutate another tenant's network records.
  */
 class NetworkOperationsController extends Controller
 {
@@ -29,8 +35,29 @@ class NetworkOperationsController extends Controller
         protected OltManagerService $oltManager,
         protected DevicePollingService $pollingService,
         protected IpamService $ipamService,
-        protected RbacService $rbacService
+        protected RbacService $rbacService,
+        protected TenantContext $tenantContext
     ) {}
+
+    /**
+     * Scope a builder to the active tenant unless SuperAdmin has global view.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
 
     public function getMikrotikSessions(): JsonResponse
     {
@@ -64,7 +91,15 @@ class NetworkOperationsController extends Controller
 
     public function discoverOlts(string $id): JsonResponse
     {
-        $olt = Olt::withoutGlobalScopes()->where('olt_id', $id)->firstOrFail();
+        $user = Auth::user();
+        $olt = $this->tenantScope(
+            Olt::withoutGlobalScopes()->where('olt_id', $id)
+        )->firstOrFail();
+
+        if ($user && ! $this->rbacService->can($user, 'nas.view', $olt)) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access prohibited'], Response::HTTP_FORBIDDEN);
+        }
+
         $discovered = $this->oltManager->discoverOnus($olt);
 
         return response()->json([
@@ -89,8 +124,15 @@ class NetworkOperationsController extends Controller
             'subscriber_id' => 'nullable|uuid',
         ]);
 
-        $olt = Olt::withoutGlobalScopes()->where('olt_id', $id)->firstOrFail();
+        $olt = $this->tenantScope(
+            Olt::withoutGlobalScopes()->where('olt_id', $id)
+        )->firstOrFail();
 
+        if ($user && ! $this->rbacService->can($user, 'nas.manage', $olt)) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access prohibited'], Response::HTTP_FORBIDDEN);
+        }
+
+        // tenant_id is derived from the in-tenant OLT, never caller-supplied.
         $onu = Onu::withoutGlobalScopes()->create([
             'onu_id' => (string) Str::uuid(),
             'tenant_id' => (int) $olt->tenant_id,

@@ -32,6 +32,26 @@ class FieldAndCpeController extends Controller
         protected RbacService $rbacService
     ) {}
 
+    /**
+     * Scope a builder to the active tenant unless SuperAdmin has global view.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
+
     // --- CPE Remote Provisioning (TR-069) ---
 
     public function rebootCpe(Request $request): JsonResponse
@@ -138,7 +158,9 @@ class FieldAndCpeController extends Controller
         ]);
 
         /** @var NetworkAlarm $parentAlarm */
-        $parentAlarm = NetworkAlarm::withoutGlobalScopes()->findOrFail($validated['parent_alarm_id']);
+        $parentAlarm = $this->tenantScope(
+            NetworkAlarm::withoutGlobalScopes()
+        )->findOrFail($validated['parent_alarm_id']);
         $count = $this->suppressionService->batchSuppress($parentAlarm, $validated['child_alarm_ids']);
 
         return response()->json([
@@ -155,7 +177,9 @@ class FieldAndCpeController extends Controller
         }
 
         /** @var NetworkAlarm $parentAlarm */
-        $parentAlarm = NetworkAlarm::withoutGlobalScopes()->findOrFail($alarmId);
+        $parentAlarm = $this->tenantScope(
+            NetworkAlarm::withoutGlobalScopes()
+        )->findOrFail($alarmId);
         $count = $this->suppressionService->resolveParentAlarm($parentAlarm);
 
         return response()->json([

@@ -6,18 +6,43 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Services\SelfCare\SubscriberUsageService;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class PortalDashboardController extends Controller
 {
     public function __construct(
-        protected SubscriberUsageService $usageService
+        protected SubscriberUsageService $usageService,
+        protected TenantContext $tenantContext
     ) {}
+
+    /**
+     * Scope a subscribers-table query to the active tenant unless SuperAdmin
+     * has a global (tenantId === null) context.
+     */
+    protected function tenantScope($builder)
+    {
+        $context = $this->tenantContext;
+
+        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+            return $builder;
+        }
+
+        $tenantId = $context->getTenantId();
+
+        if ($tenantId !== null) {
+            return $builder->where('tenant_id', $tenantId);
+        }
+
+        return $builder;
+    }
 
     /**
      * Render the React/Inertia Subscriber Self-Care Portal Dashboard.
@@ -28,13 +53,13 @@ class PortalDashboardController extends Controller
         $subscriber = null;
 
         if ($subscriberId !== '') {
-            $subscriber = DB::table('subscribers')
+            $subscriber = $this->tenantScope(DB::table('subscribers'))
                 ->where('subscriber_id', $subscriberId)
                 ->first();
         }
 
         if (! $subscriber) {
-            $subscriber = DB::table('subscribers')->first();
+            $subscriber = $this->tenantScope(DB::table('subscribers'))->first();
             $subscriberId = $subscriber ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
         }
 
@@ -50,24 +75,37 @@ class PortalDashboardController extends Controller
      */
     public function status(Request $request): JsonResponse
     {
+        $user = Auth::user();
+
         $subscriberId = (string) ($request->query('subscriber_id') ?? $request->header('X-Subscriber-Id') ?? '');
         $subscriber = null;
 
         if ($subscriberId !== '') {
-            $subscriber = DB::table('subscribers')
+            $subscriber = $this->tenantScope(DB::table('subscribers'))
                 ->where('subscriber_id', $subscriberId)
                 ->first();
+
+            if ($subscriber !== null && $user !== null && ! $this->tenantContext->isSuperAdmin()) {
+                if ((int) $subscriber->tenant_id !== (int) $user->tenant_id) {
+                    return response()->json([
+                        'error' => 'Forbidden',
+                        'message' => 'Cross-tenant subscriber access strictly prohibited',
+                    ], Response::HTTP_FORBIDDEN);
+                }
+            }
         }
 
         if (! $subscriber) {
             $username = (string) $request->query('username', '');
             if ($username !== '') {
-                $subscriber = DB::table('subscribers')->where('username', $username)->first();
+                $subscriber = $this->tenantScope(DB::table('subscribers'))
+                    ->where('username', $username)
+                    ->first();
             }
         }
 
         if (! $subscriber) {
-            $subscriber = DB::table('subscribers')->first();
+            $subscriber = $this->tenantScope(DB::table('subscribers'))->first();
             $subscriberId = $subscriber ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
         } else {
             $subscriberId = (string) $subscriber->subscriber_id;
