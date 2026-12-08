@@ -67,235 +67,249 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/webhooks/nagad', [MfsWebhookController::class, 'handleNagad']);
     });
 
-    // Cloud Scheduler 00:01 AM Dhaka Expiry Job
+    // Cloud Scheduler 00:01 AM Dhaka Expiry Job — Authenticated
     Route::post('/jobs/expire-overdue', function () {
         ExpireOverdueSubscribersJob::dispatch();
 
         return response()->json(['status' => 'queued']);
-    })->middleware('throttle:auth-endpoints');
+    })->middleware(['auth.token', 'throttle:auth-endpoints']);
 
-    // Gemini API NOC Copilot
-    Route::post('/ai/diagnose', [AiCopilotController::class, 'diagnose'])->middleware('throttle:ai-endpoints');
+    // Gemini API NOC Copilot — Authenticated
+    Route::post('/ai/diagnose', [AiCopilotController::class, 'diagnose'])->middleware(['auth.token', 'throttle:ai-endpoints']);
 
     // Release 2.0 (Epic 1): Wi-Fi Hotspot Voucher Management Endpoints
-    Route::prefix('hotspot')->group(function (): void {
-        Route::get('/profiles', [HotspotVoucherController::class, 'indexProfiles'])->middleware('throttle:public-api');
-        Route::post('/profiles', [HotspotVoucherController::class, 'createProfile'])->middleware('throttle:auth-endpoints');
-        Route::post('/vouchers/generate', [HotspotVoucherController::class, 'generateBatch'])->middleware('throttle:auth-endpoints');
-        Route::get('/vouchers/{code}', [HotspotVoucherController::class, 'getVoucher'])->middleware('throttle:public-api');
-        Route::get('/vouchers/{code}/receipt', [HotspotVoucherController::class, 'renderReceipt'])->middleware('throttle:public-api');
-        Route::post('/vouchers/auth-verify', [HotspotVoucherController::class, 'authVerify'])->middleware('throttle:public-webhook');
-        Route::post('/vouchers/{code}/consume', [HotspotVoucherController::class, 'consumeQuota'])->middleware('throttle:public-webhook');
-        Route::get('/portal', [CommercialAndResellerController::class, 'renderCaptivePortal'])->middleware('throttle:public-api');
-        Route::get('/wispr', [CommercialAndResellerController::class, 'getWisprXml'])->middleware('throttle:public-api');
-        Route::post('/login', [CommercialAndResellerController::class, 'authenticateVoucher'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('hotspot')->group(function (): void {
+        Route::post('/profiles', [HotspotVoucherController::class, 'createProfile'])->middleware('permission:subscribers.create');
+        Route::post('/vouchers/generate', [HotspotVoucherController::class, 'generateBatch'])->middleware('permission:subscribers.create');
+        Route::post('/login', [CommercialAndResellerController::class, 'authenticateVoucher'])->middleware('permission:subscribers.view');
     });
+    // Public hotspot read-only endpoints
+    Route::get('/hotspot/profiles', [HotspotVoucherController::class, 'indexProfiles'])->middleware('throttle:public-api');
+    Route::get('/hotspot/vouchers/{code}', [HotspotVoucherController::class, 'getVoucher'])->middleware('throttle:public-api');
+    Route::get('/hotspot/vouchers/{code}/receipt', [HotspotVoucherController::class, 'renderReceipt'])->middleware('throttle:public-api');
+    Route::post('/hotspot/vouchers/auth-verify', [HotspotVoucherController::class, 'authVerify'])->middleware('throttle:public-webhook');
+    Route::post('/hotspot/vouchers/{code}/consume', [HotspotVoucherController::class, 'consumeQuota'])->middleware('throttle:public-webhook');
+    Route::get('/hotspot/portal', [CommercialAndResellerController::class, 'renderCaptivePortal'])->middleware('throttle:public-api');
+    Route::get('/hotspot/wispr', [CommercialAndResellerController::class, 'getWisprXml'])->middleware('throttle:public-api');
 
-    // Release 2.0 (Epic 3): ClickHouse BTRC 2-Year IPDR Telemetry Endpoints
-    Route::prefix('ipdr')->group(function (): void {
-        Route::get('/status', [IpdrController::class, 'status'])->middleware('throttle:public-api');
-        Route::post('/ingest', [IpdrController::class, 'ingest'])->middleware('throttle:public-webhook');
-        Route::get('/search', [IpdrController::class, 'search'])->middleware('throttle:public-api');
+    // Release 2.0 (Epic 3): ClickHouse BTRC 2-Year IPDR Telemetry Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('ipdr')->group(function (): void {
+        Route::get('/status', [IpdrController::class, 'status'])->middleware('permission:reports.audit');
+        Route::get('/search', [IpdrController::class, 'search'])->middleware('permission:reports.audit');
     });
+    // Public IPDR ingest (external telemetry collector)
+    Route::post('/ipdr/ingest', [IpdrController::class, 'ingest'])->middleware('throttle:public-webhook');
 
-    // P0: Billing Lifecycle (Pro-Rata, Credit Notes, Refunds & Dunning)
-    Route::prefix('billing')->group(function (): void {
-        Route::post('/plan-change/calculate', [BillingLifecycleController::class, 'calculatePlanChange'])->middleware('throttle:auth-endpoints');
-        Route::post('/plan-change/apply', [BillingLifecycleController::class, 'applyPlanChange'])->middleware('throttle:auth-endpoints');
-        Route::post('/invoices/{id}/credit-note', [BillingLifecycleController::class, 'issueCreditNote'])->middleware('throttle:auth-endpoints');
-        Route::post('/invoices/{id}/void', [BillingLifecycleController::class, 'voidInvoice'])->middleware('throttle:auth-endpoints');
-        Route::post('/payments/{id}/refund', [BillingLifecycleController::class, 'processRefund'])->middleware('throttle:auth-endpoints');
-        Route::post('/dunning/process', [BillingLifecycleController::class, 'processDunning'])->middleware('throttle:auth-endpoints');
-        Route::post('/subscribers/{id}/vacation-mode', [BillingLifecycleController::class, 'setVacationMode'])->middleware('throttle:auth-endpoints');
+    // P0: Billing Lifecycle (Pro-Rata, Credit Notes, Refunds & Dunning) — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('billing')->group(function (): void {
+        Route::post('/plan-change/calculate', [BillingLifecycleController::class, 'calculatePlanChange'])->middleware('permission:invoices.view');
+        Route::post('/plan-change/apply', [BillingLifecycleController::class, 'applyPlanChange'])->middleware('permission:subscribers.update');
+        Route::post('/invoices/{id}/credit-note', [BillingLifecycleController::class, 'issueCreditNote'])->middleware('permission:invoices.settle');
+        Route::post('/invoices/{id}/void', [BillingLifecycleController::class, 'voidInvoice'])->middleware('permission:invoices.settle');
+        Route::post('/payments/{id}/refund', [BillingLifecycleController::class, 'processRefund'])->middleware('permission:payments.refund');
+        Route::post('/dunning/process', [BillingLifecycleController::class, 'processDunning'])->middleware('role:SuperAdmin|BillingAuditor');
+        Route::post('/subscribers/{id}/vacation-mode', [BillingLifecycleController::class, 'setVacationMode'])->middleware('permission:subscribers.update');
     });
 
     // P0-7: Universal Card Payment Gateway Endpoints
-    Route::prefix('payments/card')->group(function (): void {
-        Route::post('/initiate', [CardPaymentController::class, 'initiate'])->middleware('throttle:auth-endpoints');
-        Route::post('/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware('throttle:public-webhook');
-        Route::post('/stripe/webhook', [CardPaymentController::class, 'handleStripeWebhook'])->middleware('throttle:public-webhook');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('payments/card')->group(function (): void {
+        Route::post('/initiate', [CardPaymentController::class, 'initiate'])->middleware('permission:payments.view');
     });
+    // Public webhooks (payment gateways call these directly — no auth.token)
+    Route::post('/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware('throttle:public-webhook');
+    Route::post('/stripe/webhook', [CardPaymentController::class, 'handleStripeWebhook'])->middleware('throttle:public-webhook');
     Route::post('/webhooks/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware('throttle:public-webhook');
 
-    // P0-9 to P0-12: Network Operations, MikroTik, OLT, Polling & IPAM
-    Route::prefix('network')->group(function (): void {
-        Route::get('/mikrotik/sessions', [NetworkOperationsController::class, 'getMikrotikSessions'])->middleware('throttle:auth-endpoints');
-        Route::post('/mikrotik/backup', [NetworkOperationsController::class, 'triggerMikrotikBackup'])->middleware('throttle:auth-endpoints');
-        Route::get('/olts/{id}/autofind', [NetworkOperationsController::class, 'discoverOlts'])->middleware('throttle:auth-endpoints');
-        Route::post('/olts/{id}/provision', [NetworkOperationsController::class, 'provisionOnu'])->middleware('throttle:auth-endpoints');
-        Route::get('/devices/poll', [NetworkOperationsController::class, 'pollDevices'])->middleware('throttle:public-webhook');
-        Route::get('/ipam/split', [NetworkOperationsController::class, 'splitSubnet'])->middleware('throttle:auth-endpoints');
-        Route::get('/ipam/abuse-lookup', [NetworkOperationsController::class, 'lookupAbuse'])->middleware('throttle:auth-endpoints');
+    // P0-9 to P0-12: Network Operations, MikroTik, OLT, Polling & IPAM — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network')->group(function (): void {
+        Route::get('/mikrotik/sessions', [NetworkOperationsController::class, 'getMikrotikSessions'])->middleware('permission:radius.view_sessions');
+        Route::post('/mikrotik/backup', [NetworkOperationsController::class, 'triggerMikrotikBackup'])->middleware('permission:radius.coa');
+        Route::get('/olts/{id}/autofind', [NetworkOperationsController::class, 'discoverOlts'])->middleware('role:NocEngineer');
+        Route::post('/olts/{id}/provision', [NetworkOperationsController::class, 'provisionOnu'])->middleware('permission:config.push');
+        Route::get('/ipam/split', [NetworkOperationsController::class, 'splitSubnet'])->middleware('permission:ip_pools.manage');
+        Route::get('/ipam/abuse-lookup', [NetworkOperationsController::class, 'lookupAbuse'])->middleware('permission:ip_pools.view');
+    });
+    // Public device polling (external polling systems)
+    Route::get('/devices/poll', [NetworkOperationsController::class, 'pollDevices'])->middleware('throttle:public-webhook');
+
+    // P0-13: Helpdesk Ticketing Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('helpdesk')->group(function (): void {
+        Route::get('/tickets', [HelpdeskController::class, 'index'])->middleware('permission:support.view');
+        Route::post('/tickets', [HelpdeskController::class, 'store'])->middleware('permission:support.create');
+        Route::get('/tickets/{id}', [HelpdeskController::class, 'show'])->middleware('permission:support.view');
+        Route::post('/tickets/{id}/comments', [HelpdeskController::class, 'addComment'])->middleware('permission:support.create');
+        Route::post('/tickets/{id}/resolve', [HelpdeskController::class, 'resolve'])->middleware('permission:support.update');
+        Route::get('/canned-replies', [HelpdeskController::class, 'cannedReplies'])->middleware('permission:support.view');
     });
 
-    // P0-13: Helpdesk Ticketing Endpoints
-    Route::prefix('helpdesk')->group(function (): void {
-        Route::get('/tickets', [HelpdeskController::class, 'index'])->middleware('throttle:auth-endpoints');
-        Route::post('/tickets', [HelpdeskController::class, 'store'])->middleware('throttle:auth-endpoints');
-        Route::get('/tickets/{id}', [HelpdeskController::class, 'show'])->middleware('throttle:auth-endpoints');
-        Route::post('/tickets/{id}/comments', [HelpdeskController::class, 'addComment'])->middleware('throttle:auth-endpoints');
-        Route::post('/tickets/{id}/resolve', [HelpdeskController::class, 'resolve'])->middleware('throttle:auth-endpoints');
-        Route::get('/canned-replies', [HelpdeskController::class, 'cannedReplies'])->middleware('throttle:auth-endpoints');
+    // Phase 2 (P1 Batch 1): AAA, Traffic & Bandwidth Engineering Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('traffic')->group(function (): void {
+        Route::post('/fup/check', [TrafficAndAaaController::class, 'checkFup'])->middleware('permission:subscribers.view');
+        Route::post('/fup/topup', [TrafficAndAaaController::class, 'purchaseTopup'])->middleware('permission:subscribers.update');
+        Route::post('/time-of-day/evaluate', [TrafficAndAaaController::class, 'evaluateTimeOfDayBoost'])->middleware('permission:subscribers.update');
+        Route::post('/vsa/format', [TrafficAndAaaController::class, 'formatVendorVsa'])->middleware('permission:subscribers.view');
+        Route::post('/cgnat/allocate', [TrafficAndAaaController::class, 'allocateCgnat'])->middleware('permission:ip_pools.manage');
+        Route::get('/cgnat/correlate', [TrafficAndAaaController::class, 'correlateCgnat'])->middleware('permission:ip_pools.view');
+    });
+    // Public NetFlow webhook + breakdown
+    Route::post('/netflow/ingest', [TrafficAndAaaController::class, 'ingestNetflow'])->middleware('throttle:public-webhook');
+    Route::get('/netflow/breakdown', [TrafficAndAaaController::class, 'getTrafficBreakdown'])->middleware('throttle:public-api');
+
+    // Phase 2 (P1 Batch 2): CPE Management & TR-069 Endpoints — Authenticated + RBAC for destructive actions
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cpe')->group(function (): void {
+        Route::post('/reboot', [FieldAndCpeController::class, 'rebootCpe'])->middleware('permission:subscribers.update');
+        Route::post('/wifi', [FieldAndCpeController::class, 'configureWifi'])->middleware('permission:subscribers.update');
+        Route::post('/pppoe', [FieldAndCpeController::class, 'provisionWanPppoe'])->middleware('permission:subscribers.update');
+        Route::post('/alarms/suppress', [FieldAndCpeController::class, 'suppressAlarms'])->middleware('permission:nas.manage');
+        Route::post('/alarms/{id}/resolve', [FieldAndCpeController::class, 'resolveParentAlarm'])->middleware('permission:nas.manage');
+    });
+    // Public CPE alarm webhook + active alarms (external device callbacks)
+    Route::post('/cpe/alarms/event', [FieldAndCpeController::class, 'handleAlarmEvent'])->middleware('throttle:public-webhook');
+    Route::get('/cpe/alarms/active', [FieldAndCpeController::class, 'getActiveAlarms'])->middleware('throttle:public-api');
+
+    // Phase 2 (P1 Batch 2): Field Workforce & Inventory Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('field-ops')->group(function (): void {
+        Route::post('/technicians', [FieldAndCpeController::class, 'registerTechnician'])->middleware('permission:subscribers.create');
+        Route::post('/technicians/{id}/location', [FieldAndCpeController::class, 'updateTechnicianLocation'])->middleware('permission:subscribers.update');
+        Route::post('/work-orders', [FieldAndCpeController::class, 'createWorkOrder'])->middleware('permission:subscribers.create');
+        Route::post('/work-orders/{id}/assign', [FieldAndCpeController::class, 'assignWorkOrder'])->middleware('permission:subscribers.update');
+        Route::post('/work-orders/{id}/complete', [FieldAndCpeController::class, 'completeWorkOrder'])->middleware('permission:subscribers.update');
+        Route::post('/inventory/warehouses', [FieldAndCpeController::class, 'createWarehouse'])->middleware('permission:subscribers.create');
+        Route::post('/inventory/items', [FieldAndCpeController::class, 'receiveItem'])->middleware('permission:subscribers.create');
+        Route::post('/inventory/items/{id}/assign', [FieldAndCpeController::class, 'assignItemToSubscriber'])->middleware('permission:subscribers.update');
+        Route::post('/inventory/items/{id}/return', [FieldAndCpeController::class, 'returnItemToWarehouse'])->middleware('permission:subscribers.update');
+    });
+    // Public warehouse stock lookup
+    Route::get('/field-ops/inventory/warehouses/{id}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('throttle:public-api');
+
+    // Phase 2 (P1 Batch 3): Commercial CRM, eKYC, Reseller & Self-Signup Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('crm')->group(function (): void {
+        Route::post('/leads', [CommercialAndResellerController::class, 'createLead'])->middleware('permission:subscribers.create');
+        Route::post('/leads/{id}/feasibility', [CommercialAndResellerController::class, 'checkFeasibility'])->middleware('permission:subscribers.view');
+        Route::post('/leads/{id}/quote', [CommercialAndResellerController::class, 'generateQuote'])->middleware('permission:subscribers.create');
+        Route::post('/leads/{id}/convert', [CommercialAndResellerController::class, 'convertLead'])->middleware('permission:subscribers.create');
     });
 
-    // Phase 2 (P1 Batch 1): AAA, Traffic & Bandwidth Engineering Endpoints
-    Route::prefix('traffic')->group(function (): void {
-        Route::post('/fup/check', [TrafficAndAaaController::class, 'checkFup'])->middleware('throttle:auth-endpoints');
-        Route::post('/fup/topup', [TrafficAndAaaController::class, 'purchaseTopup'])->middleware('throttle:auth-endpoints');
-        Route::post('/time-of-day/evaluate', [TrafficAndAaaController::class, 'evaluateTimeOfDayBoost'])->middleware('throttle:auth-endpoints');
-        Route::post('/vsa/format', [TrafficAndAaaController::class, 'formatVendorVsa'])->middleware('throttle:auth-endpoints');
-        Route::post('/netflow/ingest', [TrafficAndAaaController::class, 'ingestNetflow'])->middleware('throttle:public-webhook');
-        Route::get('/netflow/breakdown', [TrafficAndAaaController::class, 'getTrafficBreakdown'])->middleware('throttle:public-api');
-        Route::post('/cgnat/allocate', [TrafficAndAaaController::class, 'allocateCgnat'])->middleware('throttle:auth-endpoints');
-        Route::get('/cgnat/correlate', [TrafficAndAaaController::class, 'correlateCgnat'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('compliance/ecaf')->group(function (): void {
+        Route::post('/', [CommercialAndResellerController::class, 'submitEcaf'])->middleware('permission:subscribers.create');
+        Route::post('/{id}/verify', [CommercialAndResellerController::class, 'verifyEcaf'])->middleware('permission:subscribers.view');
+        Route::get('/{id}/export', [CommercialAndResellerController::class, 'exportBtrcAudit'])->middleware('permission:reports.audit');
     });
 
-    // Phase 2 (P1 Batch 2): CPE Management & TR-069 Endpoints
-    Route::prefix('cpe')->group(function (): void {
-        Route::post('/reboot', [FieldAndCpeController::class, 'rebootCpe'])->middleware('throttle:auth-endpoints');
-        Route::post('/wifi', [FieldAndCpeController::class, 'configureWifi'])->middleware('throttle:auth-endpoints');
-        Route::post('/pppoe', [FieldAndCpeController::class, 'provisionWanPppoe'])->middleware('throttle:auth-endpoints');
-        Route::post('/alarms/event', [FieldAndCpeController::class, 'handleAlarmEvent'])->middleware('throttle:public-webhook');
-        Route::get('/alarms/active', [FieldAndCpeController::class, 'getActiveAlarms'])->middleware('throttle:public-api');
-        Route::post('/alarms/suppress', [FieldAndCpeController::class, 'suppressAlarms'])->middleware('throttle:auth-endpoints');
-        Route::post('/alarms/{id}/resolve', [FieldAndCpeController::class, 'resolveParentAlarm'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1', 'role:ResellerAgent'])->prefix('reseller')->group(function (): void {
+        Route::get('/wallets/{resellerId}', [CommercialAndResellerController::class, 'getResellerWallet']);
+        Route::post('/wallets/{walletId}/topup', [CommercialAndResellerController::class, 'topupResellerWallet']);
+        Route::post('/wallets/{walletId}/activate', [CommercialAndResellerController::class, 'debitResellerActivation']);
+        Route::get('/wallets/{walletId}/transactions', [CommercialAndResellerController::class, 'getResellerTransactions']);
     });
 
-    // Phase 2 (P1 Batch 2): Field Workforce & Inventory Endpoints
-    Route::prefix('field-ops')->group(function (): void {
-        Route::post('/technicians', [FieldAndCpeController::class, 'registerTechnician'])->middleware('throttle:auth-endpoints');
-        Route::post('/technicians/{id}/location', [FieldAndCpeController::class, 'updateTechnicianLocation'])->middleware('throttle:auth-endpoints');
-        Route::post('/work-orders', [FieldAndCpeController::class, 'createWorkOrder'])->middleware('throttle:auth-endpoints');
-        Route::post('/work-orders/{id}/assign', [FieldAndCpeController::class, 'assignWorkOrder'])->middleware('throttle:auth-endpoints');
-        Route::post('/work-orders/{id}/complete', [FieldAndCpeController::class, 'completeWorkOrder'])->middleware('throttle:auth-endpoints');
-        Route::post('/inventory/warehouses', [FieldAndCpeController::class, 'createWarehouse'])->middleware('throttle:auth-endpoints');
-        Route::post('/inventory/items', [FieldAndCpeController::class, 'receiveItem'])->middleware('throttle:auth-endpoints');
-        Route::post('/inventory/items/{id}/assign', [FieldAndCpeController::class, 'assignItemToSubscriber'])->middleware('throttle:auth-endpoints');
-        Route::post('/inventory/items/{id}/return', [FieldAndCpeController::class, 'returnItemToWarehouse'])->middleware('throttle:auth-endpoints');
-        Route::get('/inventory/warehouses/{id}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('throttle:public-api');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('self-care')->group(function (): void {
+        Route::post('/promotions/apply', [CommercialAndResellerController::class, 'applyPromotion'])->middleware('permission:subscribers.view');
+        Route::post('/signup', [CommercialAndResellerController::class, 'selfSignup'])->middleware('permission:subscribers.create');
     });
 
-    // Phase 2 (P1 Batch 3): Commercial CRM, eKYC, Reseller & Self-Signup Endpoints
-    Route::prefix('crm')->group(function (): void {
-        Route::post('/leads', [CommercialAndResellerController::class, 'createLead'])->middleware('throttle:auth-endpoints');
-        Route::post('/leads/{id}/feasibility', [CommercialAndResellerController::class, 'checkFeasibility'])->middleware('throttle:auth-endpoints');
-        Route::post('/leads/{id}/quote', [CommercialAndResellerController::class, 'generateQuote'])->middleware('throttle:auth-endpoints');
-        Route::post('/leads/{id}/convert', [CommercialAndResellerController::class, 'convertLead'])->middleware('throttle:auth-endpoints');
+    // Phase 2 (P1 Batch 4): FinOps, Cashdesk POS, Omnichannel Comms, Webhooks & Executive BI — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('finops')->group(function (): void {
+        Route::post('/bank-statements', [FinOpsAndBiController::class, 'uploadBankStatement'])->middleware('permission:reports.audit');
+        Route::post('/bank-statement-lines/{id}/reconcile', [FinOpsAndBiController::class, 'reconcileBankLine'])->middleware('permission:reports.audit');
+        Route::post('/bank-statements/{id}/auto-reconcile', [FinOpsAndBiController::class, 'autoReconcileStatement'])->middleware('permission:reports.audit');
     });
 
-    Route::prefix('compliance/ecaf')->group(function (): void {
-        Route::post('/', [CommercialAndResellerController::class, 'submitEcaf'])->middleware('throttle:auth-endpoints');
-        Route::post('/{id}/verify', [CommercialAndResellerController::class, 'verifyEcaf'])->middleware('throttle:auth-endpoints');
-        Route::get('/{id}/export', [CommercialAndResellerController::class, 'exportBtrcAudit'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cashdesk')->group(function (): void {
+        Route::post('/shifts/open', [FinOpsAndBiController::class, 'openCashShift'])->middleware('permission:invoices.create');
+        Route::post('/shifts/{id}/collect', [FinOpsAndBiController::class, 'collectCashPayment'])->middleware('permission:invoices.create');
+        Route::post('/shifts/{id}/close', [FinOpsAndBiController::class, 'closeCashShift'])->middleware('permission:invoices.create');
     });
 
-    Route::prefix('reseller')->group(function (): void {
-        Route::get('/wallets/{resellerId}', [CommercialAndResellerController::class, 'getResellerWallet'])->middleware('throttle:auth-endpoints');
-        Route::post('/wallets/{walletId}/topup', [CommercialAndResellerController::class, 'topupResellerWallet'])->middleware('throttle:auth-endpoints');
-        Route::post('/wallets/{walletId}/activate', [CommercialAndResellerController::class, 'debitResellerActivation'])->middleware('throttle:auth-endpoints');
-        Route::get('/wallets/{walletId}/transactions', [CommercialAndResellerController::class, 'getResellerTransactions'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('notifications')->group(function (): void {
+        Route::post('/whatsapp', [FinOpsAndBiController::class, 'sendWhatsApp'])->middleware('permission:subscribers.view');
+        Route::post('/telegram', [FinOpsAndBiController::class, 'sendTelegram'])->middleware('permission:subscribers.view');
     });
 
-    Route::prefix('self-care')->group(function (): void {
-        Route::post('/promotions/apply', [CommercialAndResellerController::class, 'applyPromotion'])->middleware('throttle:auth-endpoints');
-        Route::post('/signup', [CommercialAndResellerController::class, 'selfSignup'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('webhooks')->group(function (): void {
+        Route::post('/subscriptions', [FinOpsAndBiController::class, 'createWebhookSubscription'])->middleware('permission:reports.audit');
+    });
+    // Public webhook dispatch (external systems call this)
+    Route::post('/webhooks/dispatch', [FinOpsAndBiController::class, 'dispatchWebhookEvent'])->middleware('throttle:public-webhook');
+
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('analytics')->group(function (): void {
+        Route::get('/bi-overview', [FinOpsAndBiController::class, 'getExecutiveBiOverview'])->middleware('permission:reports.audit');
     });
 
-    // Phase 2 (P1 Batch 4): FinOps, Cashdesk POS, Omnichannel Comms, Webhooks & Executive BI
-    Route::prefix('finops')->group(function (): void {
-        Route::post('/bank-statements', [FinOpsAndBiController::class, 'uploadBankStatement'])->middleware('throttle:auth-endpoints');
-        Route::post('/bank-statement-lines/{id}/reconcile', [FinOpsAndBiController::class, 'reconcileBankLine'])->middleware('throttle:auth-endpoints');
-        Route::post('/bank-statements/{id}/auto-reconcile', [FinOpsAndBiController::class, 'autoReconcileStatement'])->middleware('throttle:auth-endpoints');
+    // Phase 3 (P2 Batch 1): Enterprise SLA, Wholesale Carrier, 95th Percentile & VoIP — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('enterprise')->group(function (): void {
+        Route::post('/circuits', [EnterpriseAndVoipController::class, 'registerCircuit'])->middleware('permission:ip_pools.manage');
+        Route::post('/circuits/{id}/audit-sla', [EnterpriseAndVoipController::class, 'auditCircuitSla'])->middleware('permission:reports.audit');
+        Route::post('/circuits/{id}/calculate-95th', [EnterpriseAndVoipController::class, 'calculate95thPercentile'])->middleware('permission:reports.audit');
+    });
+    // Public enterprise circuit sample upload (OLT/device callback)
+    Route::post('/enterprise/circuits/{id}/samples', [EnterpriseAndVoipController::class, 'recordBandwidthSample'])->middleware('throttle:public-webhook');
+
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('wholesale')->group(function (): void {
+        Route::post('/carriers', [EnterpriseAndVoipController::class, 'registerCarrier'])->middleware('permission:ip_pools.manage');
+        Route::post('/carriers/{id}/tunnels', [EnterpriseAndVoipController::class, 'provisionTunnel'])->middleware('permission:ip_pools.manage');
+        Route::post('/carriers/{id}/invoice', [EnterpriseAndVoipController::class, 'generateWholesaleInvoice'])->middleware('permission:invoices.create');
     });
 
-    Route::prefix('cashdesk')->group(function (): void {
-        Route::post('/shifts/open', [FinOpsAndBiController::class, 'openCashShift'])->middleware('throttle:auth-endpoints');
-        Route::post('/shifts/{id}/collect', [FinOpsAndBiController::class, 'collectCashPayment'])->middleware('throttle:auth-endpoints');
-        Route::post('/shifts/{id}/close', [FinOpsAndBiController::class, 'closeCashShift'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('voip')->group(function (): void {
+        Route::post('/trunks', [EnterpriseAndVoipController::class, 'registerSipTrunk'])->middleware('permission:ip_pools.manage');
+    });
+    // Public VoIP CDR ingest (switch/CDR collector callback)
+    Route::post('/voip/cdrs', [EnterpriseAndVoipController::class, 'ingestVoipCdr'])->middleware('throttle:public-webhook');
+
+    // Phase 3 (P2 Batch 2): Network Intelligence, BGP/IXP, DNS Sinkhole, OTDR & AI Forecasting — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/bgp')->group(function (): void {
+        Route::post('/peers', [NetworkAndFieldIntelligenceController::class, 'registerBgpPeer'])->middleware('permission:ip_pools.manage');
+        Route::get('/ratios', [NetworkAndFieldIntelligenceController::class, 'getPeeringRatios'])->middleware('permission:metrics.view');
+    });
+    // Public BGP telemetry (peer router callback)
+    Route::post('/network/bgp/peers/{id}/telemetry', [NetworkAndFieldIntelligenceController::class, 'recordBgpTelemetry'])->middleware('throttle:public-webhook');
+
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/dns')->group(function (): void {
+        Route::post('/rules', [NetworkAndFieldIntelligenceController::class, 'addSinkholeRule'])->middleware('permission:ip_pools.manage');
+        Route::get('/compliance', [NetworkAndFieldIntelligenceController::class, 'getDnsCompliance'])->middleware('permission:reports.audit');
+    });
+    // Public DNS query evaluation (resolver callback)
+    Route::post('/network/dns/evaluate', [NetworkAndFieldIntelligenceController::class, 'evaluateDnsQuery'])->middleware('throttle:public-webhook');
+
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/otdr')->group(function (): void {
+        Route::post('/analyze', [NetworkAndFieldIntelligenceController::class, 'analyzeOtdrTrace'])->middleware('permission:nas.view');
     });
 
-    Route::prefix('notifications')->group(function (): void {
-        Route::post('/whatsapp', [FinOpsAndBiController::class, 'sendWhatsApp'])->middleware('throttle:auth-endpoints');
-        Route::post('/telegram', [FinOpsAndBiController::class, 'sendTelegram'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('field-mobile')->group(function (): void {
+        Route::post('/scan-qr', [NetworkAndFieldIntelligenceController::class, 'scanAssetQr'])->middleware('permission:subscribers.view');
+        Route::post('/nearest-technician', [NetworkAndFieldIntelligenceController::class, 'findNearestTechnician'])->middleware('permission:subscribers.view');
+    });
+    // Public field-mobile offline sync (mobile app callback)
+    Route::post('/field-mobile/sync-offline', [NetworkAndFieldIntelligenceController::class, 'syncOfflineEvents'])->middleware('throttle:public-webhook');
+
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('analytics/capacity')->group(function (): void {
+        Route::post('/forecast', [NetworkAndFieldIntelligenceController::class, 'forecastResource'])->middleware('permission:metrics.view');
     });
 
-    Route::prefix('webhooks')->group(function (): void {
-        Route::post('/subscriptions', [FinOpsAndBiController::class, 'createWebhookSubscription'])->middleware('throttle:auth-endpoints');
-        Route::post('/dispatch', [FinOpsAndBiController::class, 'dispatchWebhookEvent'])->middleware('throttle:public-webhook');
+    // P2 Batch 3: High Availability, Banking Clearing, Anycast Topology & Disaster Recovery — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('clearing')->group(function (): void {
+        Route::post('/batches', [HaAndBankingController::class, 'generateClearingBatch'])->middleware('permission:reports.audit');
+        Route::get('/batches/{id}/export', [HaAndBankingController::class, 'exportClearingBatch'])->middleware('permission:reports.audit');
+        Route::post('/batches/{id}/returns', [HaAndBankingController::class, 'processSettlementReturn'])->middleware('permission:reports.audit');
     });
 
-    Route::prefix('analytics')->group(function (): void {
-        Route::get('/bi-overview', [FinOpsAndBiController::class, 'getExecutiveBiOverview'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('anycast')->group(function (): void {
+        Route::post('/nodes', [HaAndBankingController::class, 'registerAnycastNode'])->middleware('permission:ip_pools.manage');
+        Route::post('/nodes/{code}/drain', [HaAndBankingController::class, 'drainAnycastNode'])->middleware('permission:ip_pools.manage');
+        Route::post('/nodes/{code}/announce', [HaAndBankingController::class, 'announceAnycastNode'])->middleware('permission:ip_pools.manage');
+        Route::get('/status', [HaAndBankingController::class, 'getAnycastTopology'])->middleware('permission:ip_pools.view');
+    });
+    // Public anycast health check (anycast node callback)
+    Route::post('/anycast/nodes/{code}/health', [HaAndBankingController::class, 'recordAnycastHealth'])->middleware('throttle:public-webhook');
+
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('dr')->group(function (): void {
+        Route::post('/drills', [HaAndBankingController::class, 'executeDrill'])->middleware('permission:reports.audit');
+        Route::get('/drills', [HaAndBankingController::class, 'listDrills'])->middleware('permission:reports.audit');
     });
 
-    // Phase 3 (P2 Batch 1): Enterprise SLA, Wholesale Carrier, 95th Percentile & VoIP
-    Route::prefix('enterprise')->group(function (): void {
-        Route::post('/circuits', [EnterpriseAndVoipController::class, 'registerCircuit'])->middleware('throttle:auth-endpoints');
-        Route::post('/circuits/{id}/audit-sla', [EnterpriseAndVoipController::class, 'auditCircuitSla'])->middleware('throttle:auth-endpoints');
-        Route::post('/circuits/{id}/samples', [EnterpriseAndVoipController::class, 'recordBandwidthSample'])->middleware('throttle:public-webhook');
-        Route::post('/circuits/{id}/calculate-95th', [EnterpriseAndVoipController::class, 'calculate95thPercentile'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('wholesale')->group(function (): void {
-        Route::post('/carriers', [EnterpriseAndVoipController::class, 'registerCarrier'])->middleware('throttle:auth-endpoints');
-        Route::post('/carriers/{id}/tunnels', [EnterpriseAndVoipController::class, 'provisionTunnel'])->middleware('throttle:auth-endpoints');
-        Route::post('/carriers/{id}/invoice', [EnterpriseAndVoipController::class, 'generateWholesaleInvoice'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('voip')->group(function (): void {
-        Route::post('/trunks', [EnterpriseAndVoipController::class, 'registerSipTrunk'])->middleware('throttle:auth-endpoints');
-        Route::post('/cdrs', [EnterpriseAndVoipController::class, 'ingestVoipCdr'])->middleware('throttle:public-webhook');
-    });
-
-    // Phase 3 (P2 Batch 2): Network Intelligence, BGP/IXP, DNS Sinkhole, OTDR & AI Forecasting
-    Route::prefix('network/bgp')->group(function (): void {
-        Route::post('/peers', [NetworkAndFieldIntelligenceController::class, 'registerBgpPeer'])->middleware('throttle:auth-endpoints');
-        Route::post('/peers/{id}/telemetry', [NetworkAndFieldIntelligenceController::class, 'recordBgpTelemetry'])->middleware('throttle:public-webhook');
-        Route::get('/ratios', [NetworkAndFieldIntelligenceController::class, 'getPeeringRatios'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('network/dns')->group(function (): void {
-        Route::post('/rules', [NetworkAndFieldIntelligenceController::class, 'addSinkholeRule'])->middleware('throttle:auth-endpoints');
-        Route::post('/evaluate', [NetworkAndFieldIntelligenceController::class, 'evaluateDnsQuery'])->middleware('throttle:public-webhook');
-        Route::get('/compliance', [NetworkAndFieldIntelligenceController::class, 'getDnsCompliance'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('network/otdr')->group(function (): void {
-        Route::post('/analyze', [NetworkAndFieldIntelligenceController::class, 'analyzeOtdrTrace'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('field-mobile')->group(function (): void {
-        Route::post('/scan-qr', [NetworkAndFieldIntelligenceController::class, 'scanAssetQr'])->middleware('throttle:auth-endpoints');
-        Route::post('/sync-offline', [NetworkAndFieldIntelligenceController::class, 'syncOfflineEvents'])->middleware('throttle:public-webhook');
-    });
-
-    Route::prefix('analytics/capacity')->group(function (): void {
-        Route::post('/forecast', [NetworkAndFieldIntelligenceController::class, 'forecastResource'])->middleware('throttle:auth-endpoints');
-        Route::post('/nearest-technician', [NetworkAndFieldIntelligenceController::class, 'findNearestTechnician'])->middleware('throttle:auth-endpoints');
-    });
-
-    // P2 Batch 3: High Availability, Banking Clearing, Anycast Topology & Disaster Recovery
-    Route::prefix('clearing')->group(function (): void {
-        Route::post('/batches', [HaAndBankingController::class, 'generateClearingBatch'])->middleware('throttle:auth-endpoints');
-        Route::get('/batches/{id}/export', [HaAndBankingController::class, 'exportClearingBatch'])->middleware('throttle:auth-endpoints');
-        Route::post('/batches/{id}/returns', [HaAndBankingController::class, 'processSettlementReturn'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('anycast')->group(function (): void {
-        Route::post('/nodes', [HaAndBankingController::class, 'registerAnycastNode'])->middleware('throttle:auth-endpoints');
-        Route::post('/nodes/{code}/health', [HaAndBankingController::class, 'recordAnycastHealth'])->middleware('throttle:public-webhook');
-        Route::post('/nodes/{code}/drain', [HaAndBankingController::class, 'drainAnycastNode'])->middleware('throttle:auth-endpoints');
-        Route::post('/nodes/{code}/announce', [HaAndBankingController::class, 'announceAnycastNode'])->middleware('throttle:auth-endpoints');
-        Route::get('/status', [HaAndBankingController::class, 'getAnycastTopology'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('dr')->group(function (): void {
-        Route::post('/drills', [HaAndBankingController::class, 'executeDrill'])->middleware('throttle:auth-endpoints');
-        Route::get('/drills', [HaAndBankingController::class, 'listDrills'])->middleware('throttle:auth-endpoints');
-    });
-
-    Route::prefix('audit')->group(function (): void {
-        Route::get('/verify-chain', [HaAndBankingController::class, 'verifyAuditChain'])->middleware('throttle:auth-endpoints');
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('audit')->group(function (): void {
+        Route::get('/verify-chain', [HaAndBankingController::class, 'verifyAuditChain'])->middleware('permission:reports.audit');
     });
 
     // Release 2.0 (Epic 2): SIP Signaling Bridge (FreeSWITCH ESL / Kamailio API)
@@ -310,8 +324,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         // Subscribers (Resellers, Admins, NOC)
         Route::get('/subscribers', [SubscriberController::class, 'index']);
         Route::get('/subscribers/{id}', [SubscriberController::class, 'show']);
-        Route::post('/subscribers', [SubscriberController::class, 'store']);
-        Route::put('/subscribers/{id}', [SubscriberController::class, 'update']);
+        Route::post('/subscribers', [SubscriberController::class, 'store'])->middleware('permission:subscribers.create');
+        Route::put('/subscribers/{id}', [SubscriberController::class, 'update'])->middleware('permission:subscribers.update');
 
         // Invoices (Billing, Admins, Resellers)
         Route::get('/invoices', [InvoiceController::class, 'index']);
@@ -327,29 +341,30 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         });
     });
 
-    // Release 2.2: Mobile Self-Care & Push Notification Gateway Endpoints
-    Route::prefix('mobile')->group(function (): void {
-        Route::get('/profile', [MobileSelfCareController::class, 'profile'])->middleware('throttle:auth-endpoints');
-        Route::get('/usage', [MobileSelfCareController::class, 'usage'])->middleware('throttle:auth-endpoints');
-        Route::get('/invoices', [MobileSelfCareController::class, 'invoices'])->middleware('throttle:auth-endpoints');
-        Route::post('/diagnose', [MobileSelfCareController::class, 'diagnose'])->middleware('throttle:auth-endpoints');
-        Route::post('/boost', [MobileSelfCareController::class, 'boost'])->middleware('throttle:auth-endpoints');
-        Route::post('/devices/register', [MobileSelfCareController::class, 'registerDevice'])->middleware('throttle:auth-endpoints');
-        Route::get('/notifications', [MobileSelfCareController::class, 'notifications'])->middleware('throttle:auth-endpoints');
+    // Release 2.2: Mobile Self-Care & Push Notification Gateway Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('mobile')->group(function (): void {
+        Route::get('/profile', [MobileSelfCareController::class, 'profile'])->middleware('permission:subscribers.view');
+        Route::get('/usage', [MobileSelfCareController::class, 'usage'])->middleware('permission:subscribers.view');
+        Route::get('/invoices', [MobileSelfCareController::class, 'invoices'])->middleware('permission:invoices.view');
+        Route::post('/diagnose', [MobileSelfCareController::class, 'diagnose'])->middleware('permission:subscribers.view');
+        Route::post('/boost', [MobileSelfCareController::class, 'boost'])->middleware('permission:subscribers.update');
+        Route::post('/devices/register', [MobileSelfCareController::class, 'registerDevice'])->middleware('permission:subscribers.update');
+        Route::get('/notifications', [MobileSelfCareController::class, 'notifications'])->middleware('permission:subscribers.view');
 
         // Self-Care Client URL Aliases
         Route::prefix('selfcare')->group(function (): void {
-            Route::get('/dashboard', [MobileSelfCareController::class, 'profile'])->middleware('throttle:auth-endpoints');
-            Route::get('/usage', [MobileSelfCareController::class, 'usage'])->middleware('throttle:auth-endpoints');
-            Route::get('/optical-diagnostics', [MobileSelfCareController::class, 'diagnose'])->middleware('throttle:auth-endpoints');
-            Route::post('/speed-boost', [MobileSelfCareController::class, 'boost'])->middleware('throttle:auth-endpoints');
-            Route::post('/device/register', [MobileSelfCareController::class, 'registerDevice'])->middleware('throttle:auth-endpoints');
+            Route::get('/dashboard', [MobileSelfCareController::class, 'profile'])->middleware('permission:subscribers.view');
+            Route::get('/usage', [MobileSelfCareController::class, 'usage'])->middleware('permission:subscribers.view');
+            Route::get('/optical-diagnostics', [MobileSelfCareController::class, 'diagnose'])->middleware('permission:subscribers.view');
+            Route::post('/speed-boost', [MobileSelfCareController::class, 'boost'])->middleware('permission:subscribers.update');
+            Route::post('/device/register', [MobileSelfCareController::class, 'registerDevice'])->middleware('permission:subscribers.update');
         });
     });
 
-    // Release 2.3: Tier-1 AI Autonomous Support Bot (WhatsApp & Web Copilot)
-    Route::prefix('support/bot')->group(function (): void {
+    // Release 2.3: Tier-1 AI Autonomous Support Bot (WhatsApp & Web Copilot) — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('support/bot')->group(function (): void {
         Route::post('/query', [SupportBotController::class, 'query'])->middleware('throttle:ai-endpoints');
-        Route::match(['get', 'post'], '/webhook', [SupportBotController::class, 'whatsappWebhook'])->middleware('throttle:public-webhook');
     });
+    // Public support bot WhatsApp webhook
+    Route::match(['get', 'post'], '/support/bot/webhook', [SupportBotController::class, 'whatsappWebhook'])->middleware('throttle:public-webhook');
 });

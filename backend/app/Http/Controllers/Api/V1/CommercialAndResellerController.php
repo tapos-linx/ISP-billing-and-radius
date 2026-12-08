@@ -9,11 +9,14 @@ use App\Services\Billing\SelfSignupService;
 use App\Services\Compliance\EkycVerificationService;
 use App\Services\Crm\LeadManagementService;
 use App\Services\Hotspot\CaptivePortalBuilderService;
+use App\Services\Rbac\RbacService;
 use App\Services\Reseller\ResellerWalletService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Phase 2 (P1 Batch 3): Commercial Onboarding, CRM & Reseller Hierarchy Controller
@@ -26,7 +29,8 @@ class CommercialAndResellerController extends Controller
         protected ResellerWalletService $resellerService,
         protected SelfSignupService $signupService,
         protected CaptivePortalBuilderService $portalService,
-        protected TenantContext $tenantContext
+        protected TenantContext $tenantContext,
+        protected RbacService $rbacService
     ) {}
 
     // --- P1-11: Lead Management & Fiber Feasibility ---
@@ -172,6 +176,11 @@ class CommercialAndResellerController extends Controller
 
     public function topupResellerWallet(Request $request, string $walletId): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'invoices.create')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to top up reseller wallet'], SymfonyResponse::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'amount_bdt' => 'required|numeric|min:1',
             'reference_id' => 'required|string',
@@ -193,6 +202,11 @@ class CommercialAndResellerController extends Controller
 
     public function debitResellerActivation(Request $request, string $walletId): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'invoices.create')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to activate reseller wallet'], SymfonyResponse::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'plan_amount_bdt' => 'required|numeric|min:1',
             'subscriber_id' => 'required|string',

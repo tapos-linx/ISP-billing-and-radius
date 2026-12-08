@@ -11,10 +11,13 @@ use App\Services\Ipam\IpamService;
 use App\Services\Monitoring\DevicePollingService;
 use App\Services\Network\RouterOsApiClient;
 use App\Services\Olt\OltManagerService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * P0-9, P0-10, P0-11, P0-12: Network Operations, MikroTik, OLT, Polling & IPAM Controller
@@ -25,7 +28,8 @@ class NetworkOperationsController extends Controller
         protected RouterOsApiClient $routerOs,
         protected OltManagerService $oltManager,
         protected DevicePollingService $pollingService,
-        protected IpamService $ipamService
+        protected IpamService $ipamService,
+        protected RbacService $rbacService
     ) {}
 
     public function getMikrotikSessions(): JsonResponse
@@ -41,6 +45,11 @@ class NetworkOperationsController extends Controller
 
     public function triggerMikrotikBackup(Request $request): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'radius.coa')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to trigger MikroTik backup'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'nas_identity' => 'required|string|max:64',
         ]);
@@ -68,6 +77,11 @@ class NetworkOperationsController extends Controller
 
     public function provisionOnu(Request $request, string $id): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'config.push')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to provision OLT'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'serial_number' => 'required|string',
             'pon_port' => 'required|string',

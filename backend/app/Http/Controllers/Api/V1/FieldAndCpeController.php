@@ -11,9 +11,11 @@ use App\Services\FieldOps\FieldWorkforceService;
 use App\Services\Inventory\InventoryManagementService;
 use App\Services\Monitoring\AlarmSuppressionService;
 use App\Services\Monitoring\OpticalAlarmService;
+use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Phase 2 (P1 Batch 2): CPE Management, Optical Alarms & Field Operations Controller
@@ -26,13 +28,19 @@ class FieldAndCpeController extends Controller
         protected AlarmSuppressionService $suppressionService,
         protected FieldWorkforceService $fieldService,
         protected InventoryManagementService $inventoryService,
-        protected TenantContext $tenantContext
+        protected TenantContext $tenantContext,
+        protected RbacService $rbacService
     ) {}
 
     // --- CPE Remote Provisioning (TR-069) ---
 
     public function rebootCpe(Request $request): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'subscribers.update')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to reboot CPE'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'device_id' => 'required|string',
         ]);
@@ -44,6 +52,11 @@ class FieldAndCpeController extends Controller
 
     public function configureWifi(Request $request): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'subscribers.update')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to configure CPE Wi-Fi'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'device_id' => 'required|string',
             'ssid' => 'required|string|min:2|max:32',
@@ -57,6 +70,11 @@ class FieldAndCpeController extends Controller
 
     public function provisionWanPppoe(Request $request): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'subscribers.update')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to provision CPE PPPoE'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'device_id' => 'required|string',
             'username' => 'required|string',
@@ -108,6 +126,11 @@ class FieldAndCpeController extends Controller
 
     public function suppressAlarms(Request $request): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'nas.manage')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to suppress alarms'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'parent_alarm_id' => 'required|integer',
             'child_alarm_ids' => 'required|array',
@@ -126,6 +149,11 @@ class FieldAndCpeController extends Controller
 
     public function resolveParentAlarm(int $alarmId): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'nas.manage')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to resolve alarms'], Response::HTTP_FORBIDDEN);
+        }
+
         /** @var NetworkAlarm $parentAlarm */
         $parentAlarm = NetworkAlarm::withoutGlobalScopes()->findOrFail($alarmId);
         $count = $this->suppressionService->resolveParentAlarm($parentAlarm);

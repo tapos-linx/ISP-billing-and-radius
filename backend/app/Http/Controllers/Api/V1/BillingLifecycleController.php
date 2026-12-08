@@ -12,8 +12,11 @@ use App\Models\Tariff;
 use App\Services\Billing\DunningPipelineService;
 use App\Services\Billing\InvoiceLifecycleService;
 use App\Services\Billing\PlanChangeService;
+use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * P0-4, P0-5, P0-6: Billing Lifecycle, Pro-Rata, Credit Notes, Refunds & Dunning Controller
@@ -23,7 +26,8 @@ class BillingLifecycleController extends Controller
     public function __construct(
         protected PlanChangeService $planChangeService,
         protected InvoiceLifecycleService $invoiceLifecycleService,
-        protected DunningPipelineService $dunningPipelineService
+        protected DunningPipelineService $dunningPipelineService,
+        protected RbacService $rbacService
     ) {}
 
     public function calculatePlanChange(Request $request): JsonResponse
@@ -80,6 +84,11 @@ class BillingLifecycleController extends Controller
 
     public function voidInvoice(Request $request, string $id): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'invoices.settle')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to void invoices'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'reason' => 'required|string|max:255',
         ]);
@@ -96,6 +105,11 @@ class BillingLifecycleController extends Controller
 
     public function processRefund(Request $request, string $id): JsonResponse
     {
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'payments.refund')) {
+            return response()->json(['error' => 'Forbidden', 'message' => 'Insufficient permissions to process refunds'], Response::HTTP_FORBIDDEN);
+        }
+
         $validated = $request->validate([
             'amount' => 'required|numeric|min:0.01',
             'reason' => 'required|string|max:255',
