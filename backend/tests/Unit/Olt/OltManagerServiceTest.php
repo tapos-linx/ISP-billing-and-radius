@@ -50,6 +50,7 @@ class OltManagerServiceTest extends TestCase
         $this->assertInstanceOf(\App\Services\Olt\Drivers\ZteGponDriver::class, $service->getDriver('zte'));
         $this->assertInstanceOf(\App\Services\Olt\Drivers\VsolGponDriver::class, $service->getDriver('vsol'));
         $this->assertInstanceOf(\App\Services\Olt\Drivers\CdataGponDriver::class, $service->getDriver('cdata'));
+        $this->assertInstanceOf(\App\Services\Olt\Drivers\BdcomGponDriver::class, $service->getDriver('bdcom'));
     }
 
     public function test_discover_onus_delegates_to_vendor_driver(): void
@@ -63,11 +64,18 @@ class OltManagerServiceTest extends TestCase
         $this->assertSame('0/1/1', $onus[0]['pon_port']);
     }
 
+    public function test_get_driver_returns_bdcom_driver(): void
+    {
+        $service = new OltManagerService();
+
+        $this->assertInstanceOf(\App\Services\Olt\Drivers\BdcomGponDriver::class, $service->getDriver('bdcom'));
+    }
+
     public function test_get_driver_throws_for_unsupported_vendor(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Unsupported OLT vendor');
 
-        (new OltManagerService())->getDriver('bdcom'); // BDCOM intentionally out of scope
+        (new OltManagerService())->getDriver('unknown_vendor');
     }
 }

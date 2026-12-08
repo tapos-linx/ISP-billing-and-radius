@@ -30,11 +30,21 @@ final class SubscriberRadiusSyncTest extends TestCase
             'status' => 'active',
         ]);
 
-        $this->assertDatabaseHas('radcheck', [
+        $row = DB::table('radcheck')
+            ->where('subscriber_id', $subId)
+            ->where('username', 'tapos_test')
+            ->where('attribute', 'SSHA-Password')
+            ->first();
+
+        $this->assertNotNull($row);
+        $this->assertStringStartsWith('{SSHA}', $row->value);
+        $this->assertNotSame('Tapos@2026', $row->value, 'Password must not be stored plaintext.');
+
+        // No legacy Cleartext-Password row may remain.
+        $this->assertDatabaseMissing('radcheck', [
             'subscriber_id' => $subId,
             'username' => 'tapos_test',
             'attribute' => 'Cleartext-Password',
-            'value' => 'Tapos@2026',
         ]);
 
         $this->assertDatabaseHas('radreply', [

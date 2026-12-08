@@ -32,7 +32,8 @@ return new class extends Migration
         }
 
         // 2. Subscribers Self-Care OTP Columns
-        Schema::table('subscribers', function (Blueprint $table) {
+        if (Schema::hasTable('subscribers')) {
+            Schema::table('subscribers', function (Blueprint $table) {
             if (! Schema::hasColumn('subscribers', 'phone_verified_at')) {
                 $table->timestamp('phone_verified_at')->nullable();
             }
@@ -46,6 +47,7 @@ return new class extends Migration
                 $table->timestamp('last_portal_login_at')->nullable();
             }
         });
+        }
 
         // 3. AI Copilot Diagnostic Logs
         if (! Schema::hasTable('copilot_diagnostic_logs')) {

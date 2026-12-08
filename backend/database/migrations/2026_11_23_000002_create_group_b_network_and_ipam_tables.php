@@ -14,7 +14,8 @@ return new class extends Migration
     public function up(): void
     {
         // 1. NAS RouterOS v7 API Columns
-        Schema::table('nas', function (Blueprint $table) {
+        if (Schema::hasTable('nas')) {
+            Schema::table('nas', function (Blueprint $table) {
             if (! Schema::hasColumn('nas', 'api_host')) {
                 $table->string('api_host', 128)->nullable();
             }
@@ -37,6 +38,7 @@ return new class extends Migration
                 $table->string('sync_status', 32)->default('pending');
             }
         });
+        }
 
         // 2. ONT Devices Optical & TR-069 Columns
         if (Schema::hasTable('ont_devices')) {

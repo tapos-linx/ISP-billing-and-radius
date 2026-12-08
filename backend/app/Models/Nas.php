@@ -48,6 +48,16 @@ class Nas extends Model
         'driver_config',
     ];
 
+    /**
+     * P2-03: Never serialize RADIUS secrets or API credentials.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'secret',
+        'api_password_encrypted',
+    ];
+
     protected function casts(): array
     {
         return [

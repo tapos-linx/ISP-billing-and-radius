@@ -6,6 +6,7 @@ namespace App\Services\Olt;
 
 use App\Models\Olt;
 use App\Models\Onu;
+use App\Services\Olt\Drivers\BdcomGponDriver;
 use App\Services\Olt\Drivers\CdataGponDriver;
 use App\Services\Olt\Drivers\HuaweiGponDriver;
 use App\Services\Olt\Drivers\VsolGponDriver;
@@ -24,6 +25,7 @@ class OltManagerService
             'zte' => app(ZteGponDriver::class),
             'vsol' => app(VsolGponDriver::class),
             'cdata' => app(CdataGponDriver::class),
+            'bdcom' => app(BdcomGponDriver::class),
             default => throw new InvalidArgumentException("Unsupported OLT vendor: {$vendor}"),
         };
     }

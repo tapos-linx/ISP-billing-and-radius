@@ -52,20 +52,23 @@ return new class extends Migration
         }
 
         // 3. Subscribers Dunning Columns
-        Schema::table('subscribers', function (Blueprint $table) {
-            if (! Schema::hasColumn('subscribers', 'dunning_state')) {
-                $table->string('dunning_state', 32)->default('active')->index();
-            }
-            if (! Schema::hasColumn('subscribers', 'suspended_at')) {
-                $table->timestamp('suspended_at')->nullable();
-            }
-            if (! Schema::hasColumn('subscribers', 'grace_until')) {
-                $table->timestamp('grace_until')->nullable();
-            }
-        });
+        if (Schema::hasTable('subscribers')) {
+            Schema::table('subscribers', function (Blueprint $table) {
+                if (! Schema::hasColumn('subscribers', 'dunning_state')) {
+                    $table->string('dunning_state', 32)->default('active')->index();
+                }
+                if (! Schema::hasColumn('subscribers', 'suspended_at')) {
+                    $table->timestamp('suspended_at')->nullable();
+                }
+                if (! Schema::hasColumn('subscribers', 'grace_until')) {
+                    $table->timestamp('grace_until')->nullable();
+                }
+            });
+        }
 
         // 4. Invoices Pro-Rata & PDF Columns
-        Schema::table('invoices', function (Blueprint $table) {
+        if (Schema::hasTable('invoices')) {
+            Schema::table('invoices', function (Blueprint $table) {
             if (! Schema::hasColumn('invoices', 'is_prorata')) {
                 $table->boolean('is_prorata')->default(false);
             }
@@ -76,6 +79,7 @@ return new class extends Migration
                 $table->string('pdf_path', 255)->nullable();
             }
         });
+        }
 
         // 5. Credit Notes
         if (! Schema::hasTable('credit_notes')) {

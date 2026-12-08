@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -14,12 +15,26 @@ return new class extends Migration
             return;
         }
 
-        DB::statement("ALTER TABLE nas ADD COLUMN IF NOT EXISTS vendor varchar(32) NOT NULL DEFAULT 'mikrotik'");
-        DB::statement("ALTER TABLE nas ADD COLUMN IF NOT EXISTS transport_protocol varchar(32) NOT NULL DEFAULT 'api'");
-        DB::statement('ALTER TABLE nas ADD COLUMN IF NOT EXISTS ssh_port integer NOT NULL DEFAULT 22');
-        DB::statement('ALTER TABLE nas ADD COLUMN IF NOT EXISTS netconf_port integer NOT NULL DEFAULT 830');
-        DB::statement('ALTER TABLE nas ADD COLUMN IF NOT EXISTS coa_port integer NOT NULL DEFAULT 3799');
-        DB::statement('ALTER TABLE nas ADD COLUMN IF NOT EXISTS capabilities jsonb NULL');
+        Schema::table('nas', function (Blueprint $table) {
+            if (! Schema::hasColumn('nas', 'vendor')) {
+                $table->string('vendor', 32)->default('mikrotik');
+            }
+            if (! Schema::hasColumn('nas', 'transport_protocol')) {
+                $table->string('transport_protocol', 32)->default('api');
+            }
+            if (! Schema::hasColumn('nas', 'ssh_port')) {
+                $table->integer('ssh_port')->default(22);
+            }
+            if (! Schema::hasColumn('nas', 'netconf_port')) {
+                $table->integer('netconf_port')->default(830);
+            }
+            if (! Schema::hasColumn('nas', 'coa_port')) {
+                $table->integer('coa_port')->default(3799);
+            }
+            if (! Schema::hasColumn('nas', 'capabilities')) {
+                $table->json('capabilities')->nullable();
+            }
+        });
     }
 
     public function down(): void
@@ -28,10 +43,22 @@ return new class extends Migration
             return;
         }
 
-        DB::statement('ALTER TABLE nas DROP COLUMN IF EXISTS capabilities');
-        DB::statement('ALTER TABLE nas DROP COLUMN IF EXISTS netconf_port');
-        DB::statement('ALTER TABLE nas DROP COLUMN IF EXISTS ssh_port');
-        DB::statement('ALTER TABLE nas DROP COLUMN IF EXISTS transport_protocol');
-        DB::statement('ALTER TABLE nas DROP COLUMN IF EXISTS vendor');
+        Schema::table('nas', function (Blueprint $table) {
+            if (Schema::hasColumn('nas', 'capabilities')) {
+                $table->dropColumn('capabilities');
+            }
+            if (Schema::hasColumn('nas', 'netconf_port')) {
+                $table->dropColumn('netconf_port');
+            }
+            if (Schema::hasColumn('nas', 'ssh_port')) {
+                $table->dropColumn('ssh_port');
+            }
+            if (Schema::hasColumn('nas', 'transport_protocol')) {
+                $table->dropColumn('transport_protocol');
+            }
+            if (Schema::hasColumn('nas', 'vendor')) {
+                $table->dropColumn('vendor');
+            }
+        });
     }
 };
