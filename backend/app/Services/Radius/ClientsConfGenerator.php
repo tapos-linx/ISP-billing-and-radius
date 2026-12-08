@@ -7,6 +7,7 @@ namespace App\Services\Radius;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 class ClientsConfGenerator
@@ -31,7 +32,14 @@ class ClientsConfGenerator
             $this->validateIpAddress($ip);
 
             $shortname = ! empty($nas->shortname) ? (string) $nas->shortname : 'nas_'.$nas->id;
-            $secret = ! empty($nas->secret) ? (string) $nas->secret : 'insecure_default_secret';
+            // P0-04: Fail closed — never render a RADIUS client with an empty or default secret.
+            $secret = (string) $nas->secret;
+            if ($secret === '' || $secret === 'insecure_default_secret') {
+                throw new RuntimeException(
+                    'P0-04 CRITICAL SECURITY VIOLATION: NAS '.$shortname.' ('.$ip.') has no RADIUS secret configured '
+                    .'or is using the insecure default secret. Refusing to render clients.conf. Assign a unique, strong secret per NAS.'
+                );
+            }
             $type = ! empty($nas->type) ? (string) $nas->type : 'other';
 
             $lines[] = "client {$shortname} {";

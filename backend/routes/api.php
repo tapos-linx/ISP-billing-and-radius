@@ -116,9 +116,9 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/initiate', [CardPaymentController::class, 'initiate'])->middleware('permission:payments.view');
     });
     // Public webhooks (payment gateways call these directly — no auth.token)
-    Route::post('/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware('throttle:public-webhook');
+    Route::post('/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
     Route::post('/stripe/webhook', [CardPaymentController::class, 'handleStripeWebhook'])->middleware('throttle:public-webhook');
-    Route::post('/webhooks/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware('throttle:public-webhook');
+    Route::post('/webhooks/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
 
     // P0-9 to P0-12: Network Operations, MikroTik, OLT, Polling & IPAM — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network')->group(function (): void {

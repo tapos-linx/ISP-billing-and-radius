@@ -19,7 +19,8 @@ services:
       - ./sql/01-init-schema.sql:/docker-entrypoint-initdb.d/01-init-schema.sql:ro
       - ./sql/02-seed-test-data.sql:/docker-entrypoint-initdb.d/02-seed-test-data.sql:ro
     ports:
-      - "127.0.0.1:5432:5432"
+      # P0-06: loopback bind, distinct host port (5434) to avoid collisions with root/infra 5432.
+      - "127.0.0.1:5434:5432"
     networks:
       - isp_internal_net
     healthcheck:
@@ -60,7 +61,8 @@ services:
     volumes:
       - redis_data:/data
     ports:
-      - "127.0.0.1:6379:6379"
+      # P0-06: loopback bind, distinct host port (6380) to avoid collisions with root/infra 6379.
+      - "127.0.0.1:6380:6379"
     networks:
       - isp_internal_net
     healthcheck:
@@ -90,9 +92,10 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "1812:1812/udp" # RADIUS Authentication
-      - "1813:1813/udp" # RADIUS Accounting
-      - "3799:3799/udp" # RFC 3576 CoA / PoD Disconnect
+      # P0-06: loopback bind, distinct host ports to avoid collisions with root/infra 1812/1813/3799.
+      - "127.0.0.1:1814:1812/udp" # RADIUS Authentication
+      - "127.0.0.1:1815:1813/udp" # RADIUS Accounting
+      - "127.0.0.1:3800:3799/udp" # RFC 3576 CoA / PoD Disconnect
     volumes:
       - ./freeradius/radiusd.conf:/etc/raddb/radiusd.conf:ro
       - ./freeradius/clients.conf:/etc/raddb/clients.conf:ro

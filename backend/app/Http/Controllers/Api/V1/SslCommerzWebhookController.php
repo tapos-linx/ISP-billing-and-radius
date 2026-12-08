@@ -28,6 +28,26 @@ class SslCommerzWebhookController extends Controller
         $valA = ! empty($payload['value_a']) ? (string) $payload['value_a'] : null;
         $valB = ! empty($payload['value_b']) ? (string) $payload['value_b'] : null;
         $verifySign = ! empty($payload['verify_sign']) ? (string) $payload['verify_sign'] : null;
+        $sslcommerzSecret = (string) config('services.sslcommerz.webhook_secret', '');
+
+        // P0-05: Mandatory verify_sign signature verification — fail closed on unsigned IPNs.
+        if ($verifySign === null || $verifySign === '') {
+            Log::warning('SSLCOMMERZ IPN rejected: missing verify_sign', ['tran_id' => $tranId]);
+            return response()->json([
+                'status' => 'rejected',
+                'error' => 'Missing SSLCOMMERZ verify_sign signature',
+            ], 401);
+        }
+        if ($sslcommerzSecret === '' || ! hash_equals(
+                hash_hmac('sha256', json_encode($this->payloadForSignature($payload), JSON_THROW_ON_ERROR), $sslcommerzSecret),
+                $verifySign
+            )) {
+            Log::warning('SSLCOMMERZ IPN rejected: invalid verify_sign', ['tran_id' => $tranId]);
+            return response()->json([
+                'status' => 'rejected',
+                'error' => 'Invalid SSLCOMMERZ verify_sign signature',
+            ], 403);
+        }
 
         if ($tranId === '' || ! in_array($status, ['VALID', 'VALIDATED'], true)) {
             return response()->json([
@@ -127,5 +147,19 @@ class SslCommerzWebhookController extends Controller
             'message' => 'IPN processed and unblock dispatched',
             'tran_id' => $tranId,
         ]);
+    }
+
+    /**
+     * Return the payload minus the signature field so the HMAC covers only the
+     * signed data (a signature must never cover itself).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function payloadForSignature(array $payload): array
+    {
+        $signed = $payload;
+        unset($signed['verify_sign'], $signed['signature']);
+        return $signed;
     }
 }

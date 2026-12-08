@@ -306,9 +306,10 @@ services:
       - freeradius_1
       - freeradius_2
     ports:
-      - "${RADIUS_BIND_IP:-0.0.0.0}:${RADIUS_AUTH_PORT:-1812}:1812/udp" # Balanced RADIUS Auth
-      - "${RADIUS_BIND_IP:-0.0.0.0}:${RADIUS_ACCT_PORT:-1813}:1813/udp" # Balanced RADIUS Acct
-      - "${RADIUS_COA_BIND_IP:-0.0.0.0}:${RADIUS_COA_PORT:-3799}:3799/udp" # RFC 5176 CoA/PoD
+      # P0-06: bind RADIUS/CoA to loopback only (no 0.0.0.0 exposure).
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1812}:1812/udp" # Balanced RADIUS Auth
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1813}:1813/udp" # Balanced RADIUS Acct
+      - "${RADIUS_COA_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3799}:3799/udp" # RFC 5176 CoA/PoD
       - "${HAPROXY_STATS_BIND_IP:-127.0.0.1}:8404:8404" # HAProxy Statistics Dashboard
     networks:
       isp_internal_net:

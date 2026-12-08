@@ -85,7 +85,14 @@ class RadiusCoaService
             $secret = trim((string) file_get_contents('/run/secrets/radius_secret'));
         }
         if ($secret === '') {
-            $secret = $nas ? (string) $nas->secret : (string) (config('radius.secret') ?: '${RADIUS_SECRET}');
+            $secret = $nas ? (string) $nas->secret : '';
+        }
+        // P0-04: Fail closed — never operate RADIUS with an empty/default/placeholder secret.
+        if ($secret === '' || $secret === 'insecure_default_secret' || $secret === '${RADIUS_SECRET}') {
+            throw new RuntimeException(
+                'P0-04 CRITICAL SECURITY VIOLATION: RADIUS NAS secret is empty, default, or unset. '
+                .'Set RADIUS_SECRET (or /run/secrets/radius_secret) and a unique secret per NAS before issuing CoA/PoD.'
+            );
         }
 
         $coaPort = $nas && isset($nas->coa_port) ? (int) $nas->coa_port : self::DEFAULT_COA_PORT;

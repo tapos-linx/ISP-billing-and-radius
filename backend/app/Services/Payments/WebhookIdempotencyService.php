@@ -22,7 +22,10 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
         // 1. Signature validation if secret is configured and signature provided
         $secret = (string) config("services.{$gateway}.webhook_secret", config("services.{$gateway}.app_secret", ''));
         if ($secret !== '' && $signature !== null) {
-            $expected = hash_hmac('sha256', json_encode($payload, JSON_THROW_ON_ERROR), $secret);
+            // Sign the payload minus any signature field (a signature never covers itself).
+            $payloadForSignature = $payload;
+            unset($payloadForSignature['verify_sign'], $payloadForSignature['signature']);
+            $expected = hash_hmac('sha256', json_encode($payloadForSignature, JSON_THROW_ON_ERROR), $secret);
             if (! hash_equals($expected, $signature)) {
                 return false;
             }

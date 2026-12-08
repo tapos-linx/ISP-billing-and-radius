@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use RuntimeException;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -66,5 +67,26 @@ final class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-webhook', fn (Request $request): Limit => Limit::perMinute(30)->by($request->ip() ?? 'guest'));
         RateLimiter::for('auth-endpoints', fn (Request $request): Limit => Limit::perMinute(10)->by($request->ip() ?? 'guest'));
         RateLimiter::for('ai-endpoints', fn (Request $request): Limit => Limit::perMinute(20)->by($request->ip() ?? 'guest'));
+
+        // P0-07: Fail-fast in production when required cryptographic keys are missing/insecure.
+        if (app()->environment('production')) {
+            $required = [
+                'APP_KEY'             => env('APP_KEY'),
+                'RADIUS_SECRET'       => env('RADIUS_SECRET'),
+                'MFS_WEBHOOK_HMAC_KEY'=> env('MFS_WEBHOOK_HMAC_KEY'),
+            ];
+            $missing = array_filter(
+                $required,
+                fn ($v): bool => empty($v) || $v === '${RADIUS_SECRET}' || $v === 'replace_with_a_unique_radius_secret_2026'
+            );
+            if (! empty($missing)) {
+                throw new RuntimeException(
+                    'P0-07: Required cryptographic keys are not set: '.implode(', ', array_keys($missing))
+                );
+            }
+            if (filter_var((string) env('SESSION_ENCRYPT', 'false'), FILTER_VALIDATE_BOOLEAN) !== true) {
+                throw new RuntimeException('P0-07: SESSION_ENCRYPT must be true in production.');
+            }
+        }
     }
 }
