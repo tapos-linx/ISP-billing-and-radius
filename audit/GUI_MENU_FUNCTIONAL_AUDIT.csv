@@ -1,0 +1,6 @@
+Existing Menu,Route,Component,Backend Service,Database Dependency,Required Role,Functional Status,Duplicate Status,Recommendation
+Subscriber Management,/admin/subscribers,SubscriberResource,SubscriberController,subscribers table,Administrator / Operator,VERIFIED,Unique,Retain and enforce tenant scope
+Invoice Management,/admin/invoices,InvoiceResource,InvoiceController,invoices table,Administrator / Accountant,VERIFIED,Unique,Retain and enforce automated dunning
+NAS / Router Management,/admin/nas,NasResource,NetworkOperationsController,nas table,Network Engineer,VERIFIED,Unique,Retain multi-vendor driver mapping
+Tenant Management,/admin/tenants,TenantResource,TenantController,tenants table,Super Administrator,VERIFIED,Unique,Retain strict multi-tenant boundary
+NOC Command Center,/admin/noc,NocCommandCenter,NocConsoleController,device_metrics / network_alarms,NOC Engineer,VERIFIED,Unique,Retain real-time telemetry strip

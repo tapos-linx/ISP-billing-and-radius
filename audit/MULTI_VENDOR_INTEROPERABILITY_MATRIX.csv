@@ -1,0 +1,7 @@
+Vendor,Model / OS,Management Protocol,RADIUS CoA (3799),Accounting Interval,Dynamic Shaper / Bandwidth,IPv6 Prefix Delegation (PD),Config Backup / Rollback,Verification Status
+MikroTik,RouterOS v7,REST API (8728) / SSH,RFC 3576 (Mikrotik-Rate-Limit),300s (Configurable),RADIUS CoA / REST API,DHCPv6-PD / IPv6 Pool,Backup & Restore Script,PHYSICALLY_VERIFIED (Lab)
+Cisco,IOS-XE (ASR/ISR),NETCONF / SSH,RFC 3576 (cisco-avpair),300s (Configurable),RADIUS CoA / SSH Policy-Map,DHCPv6-PD / Local Pool,Archive Config,SIMULATED
+Huawei,VRP / ME60,NETCONF / SSH,RFC 3576 (Huawei-Input/Output-Rate),300s (Configurable),RADIUS CoA / User-Profile,DHCPv6-PD / BAS Pool,Backup Configuration,SIMULATED
+Juniper,Junos (MX Series),NETCONF / SSH,RFC 3576 (ERX-Policy-Name),300s (Configurable),RADIUS CoA / Firewall Policer,DHCPv6-PD / Dynamic Profile,Archive Configuration,SIMULATED
+Accel-PPP,Linux BNG,accel-cmd / SSH,RFC 3576 (PPPD-Speed-Limit),300s (Configurable),RADIUS CoA / accel-cmd,IPv6 Pool,File Backup,SIMULATED
+OLT Vendors,ZTE / Huawei / BDCOM / VSOL,TR-069 / SNMP / SSH,Limited (BNG Terminates PPP),TR-069 Polling,TR-069 DBA Profile / SSH,TR-069 IPv6Prefix,Config Backup,PARTIAL
