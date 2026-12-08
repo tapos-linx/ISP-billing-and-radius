@@ -26,6 +26,12 @@ final class RadiusSyncService
     private const ACTIVE_POOL = 'pppoe_active_pool';
 
     /**
+     * P2-03: radcheck password attribute written for FreeRADIUS 3.2.
+     * {SSHA} hashes are verified by rlm_pap / Auth-Type System.
+     */
+    private const RADCHECK_PASSWORD_ATTRIBUTE = 'SSHA-Password';
+
+    /**
      * Sync subscriber credentials, rate-limit, and pool to Citus + Redis.
      * Uses multi-vendor VSA mapping based on the subscriber's NAS vendor_type.
      *
@@ -63,20 +69,27 @@ final class RadiusSyncService
         DB::transaction(function () use ($subscriber, $username, $vsaAttributes, $targetPool): void {
             $subId = $subscriber['subscriber_id'];
 
-            // 1. Upsert Cleartext-Password in co-located radcheck (128 shards on subscriber_id)
-            $updatedPwd = DB::table('radcheck')
+            // 1. Upsert hashed SSHA-Password in co-located radcheck (128 shards on subscriber_id)
+            // FreeRADIUS 3.2 verifies {SSHA} via rlm_pap / Auth-Type System; never store plaintext.
+            $hashedPassword = self::hashRadcheckPassword($subscriber['password']);
+            DB::table('radcheck')
                 ->where('subscriber_id', $subId)
                 ->where('username', $username)
                 ->where('attribute', 'Cleartext-Password')
-                ->update(['op' => ':=', 'value' => $subscriber['password']]);
+                ->delete(); // purge any legacy plaintext credential
+            $updatedPwd = DB::table('radcheck')
+                ->where('subscriber_id', $subId)
+                ->where('username', $username)
+                ->where('attribute', self::RADCHECK_PASSWORD_ATTRIBUTE)
+                ->update(['op' => ':=', 'value' => $hashedPassword]);
 
             if ($updatedPwd === 0) {
                 DB::table('radcheck')->insert([
                     'subscriber_id' => $subId,
                     'username' => $username,
-                    'attribute' => 'Cleartext-Password',
+                    'attribute' => self::RADCHECK_PASSWORD_ATTRIBUTE,
                     'op' => ':=',
-                    'value' => $subscriber['password'],
+                    'value' => $hashedPassword,
                 ]);
             }
 
@@ -181,5 +194,21 @@ final class RadiusSyncService
             'status' => $subscriber->status ?? 'active',
             'nas_id' => $nasId,
         ]);
+    }
+
+    /**
+     * Hash a subscriber password for FreeRADIUS 3.2 radcheck storage.
+     *
+     * Produces an SSHA-Password value ({SSHA} + base64(sha1(password + salt) . salt))
+     * so plaintext passwords are never written to radcheck.
+     *
+     * @param string $password
+     * @return string
+     */
+    private static function hashRadcheckPassword(string $password): string
+    {
+        $salt = random_bytes(8);
+
+        return '{SSHA}'.base64_encode(sha1($password.$salt, true).$salt);
     }
 }
