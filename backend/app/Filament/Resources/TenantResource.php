@@ -16,6 +16,8 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Filament\Tables\Table;
 
 class TenantResource extends Resource
@@ -30,7 +32,27 @@ class TenantResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->isSuperAdmin() ?? false;
+        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
+    }
+
+    public static function canCreate(): bool
+    {
+        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
     }
 
     public static function form(Form $form): Form

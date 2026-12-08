@@ -21,6 +21,8 @@ use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Filament\Tables\Table;
 
 class SubscriberResource extends Resource
@@ -32,6 +34,31 @@ class SubscriberResource extends Resource
     protected static ?string $navigationGroup = 'Billing';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        return Gate::allows('viewAny', Subscriber::class);
+    }
+
+    public static function canCreate(): bool
+    {
+        return Gate::allows('create', Subscriber::class);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Gate::allows('update', $record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return Gate::allows('delete', $record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Gate::allows('deleteAny', Subscriber::class);
+    }
 
     public static function form(Form $form): Form
     {
@@ -202,6 +229,7 @@ class SubscriberResource extends Resource
                     ->label('Sync RADIUS')
                     ->icon('heroicon-o-arrow-path')
                     ->color('info')
+                    ->authorize(fn (Subscriber $record): bool => Gate::allows('update', $record))
                     ->action(function (Subscriber $record) {
                         app(RadiusSyncService::class)->syncSubscriberModel($record);
 
@@ -217,6 +245,7 @@ class SubscriberResource extends Resource
                     ->label('CoA Bandwidth')
                     ->icon('heroicon-o-bolt')
                     ->color('warning')
+                    ->authorize(fn (Subscriber $record): bool => Gate::allows('radius.coa'))
                     ->action(function (Subscriber $record) {
                         // This would trigger a CoA bandwidth change
                         Notification::make()
@@ -231,6 +260,7 @@ class SubscriberResource extends Resource
                     ->label('PoD Disconnect')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
+                    ->authorize(fn (Subscriber $record): bool => Gate::allows('radius.coa'))
                     ->action(function (Subscriber $record) {
                         // This would trigger a PoD disconnect
                         Notification::make()
@@ -251,6 +281,7 @@ class SubscriberResource extends Resource
                         ->label('Sync RADIUS (Bulk)')
                         ->icon('heroicon-o-arrow-path')
                         ->color('info')
+                        ->authorize(fn (): bool => Gate::allows('update', Subscriber::class))
                         ->action(function ($records) {
                             $syncService = app(RadiusSyncService::class);
                             foreach ($records as $record) {

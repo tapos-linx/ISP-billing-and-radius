@@ -20,6 +20,8 @@ use Filament\Tables;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Artisan;
 
@@ -32,6 +34,31 @@ class NasResource extends Resource
     protected static ?string $navigationGroup = 'Network';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        return Gate::allows('viewAny', Nas::class);
+    }
+
+    public static function canCreate(): bool
+    {
+        return Gate::allows('create', Nas::class);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Gate::allows('update', $record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return Gate::allows('delete', $record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Gate::allows('deleteAny', Nas::class);
+    }
 
     public static function form(Form $form): Form
     {
@@ -309,6 +336,7 @@ class NasResource extends Resource
                     ->label('Test Connection')
                     ->icon('heroicon-o-wifi')
                     ->color('info')
+                    ->authorize(fn (Nas $record): bool => Gate::allows('nas.view', $record))
                     ->action(function (Nas $record) {
                         $driver = app(RouterDriverFactory::class)->makeForNas($record);
                         $result = $driver->testConnection();
@@ -335,6 +363,7 @@ class NasResource extends Resource
                     ->label('Config Drift Check')
                     ->icon('heroicon-o-magnifying-glass')
                     ->color('warning')
+                    ->authorize(fn (): bool => Gate::allows('config.drift_check'))
                     ->action(function (Nas $record) {
                         // Dispatch the artisan command
                         Artisan::call('network:config-drift-check', [
@@ -358,6 +387,7 @@ class NasResource extends Resource
                     ->label('Push Golden Config')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->color('primary')
+                    ->authorize(fn (): bool => Gate::allows('config.push'))
                     ->action(function (Nas $record) {
                         // This would typically trigger an Ansible playbook
                         Notification::make()

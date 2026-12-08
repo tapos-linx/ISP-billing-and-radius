@@ -16,6 +16,8 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Filament\Tables\Table;
 
 class InvoiceResource extends Resource
@@ -27,6 +29,31 @@ class InvoiceResource extends Resource
     protected static ?string $navigationGroup = 'Billing';
 
     protected static ?int $navigationSort = 2;
+
+    public static function canViewAny(): bool
+    {
+        return Gate::allows('viewAny', Invoice::class);
+    }
+
+    public static function canCreate(): bool
+    {
+        return Gate::allows('create', Invoice::class);
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Gate::allows('update', $record);
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return Gate::allows('delete', $record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Gate::allows('deleteAny', Invoice::class);
+    }
 
     public static function form(Form $form): Form
     {

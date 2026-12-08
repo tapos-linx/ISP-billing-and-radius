@@ -13,6 +13,20 @@ use App\Services\Billing\ProrataCalculator;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Payments\WebhookIdempotencyService;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Support\Facades\Gate;
+use App\Services\Rbac\RbacService;
+use App\Policies\UserPolicy;
+use App\Policies\TenantPolicy;
+use App\Policies\SubscriberPolicy;
+use App\Policies\PaymentPolicy;
+use App\Policies\NasPolicy;
+use App\Policies\InvoicePolicy;
+use App\Models\User;
+use App\Models\Tenant;
+use App\Models\Subscriber;
+use App\Models\Payment;
+use App\Models\Nas;
+use App\Models\Invoice;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -49,6 +63,8 @@ final class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->registerPolicies();
+
         if (request()->header('X-Forwarded-Proto') === 'https' || str_contains((string) request()->getHost(), 'trycloudflare.com')) {
             URL::forceScheme('https');
         }
@@ -89,4 +105,15 @@ final class AppServiceProvider extends ServiceProvider
             }
         }
     }
+
+    protected function registerPolicies(): void
+    {
+        Gate::policy(Tenant::class, TenantPolicy::class);
+        Gate::policy(Invoice::class, InvoicePolicy::class);
+        Gate::policy(Nas::class, NasPolicy::class);
+        Gate::policy(Subscriber::class, SubscriberPolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(Payment::class, PaymentPolicy::class);
+    }
+
 }
