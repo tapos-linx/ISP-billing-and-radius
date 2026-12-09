@@ -1,0 +1,53 @@
+# VISUAL_DEFECT_REGISTER.md
+
+**ISP Billing & RADIUS — Visual / GUI Defect Register**
+**Stage 1 Multimodal Audit** | **READ-ONLY** | **Date:** 2026-12-09 Asia/Dhaka
+**Source:** `audit/VISUAL_REPOSITORY_AUDIT.md`, `audit/GUI_VISUAL_INSPECTION.csv`, `audit/ANDROID_VISUAL_AUDIT.md`, source code
+
+## Severity scale
+Critical = security/data loss or missing auth entry point; High = broken/misleading core function or fake data presented as real; Medium = inconsistent/partial implementation; Low = cosmetic/UX; Info = observation.
+
+**Confidence:** HIGH = verified in source code; MEDIUM = strong inference from source; LOW = inference only / screenshot unavailable (unverifiable).
+
+---
+
+| ID | Screen / component | Defect type | Description | Evidence reference | Severity | Confidence | Required source-code inspection | Suggested verification test |
+|---|---|---|---|---|---|---|---|---|
+| D-01 | NOC Command Center (index.html) | Fake statistics / placeholder button | "Run 500k Storm" button only runs a frontend `setTimeout` that pushes mock log lines; stat cards show hardcoded values (8,241,092 sessions, 450 Gbps, 0.38 ms, 42 LOS alarms). Filament backend `simulateReconnectStorm` merely counts `radcheck` rows and caches a latency — no storm is generated. | index.html#L167-280; backend/app/Filament/Pages/NocCommandCenter.php#L44-56 | High | HIGH | NocCommandCenter.php; index.html NOCDashboard | Click the storm button; verify no backend load is generated, only a cache key is written |
+| D-02 | Login / authentication | Broken navigation (missing auth entry point) | No login screen exists anywhere in the repository. `index.html` shows only a logout icon; top bar shows "Citus Cluster Healthy" and a clock. The 2FA challenge (`TwoFactorChallenge.vue`) exists but there is no preceding login/password flow to reach it. | index.html (logout icon only); stage5/.../TwoFactorChallenge.vue; openapi.yaml#L154-168 | Critical | LOW (screen absent — source-verified absent) | Search all HTML/Vue/TSX/Kotlin for login/password forms | Attempt to open the app; confirm no login route renders |
+| D-03 | Android self-care (QuickPayCard) | Disconnected from backend / placeholder button | `handleMfsPay` builds `http://localhost:8000/api/v1/billing/pay/{gateway}` but never issues an HTTP call; uses `Linking.canOpenURL`/`openURL` and falls back to a fake "Simulate Payment Success" alert. No real bKash/Nagad payment integration. | mobile/components/QuickPayCard.tsx#L26-46 | High | MEDIUM | QuickPayCard.tsx; MobileSelfCareController (backend has no `/api/v1/billing/pay` route — openapi.yaml has `/self-care/pay/{gateway}`) | Tap bKash 1-Click with network capture; confirm no outbound payment request |
+| D-04 | Android (repo-wide) | Duplicate menus / parallel implementations | Two unrelated Android implementations coexist: Expo React Native `mobile/` (1 screen, package `com.carrier.selfcare`) and Kotlin Jetpack Compose `app/` (~9 screens, package `com.example`). No navigation between them, no stated relationship, duplicate stage matrix / NOC / MFS concepts. | mobile/app.json; AndroidManifest.xml; app/src/main/.../MainActivity.kt | Medium | HIGH | mobile/ vs app/ directory trees | Confirm the two APKs/apps are independent and not meant to be one product |
+| D-05 | Android self-care | Authentication missing / unauthenticated calls | `SelfCareApiClient` supports a Bearer token (`setAuthToken`) but `App.tsx` never populates it; base URL is `http://localhost:8000` (not production). All self-care API calls go unauthenticated to localhost. | mobile/services/api.ts#L19-55, #92; mobile/App.tsx | High | MEDIUM | api.ts; App.tsx; MobileSelfCareController | Call mobile API without a Bearer token; confirm 401/403 |
+| D-06 | Android B (Kotlin Compose) | Insecure credential storage | `CloudRunApiClient.saveConfig` writes base URL + useCloud flag to `SharedPreferences` in plaintext (MODE_PRIVATE, no encryption/keystore). | app/src/main/.../CloudRunApiClient.kt#L49-57 | Medium | HIGH | CloudRunApiClient.kt | Inspect app SharedPreferences on device; confirm plaintext endpoint storage |
+| D-07 | SubscriberResource (Filament admin) | Missing authorization / required permissions | `SubscriberResource` declares no Gate policy or `canViewAny`/`canCreate`/`canEdit`/`canDelete` (unlike `InvoiceResource`, which gates every action). Subscriber create/edit/delete can be reached without role checks. | backend/app/Filament/Resources/SubscriberResource.php (no Gate); contrast InvoiceResource.php#L33-51 | High | HIGH | SubscriberResource.php; check for Policy classes | Attempt subscriber CRUD without admin role; confirm no 403 |
+| D-08 | Self-Care Dashboard (Vue) | Inconsistent labels (VAT rate) | Filament `InvoiceResource` defaults `vat_rate_percent` to `15.00`; PRD FR-006 / mobile QuickPayCard reference **NBR 5% VAT**. Self-care invoice shows `latestInvoice.vat_rate_percent` dynamically but source default disagrees with regulatory requirement. | backend/app/Filament/Resources/InvoiceResource.php#L82; mobile/components/QuickPayCard.tsx#L23-24; docs/PRD.md FR-006 | Medium | HIGH | InvoiceResource.php; PRD.md; QuickPayCard.tsx | Create an invoice; confirm VAT % used (15 vs 5) |
+| D-09 | GenieACS TR-069 Console (index.html) | Placeholder buttons / disconnected from backend | ACS Console shows 3 hardcoded ONT cards with "Sync Optical / Push Auth / Update Wi-Fi / Reboot" buttons; no GenieACS NBI call; device data is a static array. `backend/app/Http/Controllers/Api/V1/FieldAndCpeController.php` exists but is not bound to these UI buttons. | index.html#L459-541; backend has FieldAndCpeController | Medium | LOW | FieldAndCpeController routes; index.html ACSConsole | Click "Reboot"/"Push Auth"; confirm no NBI request is sent |
+| D-10 | BNG Fleet Manager (index.html) | Placeholder buttons / misleading label | BNG cards show "Test CoA" and "VSA Sync" hover buttons with no bound action; Juniper node labeled "maintenance" with 0 sessions (implies partial inventory). No backend interaction. | index.html#L825-869 | Medium | LOW | BNGFleetManager; check for CoA route binding | Click Test CoA; confirm no UDP 3799 packet is sent |
+| D-11 | MFS Webhook Lab (index.html) | Placeholder buttons / fake statistics | "Test Valid / Test 401 / Duplicate" buttons write only to local React `logs` state; no webhook is actually sent; results fabricated. | index.html#L877-933 | Medium | LOW | MFSWebhookLab; check for webhook endpoint call | Click Test Valid; confirm no outbound webhook |
+| D-12 | CGNAT Inspector (index.html) | Fake statistics / placeholder button | "Inspect Internal Profile" returns `Math.random()`-generated subscriber, phone, NID, ONT, shard, offset. "View Full Accounting Logs (ClickHouse)" button has no action. Deterministic RFC 6888 claim is false — output is random. | index.html#L550-561, #597-598 | High | MEDIUM | CGNATInspector calculate() | Click Inspect; confirm output is random, not deterministic |
+| D-13 | Deploy Exporter (index.html) | Placeholder button / unfinished screen | "Download Complete Stack (.zip)" button has no download handler; configurations are static strings, not generated artifacts. | index.html#L660-759 | Low | LOW | HardwareExporter | Click Download; confirm no zip is produced |
+| D-14 | VSA Architect (index.html) | Placeholder button | "Copy to Shard Cluster" button has no copy action; compiled VSA string is only displayed in a `<pre>`. | index.html#L812-819 | Low | LOW | MultiVendorTariffs | Click Copy; confirm clipboard not written |
+| D-15 | Self-care offline handling | Missing actions / unfinished error handling | Android self-care shows a static offline banner ("Operating in offline mode") with no retry button, no offline queue, and no indication of which endpoint failed. | mobile/screens/DashboardScreen.tsx#L94-98 | Low | MEDIUM | DashboardScreen error handling | Disable network; confirm no retry/queue offered |
+| D-16 | Empty states | Unfinished screens | "No subscribers match..." and "Select a subscriber to inspect" are static placeholders; CGNAT shows "No Profile Resolved" with no path to resolve. No actionable empty-state guidance. | index.html#L374-379, #447-452, #647-652 | Low | MEDIUM | index.html | Apply filters that yield zero results; confirm no recovery action |
+| D-17 | Invoices table | Inconsistent layout (toggleable tenant hidden by default) | Tenant column hidden by default (`toggleable(isToggledHiddenByDefault: true)`), which may hide multi-tenancy context from admins in a carrier reseller model. | backend/app/Filament/Resources/InvoiceResource.php#L165-169 | Low | MEDIUM | InvoiceResource table | View invoice list as reseller admin; confirm tenant visibility |
+| D-18 | Mobile layout | Nonresponsive / tablet not optimized | Android A declares `supportsTablet: true` but `DashboardScreen` has no tablet layout; orientation locked portrait. Android B (Compose) has no orientation constraint but no tablet split-view either. | mobile/app.json#L14-16; AndroidManifest.xml; app/ theme | Low | MEDIUM | app.json; AndroidManifest.xml | Open on tablet; confirm no adapted layout |
+| D-19 | API contract vs UI mismatch | Misleading labels (route mismatch) | Android A builds payment URL `/api/v1/billing/pay/{gateway}` but OpenAPI defines `/self-care/pay/{gateway}` (stage5). No backend route matches the mobile client's expected payment endpoint. | mobile/components/QuickPayCard.tsx#L29; openapi.yaml#L134-153 | Medium | MEDIUM | QuickPayCard.tsx; openapi.yaml; MobileSelfCareController | Confirm no route `/api/v1/billing/pay` exists |
+| D-20 | Screenshot inspection | Evidence limitation (unverifiable) | The two declared screenshots (`desktop-preview.png` 1920x1080, `mobile-preview.png` 1080x2400) could not be rendered: `read_image` unsupported by this model; AWS Textract credentials expired (`InvalidSignatureException: Signature expired`). All visual findings are inferred from source, not pixels. | manifest.json#L117-131; audit limitation §0 | Info | LOW | N/A (screenshots unavailable) | Obtain image-capable model / refreshed AWS creds; OCR both PNGs |
+
+---
+
+## Register statistics
+
+| Severity | Count |
+|---|---|
+| Critical | 1 (D-02) |
+| High | 6 (D-01, D-03, D-05, D-07, D-12 + Android payment/auth) |
+| Medium | 7 (D-04, D-06, D-08, D-09, D-10, D-15, D-19) |
+| Low | 5 (D-13, D-14, D-16, D-17, D-18) |
+| Info | 1 (D-20) |
+| Total | 20 |
+
+## Notes
+
+- Several "High" items rest on source-code inference because the PNG screenshots are unverifiable (D-20). If OCR becomes available, re-grade D-01/D-03/D-05/D-07/D-12 confidence.
+- No source was modified; this register is read-only documentation for the Nemotron 3 Ultra source-code audit.

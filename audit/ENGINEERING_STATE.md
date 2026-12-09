@@ -54,4 +54,8 @@
 | Top outstanding defect | Missing login/auth entry point (G-12 / S-01, Critical) — no /login route, no auth gate before subscriber/billing/NOC UI |
 | Other outstanding defects | SubscriberResource gate absent (S-02); Android self-care unauthenticated to localhost (A-01/S-03); payment disconnected / simulated (A-02/S-05/G-04); NOC storm mock (A-05/G-01/S-07); plaintext SharedPreferences (A-06/S-04); VAT 15% vs NBR 5% discrepancy; placeholder CoA/NAS/ACS/CGNAT mocks; duplicate Android implementations |
 | Read-only compliance | No source modified; no production deployment; no real payments; no MikroTik/OLT/FreeRADIUS runtime; no production subscriber data; secrets not reproduced verbatim in reports |
-| Next stage | Stage 5 — final acceptance (capture "after" screenshots at HEAD de177d3; execute access-control tests; OCR both PNGs with image-capable tooling; verify outstanding defects above) |
+| Next stage | Stage 5 — final acceptance (capture "after" screenshots at HEAD de177d3; execute access-control tests; OCR both PNGs with image-capable tooling; verify outstanding defects above)
+
+**← COMPLETED** — P0 remediation publication batch committed and pushed to `audit/enterprise-p0-remediation` on GitHub. All 26 approved files staged, commit `fba9cce` created, and branch published. See `GITHUB_PUBLICATION_REPORT.md` for full details.
+
+Next stage: PR preparation into `main` with reviewer sign-off and PHPStan Level 6 gate verification.
