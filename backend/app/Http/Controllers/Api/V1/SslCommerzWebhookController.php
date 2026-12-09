@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Contracts\Payments\WebhookIdempotencyInterface;
 use App\Http\Controllers\Controller;
 use App\Jobs\RestoreSubscriberOnPaymentJob;
+use App\Models\Invoice;
+use App\Models\Subscriber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,8 +88,30 @@ class SslCommerzWebhookController extends Controller
             }
         }
 
-        // 3. Database transaction to record log, payment, and immediate settlement
-        $tenantId = 1;
+        // 3. Resolve tenant_id from invoice or subscriber
+        $tenantId = null;
+        if ($invoiceId) {
+            $invoice = Invoice::where('invoice_id', $invoiceId)->first();
+            if ($invoice) {
+                $tenantId = (int) $invoice->tenant_id;
+            }
+        }
+        if ($tenantId === null && $subscriberId) {
+            $subscriber = Subscriber::where('subscriber_id', $subscriberId)->first();
+            if ($subscriber) {
+                $tenantId = (int) $subscriber->tenant_id;
+            }
+        }
+
+        if ($tenantId === null) {
+            Log::error('SSLCOMMERZ IPN rejected: unable to resolve tenant', ['tran_id' => $tranId]);
+            return response()->json([
+                'status' => 'rejected',
+                'error' => 'Unable to resolve tenant for transaction',
+            ], 400);
+        }
+
+        // 4. Database transaction to record log, payment, and immediate settlement
         DB::transaction(function () use ($tranId, $payload, $subscriberId, $invoiceId, $amount, $tenantId): void {
             $this->idempotencyService->recordSuccess(
                 'sslcommerz',
@@ -129,7 +153,7 @@ class SslCommerzWebhookController extends Controller
             }
         });
 
-        // 4. Dispatch instant (<3s SLA) subscriber unblock on critical queue
+        // 5. Dispatch instant (<3s SLA) subscriber unblock on critical queue
         if ($subscriberId && $invoiceId) {
             RestoreSubscriberOnPaymentJob::dispatch(
                 $subscriberId,
