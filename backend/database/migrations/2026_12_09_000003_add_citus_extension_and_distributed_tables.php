@@ -15,13 +15,13 @@ final class AddCitusExtensionAndDistributedTables extends Migration
         'subscribers' => 'subscriber_id',
         'radcheck' => 'subscriber_id',
         'radreply' => 'subscriber_id',
-        'radacct' => 'subscriber_id',
+        'radacct' => 'tenant_id',
         'invoices' => 'tenant_id',
         'payments' => 'tenant_id',
     ];
 
     /** Tables that should be co-located with 'subscribers' for local JOINs. */
-    public const COLOCATED_TABLES = ['radcheck', 'radreply', 'radacct'];
+    public const COLOCATED_TABLES = ['radcheck', 'radreply'];
 
     public const REFERENCE_TABLES = ['tenants', 'tariffs', 'nas'];
 
@@ -109,14 +109,14 @@ final class AddCitusExtensionAndDistributedTables extends Migration
                         continue;
                     }
                     DB::statement(
-                        "SELECT create_distributed_table('{$table}', '{$column}', shard_count => ".self::SHARD_COUNT.$colocateClause.")"
+                        "SELECT create_distributed_table('{$table}', '{$column}', ".($colocateClause !== '' ? ltrim($colocateClause, ', ') : 'shard_count => '.self::SHARD_COUNT).")"
                     );
                 }
                 continue;
             }
 
             DB::statement(
-                "SELECT create_distributed_table('{$table}', '{$column}', shard_count => ".self::SHARD_COUNT.$colocateClause.")"
+                "SELECT create_distributed_table('{$table}', '{$column}', ".($colocateClause !== '' ? ltrim($colocateClause, ', ') : 'shard_count => '.self::SHARD_COUNT).")"
             );
         }
     }
