@@ -92,26 +92,30 @@ CREATE INDEX IF NOT EXISTS idx_subscribers_status_exp ON subscribers (status, ex
 CREATE TABLE IF NOT EXISTS radcheck (
     id BIGSERIAL,
     subscriber_id UUID NOT NULL,
+    tenant_id INT NOT NULL DEFAULT 1,
     username VARCHAR(64) NOT NULL,
-    attribute VARCHAR(64) NOT NULL DEFAULT 'Cleartext-Password',
+    attribute VARCHAR(64) NOT NULL DEFAULT 'SSHA-Password',
     op CHAR(2) NOT NULL DEFAULT ':=',
     value VARCHAR(253) NOT NULL,
-    PRIMARY KEY (id, subscriber_id)
+    PRIMARY KEY (tenant_id, subscriber_id, id)
 );
-SELECT create_distributed_table('radcheck', 'subscriber_id', colocate_with := 'subscribers');
+SELECT create_distributed_table('radcheck', 'subscriber_id', colocate_with := 'subscribers', shard_count := 128);
 CREATE INDEX IF NOT EXISTS idx_radcheck_username ON radcheck (username);
+CREATE UNIQUE INDEX IF NOT EXISTS radcheck_tenant_id_subscriber_id_id_unique ON radcheck (tenant_id, subscriber_id, id);
 
 CREATE TABLE IF NOT EXISTS radreply (
     id BIGSERIAL,
     subscriber_id UUID NOT NULL,
+    tenant_id INT NOT NULL DEFAULT 1,
     username VARCHAR(64) NOT NULL,
     attribute VARCHAR(64) NOT NULL,
     op CHAR(2) NOT NULL DEFAULT ':=',
     value VARCHAR(253) NOT NULL,
-    PRIMARY KEY (id, subscriber_id)
+    PRIMARY KEY (tenant_id, subscriber_id, id)
 );
-SELECT create_distributed_table('radreply', 'subscriber_id', colocate_with := 'subscribers');
+SELECT create_distributed_table('radreply', 'subscriber_id', colocate_with := 'subscribers', shard_count := 128);
 CREATE INDEX IF NOT EXISTS idx_radreply_username ON radreply (username);
+CREATE UNIQUE INDEX IF NOT EXISTS radreply_tenant_id_subscriber_id_id_unique ON radreply (tenant_id, subscriber_id, id);
 
 CREATE TABLE IF NOT EXISTS invoices (
     invoice_id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -129,10 +133,11 @@ CREATE TABLE IF NOT EXISTS invoices (
     due_date TIMESTAMPTZ NOT NULL,
     paid_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (invoice_id, subscriber_id)
+    PRIMARY KEY (tenant_id, invoice_id)
 );
-SELECT create_distributed_table('invoices', 'subscriber_id', colocate_with := 'subscribers');
+SELECT create_distributed_table('invoices', 'tenant_id', shard_count := 128);
 CREATE INDEX IF NOT EXISTS idx_invoices_mushak ON invoices (mushak_6_3_number);
+CREATE UNIQUE INDEX IF NOT EXISTS invoices_tenant_id_isp_bin_number_unique ON invoices (tenant_id, isp_bin_number);
 
 CREATE TABLE IF NOT EXISTS btrc_audit_logs (
     id BIGSERIAL,
@@ -152,14 +157,16 @@ CREATE TABLE IF NOT EXISTS payment_webhooks (
     webhook_id UUID NOT NULL DEFAULT gen_random_uuid(),
     subscriber_id UUID NOT NULL,
     invoice_id UUID NOT NULL,
+    tenant_id INT NOT NULL,
     gateway VARCHAR(32) NOT NULL, -- bkash | nagad | sslcommerz
     trx_id VARCHAR(128) NOT NULL,
     amount_bdt NUMERIC(10, 2) NOT NULL,
     hmac_verified BOOLEAN NOT NULL DEFAULT FALSE,
     processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (webhook_id, subscriber_id)
+    PRIMARY KEY (tenant_id, webhook_id)
 );
-SELECT create_distributed_table('payment_webhooks', 'subscriber_id', colocate_with := 'subscribers');
+SELECT create_distributed_table('payment_webhooks', 'tenant_id', shard_count := 128);
+CREATE UNIQUE INDEX IF NOT EXISTS payment_webhooks_tenant_id_trx_id_unique ON payment_webhooks (tenant_id, trx_id);
 
 CREATE TABLE IF NOT EXISTS failed_coa_jobs (
     id BIGSERIAL PRIMARY KEY,
@@ -183,7 +190,7 @@ CREATE TABLE IF NOT EXISTS ont_devices (
 SELECT create_distributed_table('ont_devices', 'subscriber_id', colocate_with := 'subscribers');
 
 -- -----------------------------------------------------------------------------
--- 3. Distributed RADIUS Accounting Table (256 Shards)
+-- 3. Distributed RADIUS Accounting Table (128 Shards, Co-located with subscribers)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS radacct (
     radacctid BIGSERIAL,
@@ -198,8 +205,10 @@ CREATE TABLE IF NOT EXISTS radacct (
     calledstationid VARCHAR(50),
     callingstationid VARCHAR(50),
     terminatecause VARCHAR(32),
+    subscriber_id UUID NOT NULL,
     tenant_id INT NOT NULL,
-    PRIMARY KEY (radacctid, tenant_id)
+    PRIMARY KEY (tenant_id, radacctid)
 );
-SELECT create_distributed_table('radacct', 'tenant_id', shard_count := 256);
+SELECT create_distributed_table('radacct', 'subscriber_id', colocate_with := 'subscribers', shard_count := 128);
 CREATE INDEX IF NOT EXISTS idx_radacct_user_start ON radacct (username, acctstarttime DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS radacct_tenant_id_acctuniqueid_unique ON radacct (tenant_id, acctsessionid);

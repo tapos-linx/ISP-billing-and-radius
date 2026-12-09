@@ -8,6 +8,7 @@ use App\Services\Notifications\Contracts\NotificationDriverInterface;
 use App\Services\Notifications\Drivers\SmtpEmailDriver;
 use App\Services\Notifications\Drivers\SslWirelessSmsDriver;
 use App\Services\Notifications\Drivers\WhatsAppCloudDriver;
+use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -19,7 +20,7 @@ use Throwable;
 
 class SendTransactionalNotificationJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
 
     public int $tries = 3;
 
@@ -35,7 +36,7 @@ class SendTransactionalNotificationJob implements ShouldQueue
         public string $content,
         public ?string $subject = null,
         public ?string $subscriberId = null,
-        public int $tenantId = 1,
+        public int $tenantId,
         public ?int $logId = null
     ) {
         $this->onQueue('notifications');
@@ -43,6 +44,8 @@ class SendTransactionalNotificationJob implements ShouldQueue
 
     public function handle(): void
     {
+        $this->bindTenantContext();
+
         $driver = $this->resolveDriver($this->channel);
 
         try {

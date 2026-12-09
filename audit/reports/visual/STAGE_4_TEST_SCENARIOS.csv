@@ -1,0 +1,168 @@
+# STAGE 4 VISUAL REGRESSION TEST SCENARIOS
+
+**Base SHA:** 3cc9be4e309406b370d4df72cf8c58182c7ba8b1 (audit/enterprise-p0-remediation)  
+**Stage:** 4 — Independent Visual and GUI Regression QA  
+**Model:** nvidia/nemotron-3.5-lightning-30b-a3b (token-bounded execution)  
+**Date:** 2026-12-09 Asia/Dhaka
+
+---
+
+## TEST SCENARIO DEFINITION
+
+Each scenario tests a specific UI screen or workflow for visual regression after Stage 3 changes. Stage 3 introduced:
+- Composite tenant-scoped primary keys on distributed tables (subscribers, invoices, radcheck, radreply, payments, radacct)
+- Citus 12.1 distribution with 128 shards
+- `nas` table as reference table (not distributed)
+- FreeRADIUS SSHA authentication path
+- CI/CD workflow consolidation
+- SslCommerz webhook tenant resolution fix
+
+All scenarios are source-code-based (no pixel-level screenshot comparison possible in this session).
+
+---
+
+## SCENARIO TABLE
+
+| ID | Screen/Area | Stage 3 Impact | Test Action | Expected Result | Evidence Ref | Severity | Confidence |
+|---|---|---|---|---|---|---|---|
+| V-01 | NOC Command Center | CI workflow consolidated; storm sim counts radcheck rows | Visually confirm NOC dashboard renders: 4 stat cards, 128-shard health grid, AreaChart, 500k storm simulator button | Dashboard renders without JavaScript errors; storm sim dispatches job (may require manual dispatch) | GUI_VISUAL_INSPECTION.csv T1-01; ENGINEERING_STATE.md | High | MEDIUM |
+| V-02 | Subscriber Management | radcheck/radreply composite PK: `[tenant_id, subscriber_id, id]` (was `[subscriber_id, id]`) | Load subscriber list; verify tenant-scoped search/filter works; click row to open VSA drawer | Subscriber list loads; VSA drawer opens; static mock content displays (no backend RADIUS interaction) | GUI_VISUAL_INSPECTION.csv T1-02; 2026_12_09_000004_composite_tenant_primary_keys.php | Medium | HIGH |
+| V-03 | Billing / Invoices | invoices PK: `[tenant_id, invoice_id]` (was `[invoice_id, subscriber_id]`); VAT rate 15% vs 5% | Load invoice list; verify tenant filtering; check VAT rate display; compare Filament default 15% vs PRD NBR 5% | Invoice list loads; tenant filter works; VAT rate shown (discrepancy noted: 15% Filament vs 5% PRD NBR) | GUI_VISUAL_INSPECTION.csv T1-03; 2026_12_09_000004_composite_tenant_primary_keys.php | Medium | HIGH |
+| V-04 | Payment — Quick Pay Card | tenant resolution from SSLCOMMERZ webhook fixed (TICKET-006); payment disconnected | Open Quick Pay Card; due amount displayed; tap bKash/Nagad 1-Click | Quick Pay Card shows due amount BDT + 5% VAT breakdown; bKash/Nagad buttons build pay URL then show simulated alert (no HTTP call) | GUI_VISUAL_INSPECTION.csv T1-04; backend/app/Http/Controllers/Api/V1/SslCommerzWebhookController.php | High | MEDIUM |
+| V-05 | RADIUS CoA / PoD | FreeRADIUS SSHA auth path implemented (TICKET-002); new configs: sites-available/default, coa, mods-available/pap; entrypoint.sh | Access CoA screen; input username, nas_ip, rate_limit, acct_session_id, action; observe circuit breaker behavior | CoA screen loads; SSHA auth path configured; radclient UDP 3799 against mock NAS; circuit breaker activates on fail; dead-letter queue logs failed jobs | GUI_VISUAL_INSPECTION.csv T1-05; infra/freeradius/ sites-available/ default, coa, mods-available/pap; entrypoint.sh | High | HIGH |
+| V-06 | NAS Management | nas table as reference table (not distributed); replicated across 128 shards | Access NAS management; view NAS rows; hover "Test CoA"/"VSA Sync" buttons | NAS table displays; confirmed as reference table (not distributed) across all 128 shards; "Test CoA"/"VSA Sync" hover shows static state | GUI_VISUAL_INSPECTION.csv T1-06; 2026_12_09_000003_add_citus_extension_and_distributed_tables.php; ENGINEERING_STATE.md TICKET-005 | Medium | MEDIUM |
+| V-07 | CGNAT Inspector | Math.random() mock unchanged; not directly affected by Stage 3 | Access CGNAT Inspector; input public IPv4 and source port; click "Inspect Internal Profile" | CGNAT Inspector renders; results are Math.random() mock; no ClickHouse accounting logs UI visible | GUI_VISUAL_INSPECTION.csv T1-09 | Medium | LOW |
+| V-08 | Tenant Management | tenant table is reference table (not distributed); composite PK changes on other tables | Access Tenant Resource; create/edit/delete tenants; verify tenant filter in invoice table | Tenant Resource loads; CRUD operations work; tenant filter available in invoice table filters | GUI_VISUAL_INSPECTION.csv T1-10 | Low | MEDIUM |
+| V-09 | 2FA Verification | unchanged by Stage 3 | POST /two-factor-challenge with 6-digit code | 200 on valid code `^[0-9]{6}$`; 422 on invalid code | GUI_VISUAL_INSPECTION.csv T1-11 | Low | HIGH |
+| V-10 | Health Endpoint | unchanged by Stage 3 | GET /health | 200 OK; returns status, citus, redis | GUI_VISUAL_INSPECTION.csv T1-17 | Info | HIGH |
+| V-11 | Subscribers API | composite PK `[tenant_id, subscriber_id]`; distribution by subscriber_id across 128 shards | POST /api/v1/v1/subscribers with tenant_id, username, password, etc. | 201 created; atomic subscribers+radcheck+radreply+Redis transaction; tenant_id isolation; unique username/ONT | GUI_VISUAL_INSPECTION.csv T1-18; 2026_12_09_000003_add_citus_extension_and_distributed_tables.php | Info | HIGH |
+| V-12 | NOC Telemetry Stats | CI workflow changes; composite PK may affect count queries | Access NOC telemetry; verify subscriber/NAS/invoice count queries; status pill display | NOC telemetry renders; count queries execute (cache default 0.38 ms AAA latency); status pill shows counts | GUI_VISUAL_INSPECTION.csv T1-08 | Medium | MEDIUM |
+| V-13 | Mobile Self-Care Dashboard | Android A: API base `http://localhost:8000/api/v1/mobile/selfcare`; Bearer auth never set; mock fallback values | Load DashboardScreen; verify hardcoded fallback values displayed; bKash/Nagad buttons show simulated alert | DashboardScreen loads with hardcoded fallbacks (connection type, status pill, optical diagnostics); bKash 1-Click builds URL then Linking.openURL (no HTTP call); simulated alert only | GUI_VISUAL_INSPECTION.csv T1-13; mobile/App.tsx; mobile/services/api.ts | High | MEDIUM |
+| V-14 | Android Architect Console | FreeRADIUS SSHA path; Android B: Local Mock State; plaintext credentials in SharedPreferences | Launch Android B; navigate NOC/CoA/MFS screens; observe Local Mock State; inspect SharedPreferences | StageMatrixScreen/ NocCommandCenterScreen/ FreeRadiusCoaScreen/ MfsWebhookMonitorScreen display VERIFIED_MOCK; Plaintext SharedPreferences contains base URL; no offline queue/retry | GUI_VISUAL_INSPECTION.csv T1-14; ANDROID_VISUAL_AUDIT.md; app/src/main/java/... | High | MEDIUM |
+| V-15 | Error / Loading States | splash "Initializing 128 Citus Shards..." static; no backend error contracts | Trigger error state (e.g., offline mode); observe loader animation; error banner; disabled processing button | Splash screen shows "Initializing 128 Citus Shards..." (static); loader animation plays; error banner displays; processing button disabled during load | GUI_VISUAL_INSPECTION.csv T1-15 | Low | MEDIUM |
+| V-16 | Empty States | ShardedSubscribers empty row; CGNAT "No Profile Resolved" | Observe empty-state UI with no subscribers; CGNAT with no resolved profile | Empty state shows "no subscribers" placeholder; CGNAT shows "No Profile Resolved" — purely presentational, no backend contract | GUI_VISUAL_INSPECTION.csv T1-16 | Low | MEDIUM |
+| V-17 | API Contract — Subscribers Create | tenant_id required in PK; atomic transaction with radcheck+radreply+Redis | POST /api/v1/v1/subscribers with valid payload; verify tenant isolation | 201 created; subscribers+radcheck+radreply rows created in Redis transaction; unique username constraint; tenant_id isolation enforced | GUI_VISUAL_INSPECTION.csv T1-18; 2026_12_09_000004_composite_tenant_primary_keys.php | Info | HIGH |
+| V-18 | Filament Resource Authorization | TenantResource, SubscriberPolicy, InvoicePolicy guards unaffected by Stage 3 | Attempt Filament resource access without proper gate; verify RBAC policies | Resource access gated by Filament policies; Super Admin sees all; Operator/Reseller restricted per policy | GUI_VISUAL_INSPECTION.csv T1-09, T1-10 (reference); backend/tests/Feature/TenantRbacPolicyTest.php | Medium | MEDIUM |
+
+---
+
+## SCENARIO NOTES
+
+### Scenario V-01: NOC Command Center
+- **Stage 3 Impact:** CI workflow consolidated (`ci.yml` merged, `ci-quality-and-test.yml` deleted). PHPStan gate added. E2E job requires manual dispatch until Citus/FreeRADIUS validated.
+- **Test Action:** Visually confirm NOC dashboard renders. The "Run 500k Storm" button is a placeholder — it counts radcheck rows only and does not generate actual storm traffic.
+- **Expected Result:** Dashboard renders without JavaScript errors. Storm sim dispatches job (may require manual dispatch until Citus/FreeRADIUS validated per ENGINEERING_STATE.md).
+
+### Scenario V-02: Subscriber Management
+- **Stage 3 Impact:** **Primary** — radcheck/radreply composite PK changed from `[subscriber_id, id]` to `[tenant_id, subscriber_id, id]`. Citus 12.1 requires distribution column in every PRIMARY KEY/UNIQUE constraint. This is the most impactful Stage 3 change for subscriber-facing UI.
+- **Test Action:** Load subscriber list, verify tenant-scoped search/filter works, click row to open VSA drawer.
+- **Expected Result:** Subscriber list loads. VSA drawer opens with static mock content (Kick Session, Walled Garden buttons, RADIUS packet trace — no backend interaction).
+
+### Scenario V-03: Billing / Invoices
+- **Stage 3 Impact:** Invoices PK changed from `(invoice_id, subscriber_id)` to `(tenant_id, invoice_id)`. VAT rate discrepancy: Filament default 15% vs PRD NBR 5% (noted in ENGINEERING_STATE.md TICKET-006 context and GUI_VISUAL_INSPECTION.csv).
+- **Test Action:** Load invoice list, verify tenant filtering, check VAT rate display.
+- **Expected Result:** Invoice list loads. Tenant filter works. VAT rate shown (discrepancy noted: 15% Filament default vs 5% PRD NBR).
+
+### Scenario V-04: Payment — Quick Pay Card
+- **Stage 3 Impact:** TICKET-006 fixed SSLCOMMERZ webhook tenant resolution from invoice/subscriber. Payment flow remains disconnected — builds pay URL then `Linking.openURL` (no HTTP call).
+- **Test Action:** Open Quick Pay Card, observe due amount, tap bKash/Nagad 1-Click.
+- **Expected Result:** Due amount BDT + 5% VAT + Mushak 6.3 + due date displayed. bKash pink `#e2136e` / Nagad orange `#f7941d` buttons build pay URL then show simulated alert (no HTTP payment call).
+
+### Scenario V-05: RADIUS CoA / PoD
+- **Stage 3 Impact:** **Primary** — FreeRADIUS SSHA authentication path implemented (TICKET-002). New config files: `infra/freeradius/sites-available/default`, `sites-available/coa`, `mods-available/pap`, `infra/freeradius/entrypoint.sh` (creates symlinks). SSHA auth path via `rlm_pap + Auth-Type := System`.
+- **Test Action:** Access CoA screen, input parameters, observe circuit breaker behavior.
+- **Expected Result:** CoA screen loads. SSHA auth path configured. radclient UDP 3799 against mock NAS. Circuit breaker activates on fail. Dead-letter queue logs failed jobs. Failed_coa_jobs audit log entries.
+
+### Scenario V-06: NAS Management
+- **Stage 3 Impact:** **Primary** — `nas` table deployed as **reference table** (not distributed) using `SELECT create_reference_table('nas')` in migration `2026_12_09_000003`. Replicated across all 128 shards for efficient JOINs while maintaining consistent NAS registry. Confirmed via code inspection only (no PostgreSQL+Citus runtime).
+- **Test Action:** Access NAS management, view NAS rows, hover "Test CoA"/"VSA Sync" buttons.
+- **Expected Result:** NAS table displays. Confirmed as reference table (not distributed) across all 128 shards. "Test CoA"/"VSA Sync" hover shows static state (no action).
+
+### Scenario V-07: CGNAT Inspector
+- **Stage 3 Impact:** None — Math.random() mock unchanged, not affected by PK/Citus/FreeRADIUS changes.
+- **Test Action:** Access CGNAT Inspector, input public IPv4 and source port, click "Inspect Internal Profile".
+- **Expected Result:** CGNAT Inspector renders. Results are Math.random() mock. No ClickHouse accounting logs UI visible.
+
+### Scenario V-08: Tenant Management
+- **Stage 3 Impact:** Tenant table is **reference table** (not distributed) — confirmed via ENGINEERING_STATE.md TICKET-005 and migration `2026_12_09_000003`. Composite PK changes on other tables may affect tenant lookup performance.
+- **Test Action:** Access Tenant Resource, create/edit/delete tenants, verify tenant filter in invoice table.
+- **Expected Result:** Tenant Resource loads. CRUD operations work. Tenant filter available in invoice table filters.
+
+### Scenario V-09: 2FA Verification
+- **Stage 3 Impact:** Unchanged by Stage 3.
+- **Test Action:** POST /two-factor-challenge with 6-digit code.
+- **Expected Result:** 200 on valid code `^[0-9]{6}$`; 422 on invalid code.
+
+### Scenario V-10: Health Endpoint
+- **Stage 3 Impact:** Unchanged by Stage 3.
+- **Test Action:** GET /health.
+- **Expected Result:** 200 OK. Returns status, citus, redis.
+
+### Scenario V-11: Subscribers API
+- **Stage 3 Impact:** **Primary** — Subscribers table now has composite PK `[tenant_id, subscriber_id]` and distribution by `subscriber_id` across 128 Citus shards. POST create requires `tenant_id` isolation. Atomic transaction with radcheck+radreply+Redis.
+- **Test Action:** POST /api/v1/v1/subscribers with valid payload including tenant_id.
+- **Expected Result:** 201 created. Atomic subscribers+radcheck+radreply+Redis transaction. Subscribers; radcheck; radreply; Redis. Tenant ID isolation enforced. Unique username/ONT. Required fields validated.
+
+### Scenario V-12: NOC Telemetry Stats
+- **Stage 3 Impact:** CI workflow changes may affect telemetry job dispatch. Composite PK changes may affect subscriber/NAS count queries used in telemetry status pill.
+- **Test Action:** Access NOC telemetry, verify subscriber/NAS/invoice count queries, status pill display.
+- **Expected Result:** NOC telemetry renders. Count queries execute (cache default 0.38 ms AAA latency). Status pill shows counts (Subscribers/Invoices/NAS). Cluster-health pill is static.
+
+### Scenario V-13: Mobile Self-Care Dashboard
+- **Stage 3 Impact:** Android A: API base `http://localhost:8000/api/v1/mobile/selfcare` with Bearer auth never populated (set via setAuthToken, never called in App.tsx → all calls unauthenticated). Mock fallback values. Stage 3 job tenant context propagation may affect API responses.
+- **Test Action:** Load DashboardScreen, verify hardcoded fallbacks displayed, tap bKash/Nagad.
+- **Expected Result:** DashboardScreen loads with hardcoded fallbacks (Welcome back name, ID, connection type, status pill active/suspended). QuickPayCard shows due amount BDT + 5% VAT + Mushak-6.3 + due date. bKash 1-Click builds `http://localhost:8000/api/v1/billing/pay/{gateway}?subscriber_id=...&amount=...` then `Linking.openURL` (no HTTP call). Simulated alert only. Generic error banner "Notice: Operating in offline mode. {error}" if network disabled.
+
+### Scenario V-14: Android Architect Console
+- **Stage 3 Impact:** **Primary** — FreeRADIUS SSHA auth path implemented. Android B default is mock/local — NOC, CoA, MFS screens use `Local Mock State` / `VERIFIED_MOCK`; no live Laravel backend connection by default. Plaintext credential storage in SharedPreferences. No offline queue/retry in either codebase.
+- **Test Action:** Launch Android B, navigate NOC/CoA/MFS screens, inspect SharedPreferences.
+- **Expected Result:** StageMatrixScreen/NocCommandCenterScreen/FreeRadiusCoaScreen/MfsWebhookMonitorScreen display VERIFIED_MOCK/ Local Mock State. Plaintext SharedPreferences contains base URL `http://localhost:8000/api/v1/mobile/selfcare`. No offline queue/retry. NOC data marked Local Mock State. BackendConnectionStatus.MOCK_LOCAL default.
+
+### Scenario V-15: Error / Loading States
+- **Stage 3 Impact:** Splash text "Initializing 128 Citus Shards..." is static (reflects new 128-shard Citus deployment). No backend error contracts surfaced consistently.
+- **Test Action:** Trigger error state (e.g., offline mode, failed API), observe loader animation, error banner, disabled processing button.
+- **Expected Result:** Splash screen shows "Initializing 128 Citus Shards..." (static, reflects Stage 3 Citus deployment). Loader animation plays. Error banner displays. Processing button disabled during load.
+
+### Scenario V-16: Empty States
+- **Stage 3 Impact:** Composite PK changes may affect empty-state query results. No backend empty-state contract.
+- **Test Action:** Observe empty-state UI with no subscribers; CGNAT with no resolved profile.
+- **Expected Result:** Empty state shows "no subscribers" placeholder (ShardedSubscribers empty row). CGNAT shows "No Profile Resolved" — purely presentational, no backend empty-state contract.
+
+### Scenario V-17: API Contract — Subscribers Create (repeated for emphasis)
+- **Stage 3 Impact:** Same as V-11.
+- **Test Action:** Same as V-11.
+- **Expected Result:** Same as V-11.
+
+### Scenario V-18: Filament Resource Authorization
+- **Stage 3 Impact:** TenantResource, SubscriberPolicy, InvoicePolicy guards largely unchanged by Stage 3. Composite PK changes may affect how policies evaluate records.
+- **Test Action:** Attempt Filament resource access without proper gate; verify RBAC policies.
+- **Expected Result:** Resource access gated by Filament policies. Super Admin sees all. Operator/Reseller restricted per policy. RBAC tested in backend/tests/Feature/TenantRbacPolicyTest.php.
+
+---
+
+## DEFECT TRACKING
+
+| Defect ID | Scenario | Description | Status | Classification |
+|---|---|---|---|---|
+| D-01 | V-03 | VAT rate inconsistency: Filament default 15% vs PRD NBR 5% | Open | IMPLEMENTED UNTESTED |
+| D-02 | V-02 | VSA drawer + packet trace are static mock; no backend RADIUS interaction | Open | IMPLEMENTED UNTESTED |
+| D-03 | V-05 | SSHA auth path verified by code inspection only (runtime requires Docker) | Open | IMPLEMENTED UNTESTED |
+| D-04 | V-14 | Duplicate/parallel Android implementations (Expo RN + Jetpack Compose) | Open | DESIGNED ONLY |
+| D-05 | V-12 | No login form found in repository — auth entry point missing | Open | NOT VERIFIED |
+| D-06 | V-12 | AAA latency not live-measured (cache default 0.38 ms) | Open | IMPLEMENTED UNTESTED |
+| D-07 | V-04 | Payment disconnected — no actual API call; simulated alert only | Open | MOCKED |
+| D-08 | V-14 | Plaintext credential storage in Android B SharedPreferences | Open | NOT VERIFIED |
+| D-09 | V-13 | Android A auth token never set — all self-care API calls unauthenticated | Open | MOCKED |
+| D-10 | V-02, V-03, V-11 | Composite PK changes may cause "tenant_id missing" errors if frontend lacks tenant context | Open | IMPLEMENTED UNTESTED |
+| D-11 | V-11, V-17 | Citus 12.1 requires distribution column in every PRIMARY KEY/UNIQUE constraint; verified via code inspection only (no PostgreSQL+Citus runtime) | Open | IMPLEMENTED UNTESTED |
+| D-12 | V-05 | FreeRADIUS SSHA config verified by code inspection only (runtime requires Docker) | Open | IMPLEMENTED UNTESTED |
+
+---
+
+## VERIFICATION STATUS
+
+- **Source code inspection:** Complete — all 18 UI screens reviewed for Stage 3 impact
+- **Pixel-level screenshot comparison:** Not possible — model `nvidia/nemotron-3.5-super-vl-120b-a12b` does not declare image input; AWS Textract credentials expired
+- **Runtime verification:** Not possible in this session — requires Docker + PostgreSQL 16 + Citus 12.1 + FreeRADIUS 3.2 environment
+- **Evidence type:** Source-code-based UI intent verification (confirmed via code inspection and git diff analysis)
+- **Classification:** All findings carry Evidence Reference, Severity, Confidence as documented above

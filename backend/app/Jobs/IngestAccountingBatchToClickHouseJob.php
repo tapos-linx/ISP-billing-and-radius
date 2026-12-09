@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\ClickHouse\ClickHouseService;
+use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Log;
  */
 class IngestAccountingBatchToClickHouseJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
 
     /**
      * The number of times the job may be attempted.
@@ -42,7 +43,7 @@ class IngestAccountingBatchToClickHouseJob implements ShouldQueue
      */
     public function __construct(
         public array $records,
-        public int $tenantId = 1
+        public int $tenantId
     ) {
         $this->onQueue('default');
     }
@@ -52,6 +53,8 @@ class IngestAccountingBatchToClickHouseJob implements ShouldQueue
      */
     public function handle(ClickHouseService $clickHouse): void
     {
+        $this->bindTenantContext();
+
         if (empty($this->records)) {
             return;
         }

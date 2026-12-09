@@ -19,7 +19,7 @@ use Tests\TestCase;
  */
 class DistributedSchemaTest extends TestCase
 {
-    /** @var list<string> tables distributed by tenant_id */
+    /** @var list<string> tables distributed by subscriber_id or tenant_id */
     private const DISTRIBUTED = [
         'subscribers',
         'radcheck',
@@ -27,11 +27,10 @@ class DistributedSchemaTest extends TestCase
         'radacct',
         'invoices',
         'payments',
-        'nas',
     ];
 
     /** @var list<string> reference tables replicated to every Citus worker */
-    private const REFERENCE = ['tenants', 'tariffs'];
+    private const REFERENCE = ['tenants', 'tariffs', 'nas'];
 
     public function test_tenant_id_is_not_null_on_distributed_tables(): void
     {
@@ -50,7 +49,12 @@ class DistributedSchemaTest extends TestCase
 
     public function test_composite_primary_key_contains_tenant_id(): void
     {
-        foreach (['subscribers' => ['tenant_id', 'subscriber_id'], 'invoices' => ['tenant_id', 'invoice_id']] as $table => $expected) {
+        foreach ([
+            'subscribers' => ['tenant_id', 'subscriber_id'],
+            'invoices' => ['tenant_id', 'invoice_id'],
+            'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
+            'radreply' => ['tenant_id', 'subscriber_id', 'id'],
+        ] as $table => $expected) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
                 continue;
@@ -82,7 +86,10 @@ class DistributedSchemaTest extends TestCase
                 continue;
             }
             $this->assertTrue(Schema::hasColumn($table, 'tenant_id'), 'tenant_id missing on '.$table);
-            $this->assertTrue($this->indexExists($table, $table.'_tenant_id_id_unique'), 'Composite unique missing on '.$table);
+            $this->assertTrue(
+                $this->indexExists($table, $table.'_tenant_id_subscriber_id_id_unique'),
+                'Composite unique missing on '.$table
+            );
         }
     }
 

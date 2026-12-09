@@ -1,0 +1,19 @@
+# -*- text -*-
+#
+# mods-available/pap -- FreeRADIUS 3.2.3 PAP Module Configuration
+# Enables SSHA-Password verification via Auth-Type := System
+# ==============================================================================
+
+pap {
+    # Auto-escape special characters in passwords
+    auto_escape = yes
+
+    # Normalize passwords (remove leading/trailing whitespace)
+    normalise = yes
+
+    # For SSHA-Password, rlm_pap will:
+    # 1. Extract the salt from the stored {SSHA} hash
+    # 2. Hash the provided password with the same salt
+    # 3. Compare the result with the stored hash
+    # This is handled automatically when Auth-Type := System is set
+}

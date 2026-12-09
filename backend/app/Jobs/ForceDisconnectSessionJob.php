@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\Radius\RadiusCoaService;
+use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,7 +17,7 @@ use Throwable;
 
 class ForceDisconnectSessionJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
 
     public int $tries = 3;
 
@@ -27,13 +28,15 @@ class ForceDisconnectSessionJob implements ShouldQueue
         public ?string $subscriberId = null,
         public ?string $reason = null,
         public ?int $userId = null,
-        public int $tenantId = 1
+        public int $tenantId
     ) {
         $this->onQueue('critical');
     }
 
     public function handle(RadiusCoaService $coaService): void
     {
+        $this->bindTenantContext();
+
         try {
             $coaService->disconnect($this->username, $this->subscriberId);
 
@@ -49,9 +52,9 @@ class ForceDisconnectSessionJob implements ShouldQueue
                 'updated_at' => now(),
             ]);
 
-            Log::info("ForceDisconnectSessionJob executed successfully for user: {$this->username}");
+            Log::info("ForceDisconnectSessionJob executed successfully for user: {$this->username} (tenant {$this->tenantId})");
         } catch (Throwable $e) {
-            Log::error("ForceDisconnectSessionJob failed for {$this->username}: {$e->getMessage()}");
+            Log::error("ForceDisconnectSessionJob failed for {$this->username} (tenant {$this->tenantId}): {$e->getMessage()}");
             throw $e;
         }
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\Network\RouterOsApiService;
+use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\Log;
 
 class SyncNasRouterStateJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
 
     public int $tries = 3;
 
@@ -22,18 +23,20 @@ class SyncNasRouterStateJob implements ShouldQueue
 
     public function __construct(
         public int $nasId,
-        public int $tenantId = 1
+        public int $tenantId
     ) {
         $this->onQueue('network');
     }
 
     public function handle(RouterOsApiService $apiService): void
     {
+        $this->bindTenantContext();
+
         try {
             $apiService->syncNasState($this->nasId);
-            Log::info("SyncNasRouterStateJob completed successfully for NAS ID: {$this->nasId}");
+            Log::info("SyncNasRouterStateJob completed successfully for NAS ID: {$this->nasId} (tenant {$this->tenantId})");
         } catch (\Throwable $e) {
-            Log::error("SyncNasRouterStateJob failed for NAS ID {$this->nasId}: {$e->getMessage()}");
+            Log::error("SyncNasRouterStateJob failed for NAS ID {$this->nasId} (tenant {$this->tenantId}): {$e->getMessage()}");
             throw $e;
         }
     }

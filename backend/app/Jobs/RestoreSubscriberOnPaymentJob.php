@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Contracts\Billing\DunningStateMachineInterface;
+use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Log;
 
 class RestoreSubscriberOnPaymentJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
 
     public int $tries = 3;
 
@@ -26,13 +27,15 @@ class RestoreSubscriberOnPaymentJob implements ShouldQueue
         public string $invoiceId,
         public string $gateway,
         public float $amountBdt,
-        public int $tenantId = 1
+        public int $tenantId
     ) {
         $this->onQueue('critical');
     }
 
     public function handle(DunningStateMachineInterface $dunningService): void
     {
+        $this->bindTenantContext();
+
         $startTime = microtime(true);
 
         // 1. Mark invoice as paid
@@ -59,6 +62,6 @@ class RestoreSubscriberOnPaymentJob implements ShouldQueue
         );
 
         $elapsedMs = round((microtime(true) - $startTime) * 1000, 2);
-        Log::info("RestoreSubscriberOnPaymentJob unblocked {$this->subscriberId} in {$elapsedMs}ms (<3s SLA)");
+        Log::info("RestoreSubscriberOnPaymentJob unblocked {$this->subscriberId} in {$elapsedMs}ms (<3s SLA) for tenant {$this->tenantId}");
     }
 }
