@@ -12,29 +12,31 @@ final class AddCitusExtensionAndDistributedTables extends Migration
     public const SHARD_COUNT = 128;
 
     public const DISTRIBUTED_TABLES = [
-        'subscribers' => 'tenant_id',
-        'radcheck' => 'tenant_id',
-        'radreply' => 'tenant_id',
-        'radacct' => 'tenant_id',
+        'subscribers' => 'subscriber_id',
+        'radcheck' => 'subscriber_id',
+        'radreply' => 'subscriber_id',
+        'radacct' => 'subscriber_id',
         'invoices' => 'tenant_id',
         'payments' => 'tenant_id',
-        'nas' => 'tenant_id',
     ];
 
-    public const REFERENCE_TABLES = ['tenants', 'tariffs'];
+    /** Tables that should be co-located with 'subscribers' for local JOINs. */
+    public const COLOCATED_TABLES = ['radcheck', 'radreply', 'radacct'];
+
+    public const REFERENCE_TABLES = ['tenants', 'tariffs', 'nas'];
 
     /**
      * Tables whose primary key must be composite and include tenant_id before
      * distribution (Citus 12.1 requires the distribution column to be part of
      * every PRIMARY KEY / UNIQUE constraint).
+     * For tables co-located with subscribers, distribution column is subscriber_id.
      */
     public const COMPOSITE_PK_TABLES = [
         'subscribers' => ['tenant_id', 'subscriber_id'],
         'invoices' => ['tenant_id', 'invoice_id'],
-        'radcheck' => ['tenant_id', 'id'],
-        'radreply' => ['tenant_id', 'id'],
+        'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
+        'radreply' => ['tenant_id', 'subscriber_id', 'id'],
         'payments' => ['tenant_id', 'payment_id'],
-        'nas' => ['tenant_id', 'id'],
         'radacct' => ['tenant_id', 'radacctid'],
     ];
 
@@ -42,15 +44,11 @@ final class AddCitusExtensionAndDistributedTables extends Migration
         'subscribers' => ['tenant_id', 'username'],
         'invoices' => ['tenant_id', 'isp_bin_number'],
         'payments' => ['tenant_id', 'trx_id'],
-        'nas' => ['tenant_id', 'nasname'],
     ];
 
     public const AUTOINCREMENT_UNIQUE_TABLES = [
         'payments' => 'payment_id',
-        'radcheck' => 'id',
-        'radreply' => 'id',
         'radacct' => 'radacctid',
-        'nas' => 'id',
         'tariffs' => 'tariff_id',
     ];
 
@@ -95,6 +93,10 @@ final class AddCitusExtensionAndDistributedTables extends Migration
 
             $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
 
+            $colocateClause = in_array($table, self::COLOCATED_TABLES)
+                ? ", colocate_with := 'subscribers'"
+                : '';
+
             if ($already > 0) {
                 // Table is already distributed; normalize shard count if it drifts
                 // from the 128-shard target (e.g. radacct was provisioned with 256).
@@ -107,21 +109,62 @@ final class AddCitusExtensionAndDistributedTables extends Migration
                         continue;
                     }
                     DB::statement(
-                        "SELECT create_distributed_table('{$table}', '{$column}', shard_count => ".self::SHARD_COUNT.")"
+                        "SELECT create_distributed_table('{$table}', '{$column}', shard_count => ".self::SHARD_COUNT.$colocateClause.")"
                     );
                 }
                 continue;
             }
 
             DB::statement(
-                "SELECT create_distributed_table('{$table}', '{$column}', shard_count => ".self::SHARD_COUNT.")"
+                "SELECT create_distributed_table('{$table}', '{$column}', shard_count => ".self::SHARD_COUNT.$colocateClause.")"
             );
         }
     }
 
     public function down(): void
     {
-        // no-op
+        $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+        if (! $isPgsql) {
+            return;
+        }
+
+        // Undistribute distributed tables in reverse order of up(),
+        // skipping tables that are no longer distributed or have FKs.
+        $distributed = array_reverse(self::DISTRIBUTED_TABLES);
+        foreach ($distributed as $table => $column) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
+            if ($already > 0) {
+                try {
+                    DB::statement("SELECT undistribute_table('{$table}', cascade => true)");
+                } catch (\Throwable $e) {
+                    // Citus 12.1 may reject undistribute on tables with FKs;
+                    // leave as-is and document manual rollback procedure.
+                    continue;
+                }
+            }
+        }
+
+        // Drop reference tables (reversed).
+        foreach (array_reverse(self::REFERENCE_TABLES) as $table) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
+            if ($already > 0) {
+                try {
+                    DB::statement("SELECT drop_reference_table('{$table}')");
+                } catch (\Throwable $e) {
+                    continue;
+                }
+            }
+        }
+
+        // Note: DROP EXTENSION citus is intentionally not attempted here —
+        // it requires all distributed objects to be removed first and is
+        // typically a manual DBA operation. See rollback runbook CITUS-005.
     }
 
     /**

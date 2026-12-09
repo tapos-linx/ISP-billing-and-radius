@@ -12,10 +12,9 @@ final class CompositeTenantPrimaryKeys extends Migration
     public const COMPOSITE_PK_TABLES = [
         'subscribers' => ['tenant_id', 'subscriber_id'],
         'invoices' => ['tenant_id', 'invoice_id'],
-        'radcheck' => ['tenant_id', 'id'],
-        'radreply' => ['tenant_id', 'id'],
+        'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
+        'radreply' => ['tenant_id', 'subscriber_id', 'id'],
         'payments' => ['tenant_id', 'payment_id'],
-        'nas' => ['tenant_id', 'id'],
         'radacct' => ['tenant_id', 'radacctid'],
     ];
 
@@ -27,8 +26,6 @@ final class CompositeTenantPrimaryKeys extends Migration
 
     public const AUTOINCREMENT_UNIQUE_TABLES = [
         'payments' => 'payment_id',
-        'radcheck' => 'id',
-        'radreply' => 'id',
         'radacct' => 'radacctid',
         'nas' => 'id',
         'tariffs' => 'tariff_id',
@@ -60,7 +57,81 @@ final class CompositeTenantPrimaryKeys extends Migration
 
     public function down(): void
     {
-        // no-op
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            // SQLite: drop composite PKs and unique constraints in reverse order.
+            foreach (array_reverse(self::AUTOINCREMENT_UNIQUE_TABLES) as $table => $idColumn) {
+                if (! Schema::hasTable($table)) {
+                    continue;
+                }
+                $name = $table.'_tenant_id_'.$idColumn.'_unique';
+                if ($this->indexExists($table, $name)) {
+                    DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
+                }
+            }
+            foreach (array_reverse(self::COMPOSITE_UNIQUE_TABLES) as $table => $columns) {
+                if (! Schema::hasTable($table)) {
+                    continue;
+                }
+                $name = $table.'_'.implode('_', $columns).'_unique';
+                if ($this->indexExists($table, $name)) {
+                    DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
+                }
+            }
+            foreach (array_reverse(self::COMPOSITE_PK_TABLES) as $table => $columns) {
+                if (! Schema::hasTable($table)) {
+                    continue;
+                }
+                Schema::table($table, function (Blueprint $table) use ($columns): void {
+                    $table->dropPrimary();
+                });
+            }
+            return;
+        }
+
+        if ($driver !== 'pgsql') {
+            return;
+        }
+
+        // Only safe to revert on non-distributed tables. Citus 12.1 does not
+        // allow ALTER TABLE ... DROP CONSTRAINT / ADD CONSTRAINT on distributed
+        // tables; those must be undistributed first (see migration 000003 down()).
+        foreach (array_reverse(self::AUTOINCREMENT_UNIQUE_TABLES) as $table => $idColumn) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            if ($this->isTableDistributed($table)) {
+                continue;
+            }
+            $name = $table.'_tenant_id_'.$idColumn.'_unique';
+            if ($this->indexExists($table, $name)) {
+                DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
+            }
+        }
+
+        foreach (array_reverse(self::COMPOSITE_UNIQUE_TABLES) as $table => $columns) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            if ($this->isTableDistributed($table)) {
+                continue;
+            }
+            $name = $table.'_'.implode('_', $columns).'_unique';
+            if ($this->indexExists($table, $name)) {
+                DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
+            }
+        }
+
+        foreach (array_reverse(self::COMPOSITE_PK_TABLES) as $table => $columns) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            if ($this->isTableDistributed($table)) {
+                continue;
+            }
+            $this->dropPrimaryKeyIfExists($table);
+        }
     }
 
     /**
