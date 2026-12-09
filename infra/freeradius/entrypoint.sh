@@ -32,7 +32,9 @@ if [ -f "/tmp/custom_raddb/queries.conf" ]; then
     cp /tmp/custom_raddb/queries.conf "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf"
     chmod 640 "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf"
 fi
+[ -f "${RADDB_DIR}/sites-available/default" ] && ln -sf "${RADDB_DIR}/sites-available/default" "${RADDB_DIR}/sites-enabled/default"
 [ -f "${RADDB_DIR}/sites-available/coa" ] && ln -sf "${RADDB_DIR}/sites-available/coa" "${RADDB_DIR}/sites-enabled/coa"
+[ -f "${RADDB_DIR}/mods-available/pap" ] && ln -sf "${RADDB_DIR}/mods-available/pap" "${RADDB_DIR}/mods-enabled/pap"
 
 chmod 640 "${RADDB_DIR}/radiusd.conf" "${RADDB_DIR}/clients.conf" "${RADDB_DIR}/mods-enabled/sql"
 # Ensure the freerad user can read all config files and traverse directories.

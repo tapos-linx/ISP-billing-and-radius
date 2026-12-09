@@ -1,0 +1,125 @@
+# -*- text -*-
+#
+# sites-available/default -- FreeRADIUS 3.2.3 Default Server Configuration
+# Optimized for Citus PG16 + SSHA-Password via rlm_pap / Auth-Type := System
+# Carrier-Scale ISP BSS/OSS - Stage 8 Vertical Slice 2
+# ==============================================================================
+
+server default {
+    # -------------------------------------------------------------------------
+    # Listeners: Standard RADIUS Authentication (1812) & Accounting (1813)
+    # -------------------------------------------------------------------------
+    listen {
+        type = auth
+        ipaddr = *
+        port = 1812
+    }
+
+    listen {
+        type = acct
+        ipaddr = *
+        port = 1813
+    }
+
+    # -------------------------------------------------------------------------
+    # Authorization Phase
+    # -------------------------------------------------------------------------
+    authorize {
+        # Normalize username (strip realm, etc.)
+        filter_username
+        preprocess
+        suffix
+        ntdomain
+
+        # SQL module queries radcheck/radreply using tenant-scoped queries
+        # Returns control:Auth-Type := System for SSHA-Password
+        sql
+
+        # If SQL returned Auth-Type := System, invoke rlm_pap for SSHA verification
+        if (control:Auth-Type == System) {
+            pap
+        }
+
+        # Standard checks
+        expiration
+        logintime
+    }
+
+    # -------------------------------------------------------------------------
+    # Authentication Phase
+    # -------------------------------------------------------------------------
+    authenticate {
+        # PAP authentication (used by rlm_pap for SSHA)
+        Auth-Type PAP {
+            pap
+        }
+
+        # CHAP authentication
+        Auth-Type CHAP {
+            chap
+        }
+
+        # MS-CHAP authentication
+        Auth-Type MS-CHAP {
+            mschap
+        }
+
+        # SSHA-Password verification via rlm_pap (System auth type)
+        Auth-Type System {
+            pap
+        }
+
+        # EAP authentication (if enabled)
+        eap
+    }
+
+    # -------------------------------------------------------------------------
+    # Pre-Accounting Phase
+    # -------------------------------------------------------------------------
+    preacct {
+        preprocess
+        acct_unique
+        suffix
+        ntdomain
+        sql
+    }
+
+    # -------------------------------------------------------------------------
+    # Accounting Phase
+    # -------------------------------------------------------------------------
+    accounting {
+        detail
+        unix
+        radutmp
+        sql
+    }
+
+    # -------------------------------------------------------------------------
+    # Session Phase
+    # -------------------------------------------------------------------------
+    session {
+        radutmp
+        sql
+    }
+
+    # -------------------------------------------------------------------------
+    # Post-Authentication Phase
+    # -------------------------------------------------------------------------
+    post-auth {
+        # Log authentication results to radpostauth
+        sql
+
+        # Filter attributes in Access-Reject
+        attr_filter.access_reject
+    }
+
+    # -------------------------------------------------------------------------
+    # Proxy Phase (not used - proxy_requests = no in radiusd.conf)
+    # -------------------------------------------------------------------------
+    pre-proxy {
+    }
+
+    post-proxy {
+        eap
+    }
+}

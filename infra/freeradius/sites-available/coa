@@ -1,0 +1,47 @@
+# -*- text -*-
+#
+# sites-available/coa -- FreeRADIUS 3.2.3 CoA/PoD Server Configuration
+# RFC 5176 CoA/Disconnect for Carrier-Scale ISP BSS/OSS
+# ==============================================================================
+
+server coa {
+    # -------------------------------------------------------------------------
+    # Listener: CoA/Disconnect on UDP 3799
+    # -------------------------------------------------------------------------
+    listen {
+        type = auth
+        ipaddr = *
+        port = 3799
+    }
+
+    # -------------------------------------------------------------------------
+    # Authorization Phase: Validate NAS Client
+    # -------------------------------------------------------------------------
+    authorize {
+        filter_username
+        suffix
+        ntdomain
+
+        # Verify the request comes from a known NAS client
+        # client:shortname is set by the client matching in clients.conf
+        if (client:shortname) {
+            ok
+        } else {
+            reject
+        }
+    }
+
+    # -------------------------------------------------------------------------
+    # Authentication Phase (empty for CoA)
+    # -------------------------------------------------------------------------
+    authenticate {
+    }
+
+    # -------------------------------------------------------------------------
+    # Post-Authentication Phase: Log CoA Results
+    # -------------------------------------------------------------------------
+    post-auth {
+        # Log CoA/Disconnect results to radpostauth
+        sql
+    }
+}
