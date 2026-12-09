@@ -42,13 +42,16 @@ log_error() {
 # Ensure audit directory exists
 mkdir -p "$(dirname "${REPORT_FILE}")"
 
+# Get current commit hash
+COMMIT_HASH=$(cd "${DEPLOY_ROOT}" && git rev-parse --short HEAD 2>/dev/null || echo "unknown")
+
 # Start report
-cat > "${REPORT_FILE}" <<'EOF'
+cat > "${REPORT_FILE}" <<EOF
 # PRODUCTION-DEMO-DEPLOYMENT-REPORT.md
 
 **Date:** $(date -u +"%Y-%m-%d %H:%M:%S UTC")
 **Target:** billing-t-d (/opt/isp-billing)
-**Commit:** b707103 (main)
+**Commit:** ${COMMIT_HASH} (main)
 **Mode:** MIKROTIK_MOCK_MODE=true strictly enforced
 
 ---
@@ -78,6 +81,12 @@ if [[ ! -f "${ENV_FILE}" ]]; then
     exit 1
 fi
 
+# Ensure secrets directory exists (relative ./secrets bind mount)
+if [[ ! -d "${INFRA_DIR}/secrets" ]]; then
+    log_error "Secrets directory not found: ${INFRA_DIR}/secrets"
+    exit 1
+fi
+
 # Function to update or add a key in .env
 update_env_key() {
     local key="$1"
@@ -87,7 +96,7 @@ update_env_key() {
     if grep -q "^${key}=" "${file}"; then
         # Key exists, check if it's a placeholder
         current=$(grep "^${key}=" "${file}" | cut -d'=' -f2-)
-        if [[ "${current}" == "replace_with_"* ]] || [[ "${current}" == "\${"* ]]; then
+        if [[ "${current}" == "replace_with_"* ]] || [[ "${current}" == "${"* ]]; then
             sed -i "s|^${key}=.*|${key}=${value}|" "${file}"
             log_success "Updated ${key} (was placeholder)"
         else
@@ -100,8 +109,8 @@ update_env_key() {
     fi
 }
 
-# Generate cryptographic keys
-APP_KEY=$(php -r "echo 'base64:'.base64_encode(random_bytes(32));")
+# Generate cryptographic keys using openssl (no bare php on host)
+APP_KEY=$(openssl rand -base64 32 | tr -d '=')
 RADIUS_SECRET=$(openssl rand -hex 32)
 MFS_WEBHOOK_HMAC_KEY=$(openssl rand -hex 32)
 SSLCOMMERZ_IPN_SECRET=$(openssl rand -hex 32)
@@ -109,7 +118,7 @@ BKASH_APP_SECRET=$(openssl rand -hex 32)
 NAGAD_MERCHANT_KEY=$(openssl rand -hex 32)  # In production, this would be an actual private key
 
 # Update .env with generated keys
-update_env_key "APP_KEY" "${APP_KEY}"
+update_env_key "APP_KEY" "base64:${APP_KEY}"
 update_env_key "RADIUS_SECRET" "${RADIUS_SECRET}"
 update_env_key "MFS_WEBHOOK_HMAC_KEY" "${MFS_WEBHOOK_HMAC_KEY}"
 update_env_key "SSLCOMMERZ_IPN_SECRET" "${SSLCOMMERZ_IPN_SECRET}"
@@ -238,7 +247,7 @@ verify_endpoint() {
         return 0
     else
         log_error "${description}: HTTP ${http_code} (expected ${expected_code})"
-        echo "| ${description} | ❌ FAIL | HTTP ${http_code} (expected ${expected_code}) |" >> "${REPORT_FILE}"
+        echo "| ${description} | ✗ FAIL | HTTP ${http_code} (expected ${expected_code}) |" >> "${REPORT_FILE}"
         return 1
     fi
 }
@@ -253,7 +262,7 @@ if [[ "${admin_code}" == "200" ]] || [[ "${admin_code}" == "302" ]]; then
     echo "| Admin panel (/admin) | ✅ PASS | HTTP ${admin_code} |" >> "${REPORT_FILE}"
 else
     log_error "Admin panel: HTTP ${admin_code} (expected 200/302)"
-    echo "| Admin panel (/admin) | ❌ FAIL | HTTP ${admin_code} (expected 200/302) |" >> "${REPORT_FILE}"
+    echo "| Admin panel (/admin) | ✗ FAIL | HTTP ${admin_code} (expected 200/302) |" >> "${REPORT_FILE}"
 fi
 
 # Check freeradius_aaa container status
@@ -262,7 +271,7 @@ if docker compose ps freeradius | grep -q "Up"; then
     echo "| freeradius_aaa container | ✅ PASS | Up |" >> "${REPORT_FILE}"
 else
     log_error "freeradius_aaa container: Not Up"
-    echo "| freeradius_aaa container | ❌ FAIL | Not Up |" >> "${REPORT_FILE}"
+    echo "| freeradius_aaa container | ✗ FAIL | Not Up |" >> "${REPORT_FILE}"
 fi
 
 # Check cloudflared tunnel (isp-demo-tunnel.service)
@@ -307,7 +316,7 @@ EOF
 
 # Overall service status
 cd "${INFRA_DIR}"
-docker compose ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}" >> "${REPORT_FILE}"
+docker compose ps --format "table {{.Name}}	{{.Status}}	{{.Ports}}" >> "${REPORT_FILE}"
 
 cat >> "${REPORT_FILE}" <<'EOF'
 
@@ -324,7 +333,7 @@ if [[ "${mock_mode}" == "true" ]]; then
     echo "| MIKROTIK_MOCK_MODE | ✅ ENFORCED | true |" >> "${REPORT_FILE}"
 else
     log_error "MIKROTIK_MOCK_MODE not enforced: ${mock_mode}"
-    echo "| MIKROTIK_MOCK_MODE | ❌ FAIL | ${mock_mode} |" >> "${REPORT_FILE}"
+    echo "| MIKROTIK_MOCK_MODE | ✗ FAIL | ${mock_mode} |" >> "${REPORT_FILE}"
 fi
 
 # Verify SESSION_ENCRYPT
@@ -334,7 +343,7 @@ if [[ "${session_encrypt}" == "true" ]]; then
     echo "| SESSION_ENCRYPT | ✅ ENFORCED | true |" >> "${REPORT_FILE}"
 else
     log_error "SESSION_ENCRYPT not enforced: ${session_encrypt}"
-    echo "| SESSION_ENCRYPT | ❌ FAIL | ${session_encrypt} |" >> "${REPORT_FILE}"
+    echo "| SESSION_ENCRYPT | ✗ FAIL | ${session_encrypt} |" >> "${REPORT_FILE}"
 fi
 
 cat >> "${REPORT_FILE}" <<'EOF'
