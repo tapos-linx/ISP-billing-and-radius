@@ -42,6 +42,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
         'subscribers' => ['tenant_id', 'username'],
         'invoices' => ['tenant_id', 'isp_bin_number'],
         'payments' => ['tenant_id', 'trx_id'],
+        'nas' => ['tenant_id', 'nasname'],
     ];
 
     public const AUTOINCREMENT_UNIQUE_TABLES = [
