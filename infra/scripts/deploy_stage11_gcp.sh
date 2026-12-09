@@ -13,7 +13,7 @@ PROJECT_ID="gen-lang-client-0620800335"
 REGION="asia-south1"
 ZONE="asia-south1-a"
 SERVICE_NAME="isp-billing-bss-api"
-VM_NAME="freeradius-vm-stage"
+VM_NAME="radiusd-vm-stage"
 DRY_RUN=false
 
 while [[ $# -gt 0 ]]; do
@@ -89,16 +89,16 @@ else
         gcloud artifacts repositories create isp-billing \
             --repository-format=docker \
             --location="${REGION}" \
-            --description="ISP Billing & FreeRADIUS Docker Repository" \
+            --description="ISP Billing & radiusd Docker Repository" \
             --project="${PROJECT_ID}"
     fi
 fi
 
 # 4. GCE VM Spec
-echo -e "\n${YELLOW}[4/6] Provisioning / Validating GCE e2-micro FreeRADIUS VM Spec...${NC}"
+echo -e "\n${YELLOW}[4/6] Provisioning / Validating GCE e2-micro radiusd VM Spec...${NC}"
 if [[ "${DRY_RUN}" == "true" ]]; then
     echo -e "  ${CYAN}[DRY-RUN] VM Target: ${VM_NAME} | Type: e2-micro | Image: ubuntu-2404-lts | Zone: ${ZONE}${NC}"
-    echo -e "  ${CYAN}[DRY-RUN] Firewall Rules: UDP 1812, 1813, 3799 (FreeRADIUS AAA & CoA/PoD)${NC}"
+    echo -e "  ${CYAN}[DRY-RUN] Firewall Rules: UDP 1812, 1813, 3799 (radiusd AAA & CoA/PoD)${NC}"
 fi
 
 # 5. Cloud Build & Container Specs

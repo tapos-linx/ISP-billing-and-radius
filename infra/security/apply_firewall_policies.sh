@@ -46,9 +46,9 @@ if command -v ufw >/dev/null 2>&1; then
     $SUDO ufw deny 5672/tcp comment 'Block Public RabbitMQ AMQP'
     $SUDO ufw deny 15672/tcp comment 'Block Public RabbitMQ Management'
 
-    # Restrict FreeRADIUS UDP 1812, 1813, 3799 strictly to Authorized NAS IPs
+    # Restrict radiusd UDP 1812, 1813, 3799 strictly to Authorized NAS IPs
     for nas in $NAS_IPS; do
-        echo "  [ALLOW] FreeRADIUS Auth/Acct/CoA from authorized NAS: $nas"
+        echo "  [ALLOW] radiusd Auth/Acct/CoA from authorized NAS: $nas"
         $SUDO ufw allow from "$nas" to any port 1812 proto udp comment "RADIUS Auth from $nas"
         $SUDO ufw allow from "$nas" to any port 1813 proto udp comment "RADIUS Acct from $nas"
         $SUDO ufw allow from "$nas" to any port 3799 proto udp comment "RADIUS CoA from $nas"

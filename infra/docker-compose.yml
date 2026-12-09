@@ -128,11 +128,9 @@ services:
       - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1816}:1812/udp"
       - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1817}:1813/udp"
       - "${RADIUS_COA_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3801}:3799/udp"
-    secrets:
-      - radius_secret
-      - db_password
     volumes:
       - ./freeradius:/tmp/custom_raddb:ro
+      - C:/Users/DESKTOP-SHIPU-W2/projects/ISP-billing-and-radius/infra/secrets:/run/secrets:ro
       - radius_logs:/var/log/freeradius
     entrypoint: ["/bin/sh", "/tmp/custom_raddb/entrypoint.sh"]
     depends_on:
@@ -194,16 +192,12 @@ services:
       - "${LARAVEL_BIND_IP:-127.0.0.1}:${LARAVEL_PORT:-8001}:8000"
     env_file:
       - .env
-    secrets:
-      - db_password
-      - redis_password
-      - radius_secret
-      - rabbitmq_password
-      - bkash_secret
-      - nagad_secret
     volumes:
       - ../backend:/var/www/html
-    command: ["php-fpm"]
+      - C:/Users/DESKTOP-SHIPU-W2/projects/ISP-billing-and-radius/infra/secrets:/run/secrets:ro
+    # Run php-fpm (FastCGI on 9000) + Nginx (HTTP on 8000) inside the container.
+    # `command` overrides Dockerfile CMD; keep both processes in the container.
+    command: ["sh", "-c", "php-fpm -D && nginx -g 'daemon off;'"]
     depends_on:
       citus_master:
         condition: service_healthy

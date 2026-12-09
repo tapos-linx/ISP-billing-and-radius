@@ -12,6 +12,11 @@ final class CompositeTenantPrimaryKeys extends Migration
     public const COMPOSITE_PK_TABLES = [
         'subscribers' => ['tenant_id', 'subscriber_id'],
         'invoices' => ['tenant_id', 'invoice_id'],
+        'radcheck' => ['tenant_id', 'id'],
+        'radreply' => ['tenant_id', 'id'],
+        'payments' => ['tenant_id', 'payment_id'],
+        'nas' => ['tenant_id', 'id'],
+        'radacct' => ['tenant_id', 'radacctid'],
     ];
 
     public const COMPOSITE_UNIQUE_TABLES = [
@@ -21,7 +26,7 @@ final class CompositeTenantPrimaryKeys extends Migration
     ];
 
     public const AUTOINCREMENT_UNIQUE_TABLES = [
-        'payments' => 'id',
+        'payments' => 'payment_id',
         'radcheck' => 'id',
         'radreply' => 'id',
         'radacct' => 'radacctid',
@@ -33,19 +38,68 @@ final class CompositeTenantPrimaryKeys extends Migration
     {
         $driver = DB::connection()->getDriverName();
 
+        if ($driver === 'sqlite') {
+            $this->applyCompositeConstraints();
+            return;
+        }
+
+        if ($driver !== 'pgsql') {
+            return;
+        }
+
+        // Idempotent short-circuit: if migration 000003 already applied the
+        // composite tenant-scoped keys (and distribution), there is nothing to
+        // do here. Re-applying ALTERs on already-distributed Citus tables is
+        // not permitted, so bail out early once the target state is present.
+        if ($this->compositeKeysApplied()) {
+            return;
+        }
+
+        $this->applyCompositeConstraints();
+    }
+
+    public function down(): void
+    {
+        // no-op
+    }
+
+    /**
+     * True when the representative tables already carry composite tenant-scoped
+     * keys, meaning 000003 already ran this work.
+     */
+    protected function compositeKeysApplied(): bool
+    {
+        if (! Schema::hasTable('subscribers') || ! Schema::hasTable('invoices')) {
+            return false;
+        }
+        // If tables are already distributed, consider keys applied (000003 handles new tables).
+        if ($this->isTableDistributed('subscribers') || $this->isTableDistributed('invoices')) {
+            return true;
+        }
+        $pk = $this->primaryKeyColumns('subscribers');
+        if (! in_array('tenant_id', $pk, true)) {
+            return false;
+        }
+        return $this->indexExists('subscribers', 'subscribers_tenant_id_username_unique');
+    }
+
+    protected function applyCompositeConstraints(): void
+    {
         foreach (self::COMPOSITE_PK_TABLES as $table => $columns) {
             if (! Schema::hasTable($table)) {
                 continue;
             }
-            $this->ensureTenantIdNotNull($table);
+            // Skip ALTER COLUMN SET NOT NULL on already-distributed tables (Citus 12.1 doesn't support it).
+            if (! $this->isTableDistributed($table)) {
+                $this->ensureTenantIdNotNull($table);
+            }
 
-            if ($driver === 'pgsql') {
-                $this->dropConstraintIfExists($table, $table.'_pkey', 'primary');
+            if ($this->getDriver() === 'pgsql') {
+                $this->dropPrimaryKeyIfExists($table);
                 Schema::table($table, function (Blueprint $table) use ($columns): void {
-                    $table->dropPrimary();
                     $table->primary($columns);
                 });
-            } elseif ($driver === 'sqlite') {
+            } elseif ($this->getDriver() === 'sqlite') {
                 Schema::table($table, function (Blueprint $table) use ($columns): void {
                     $table->dropPrimary();
                     $table->primary($columns);
@@ -55,6 +109,10 @@ final class CompositeTenantPrimaryKeys extends Migration
 
         foreach (self::COMPOSITE_UNIQUE_TABLES as $table => $columns) {
             if (! Schema::hasTable($table)) {
+                continue;
+            }
+            // Skip for already-distributed tables (Citus 12.1 doesn't allow adding constraints).
+            if ($this->isTableDistributed($table)) {
                 continue;
             }
             $name = $table.'_'.implode('_', $columns).'_unique';
@@ -70,7 +128,13 @@ final class CompositeTenantPrimaryKeys extends Migration
             if (! Schema::hasTable($table)) {
                 continue;
             }
-            $this->ensureTenantIdNotNull($table);
+            // Skip for already-distributed tables.
+            if ($this->isTableDistributed($table)) {
+                continue;
+            }
+            if (! $this->isTableDistributed($table)) {
+                $this->ensureTenantIdNotNull($table);
+            }
             $name = $table.'_tenant_id_'.$idColumn.'_unique';
             if ($this->indexExists($table, $name)) {
                 continue;
@@ -81,9 +145,9 @@ final class CompositeTenantPrimaryKeys extends Migration
         }
     }
 
-    public function down(): void
+    protected function getDriver(): string
     {
-        // no-op
+        return DB::connection()->getDriverName();
     }
 
     protected function ensureTenantIdNotNull(string $table): void
@@ -91,7 +155,7 @@ final class CompositeTenantPrimaryKeys extends Migration
         if (! Schema::hasColumn($table, 'tenant_id')) {
             return;
         }
-        if (DB::connection()->getDriverName() === 'sqlite') {
+        if ($this->getDriver() === 'sqlite') {
             return;
         }
         Schema::table($table, function (Blueprint $table): void {
@@ -99,23 +163,46 @@ final class CompositeTenantPrimaryKeys extends Migration
         });
     }
 
-    protected function dropConstraintIfExists(string $table, string $name, string $type): void
+    protected function dropPrimaryKeyIfExists(string $table): void
     {
-        $exists = DB::select("
-            SELECT 1 FROM information_schema.table_constraints
+        $rows = DB::select("
+            SELECT constraint_name FROM information_schema.table_constraints
             WHERE table_schema = current_schema()
               AND table_name = ?
-              AND constraint_name = ?
-              AND constraint_type = ?
-        ", [$table, $name, $type]);
-        if (count($exists) > 0) {
-            DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT '.$name);
+              AND constraint_type = 'PRIMARY KEY'
+            LIMIT 1
+        ", [$table]);
+        if (count($rows) > 0) {
+            DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT '.$rows[0]->constraint_name);
         }
+    }
+
+    protected function primaryKeyColumns(string $table): array
+    {
+        $driver = $this->getDriver();
+        if ($driver === 'sqlite') {
+            $rows = DB::select("PRAGMA index_list('{$table}')");
+            foreach ($rows as $row) {
+                if ($row->origin === 'pk') {
+                    $idxRows = DB::select("PRAGMA index_xinfo('{$row->name}')");
+                    return array_map(fn ($r) => $r->name, array_filter($idxRows, fn ($r) => $r->key));
+                }
+            }
+            return [];
+        }
+        $rows = DB::select(
+            "SELECT kcu.column_name FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu ON tc.constraint_name = kcu.constraint_name
+            WHERE tc.table_schema = current_schema() AND tc.table_name = ? AND tc.constraint_type = 'PRIMARY KEY'
+            ORDER BY kcu.ordinal_position",
+            [$table]
+        );
+        return array_map(fn ($r) => $r->column_name, $rows);
     }
 
     protected function indexExists(string $table, string $name): bool
     {
-        $driver = DB::connection()->getDriverName();
+        $driver = $this->getDriver();
         if ($driver === 'sqlite') {
             $rows = DB::select("PRAGMA index_list('{$table}')");
             foreach ($rows as $row) {
@@ -125,11 +212,17 @@ final class CompositeTenantPrimaryKeys extends Migration
             }
             return false;
         }
-        $rows = DB::select("
-            SELECT indexname FROM pg_indexes
-            WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?
-        ", [$table, $name]);
+        $rows = DB::select(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?",
+            [$table, $name]
+        );
         return count($rows) > 0;
+    }
+
+    protected function isTableDistributed(string $table): bool
+    {
+        $rows = DB::select("SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = ?::regclass", [$table]);
+        return (int) ($rows[0]->c ?? 0) > 0;
     }
 }
 

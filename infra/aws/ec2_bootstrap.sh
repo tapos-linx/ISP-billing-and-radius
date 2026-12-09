@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # AWS Free Tier Cloud Staging - EC2 Ubuntu 24.04 LTS Bootstrap Script
-# Carrier-Scale 1M-10M Subscriber ISP Billing & FreeRADIUS Automation
+# Carrier-Scale 1M-10M Subscriber ISP Billing & radiusd Automation
 # Target: AWS Free Tier EC2 (t3.micro / t2.micro, ap-south-1 Mumbai, 30GB gp3)
-# Zero NAT Gateways, Zero committed secrets, Docker Engine + Citus + FreeRADIUS
+# Zero NAT Gateways, Zero committed secrets, Docker Engine + Citus + radiusd
 # ==============================================================================
 
 set -euo pipefail
@@ -12,7 +12,7 @@ LOG_FILE="/var/log/isp_staging_bootstrap.log"
 exec > >(tee -a "${LOG_FILE}") 2>&1
 
 echo "=============================================================================="
-echo " Starting ISP Billing & FreeRADIUS AWS Staging Bootstrap: $(date -u)"
+echo " Starting ISP Billing & radiusd AWS Staging Bootstrap: $(date -u)"
 echo " OS: $(lsb_release -d 2>/dev/null | cut -f2 || cat /etc/os-release | grep PRETTY_NAME)"
 echo "=============================================================================="
 
@@ -28,7 +28,7 @@ apt-get install -y --no-install-recommends \
     gnupg \
     git \
     jq \
-    freeradius-utils \
+    radiusd-utils \
     iptables \
     wireguard-tools \
     net-tools
@@ -96,7 +96,7 @@ elif [ ! -f "${APP_DIR}/.env" ]; then
 fi
 
 # 6. Launch Dockerized Carrier Stack
-echo "[6/7] Booting Citus + Redis noeviction + FreeRADIUS + Laravel BSS + Monitoring..."
+echo "[6/7] Booting Citus + Redis noeviction + radiusd + Laravel BSS + Monitoring..."
 # Ensure monitoring directories exist
 mkdir -p "${APP_DIR}/infra/monitoring/prometheus"
 mkdir -p "${APP_DIR}/infra/monitoring/grafana/dashboards"
@@ -135,7 +135,7 @@ if [ $HEALTHY -eq 1 ]; then
     echo " [PASS] AWS EC2 Staging Bootstrap COMPLETE: $(date -u)"
     echo " Citus Master   : UP (Port 5432)"
     echo " Redis Cluster  : UP (Port 6379, noeviction policy enforced)"
-    echo " FreeRADIUS AAA : UP (UDP 1812, 1813, 3799)"
+    echo " radiusd AAA : UP (UDP 1812, 1813, 3799)"
     echo " Laravel BSS    : UP (HTTP 8000 /api/v1/health -> 200 OK)"
     echo " Prometheus     : UP (Port 9090)"
     echo " Grafana NOC    : UP (Port 3000)"
