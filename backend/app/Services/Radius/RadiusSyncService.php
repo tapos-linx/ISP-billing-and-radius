@@ -132,7 +132,8 @@ final class RadiusSyncService
         });
 
         // 4. Refresh Redis 7 Fast-Path cache outside DB lock
-        $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool, $vendorType);
+        $tenantId = $subscriber['tenant_id'] ?? null;
+        $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool, $vendorType, $tenantId);
     }
 
     /**
@@ -152,7 +153,8 @@ final class RadiusSyncService
         string $password,
         string $rateLimit,
         string $framedPool,
-        string $vendorType = 'mikrotik'
+        string $vendorType = 'mikrotik',
+        ?int $tenantId = null
     ): void {
         try {
             $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $rateLimit, $framedPool);
@@ -170,11 +172,17 @@ final class RadiusSyncService
                 $payload[$attr['attribute']] = $attr['value'];
             }
 
-            Redis::setex("radius:auth:{$username}", self::CACHE_TTL_SECONDS, json_encode($payload, JSON_THROW_ON_ERROR));
+            // Use tenant-prefixed cache key to prevent cross-tenant collisions
+            $cacheKey = $tenantId !== null
+                ? "radius:auth:{$tenantId}:{$username}"
+                : "radius:auth:{$username}";
+
+            Redis::setex($cacheKey, self::CACHE_TTL_SECONDS, json_encode($payload, JSON_THROW_ON_ERROR));
         } catch (Throwable $e) {
             // Log warning; FreeRADIUS falls back to rlm_sql (<10ms) if Redis is warming
             logger()->warning('Redis Fast-Path cache refresh failed', [
                 'username' => $username,
+                'tenant_id' => $tenantId,
                 'error' => $e->getMessage(),
             ]);
         }
@@ -193,6 +201,7 @@ final class RadiusSyncService
             'rate_limit' => $subscriber->rate_limit ?? '20M/20M',
             'status' => $subscriber->status ?? 'active',
             'nas_id' => $nasId,
+            'tenant_id' => (int) $subscriber->tenant_id,
         ]);
     }
 
