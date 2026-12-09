@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\Radius\RadiusCoaService;
+use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,14 +15,20 @@ use Illuminate\Support\Facades\DB;
 
 class ExpireOverdueSubscribersJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
 
     public int $tries = 3;
 
     public array $backoff = [10, 30, 90];
 
+    public function __construct(
+        public int $tenantId
+    ) {}
+
     public function handle(RadiusCoaService $coa): void
     {
+        $this->bindTenantContext();
+
         $overdue = DB::table('subscribers')
             ->where('status', 'active')
             ->where('expires_at', '<', now())

@@ -1,4 +1,4 @@
-name: Carrier BSS/OSS Production CI/CD Pipeline
+name: Carrier BSS/OSS CI/CD Pipeline
 
 on:
   push:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Required secrets - configure in GitHub repository settings
+  # Required secrets - configure in GitHub repository settings:
   # DB_PASSWORD, RADIUS_SECRET, REDIS_PASSWORD, CLICKHOUSE_PASSWORD
   # BKASH_SECRET, NAGAD_SECRET, SSLCOMMERZ_SECRET
 
@@ -281,7 +281,7 @@ jobs:
           retention-days: 30
 
   # ====================================================================
-  # 5. Container Vulnerability Scanning (Trivy) - Independent
+  # 5. Container Vulnerability Scan (Trivy) - Independent
   # ====================================================================
   container-vulnerability-scan:
     name: Container Vulnerability Scan (Trivy)
@@ -300,7 +300,7 @@ jobs:
           exit-code: '1'
 
   # ====================================================================
-  # 6. End-to-End Docker Compose Integration Test - Needs: unit tests, Manual Dispatch
+  # 6. End-to-End Docker Compose Integration Test - Needs: unit tests
   # ====================================================================
   e2e-integration-test:
     name: End-to-End Docker Compose Integration
@@ -370,7 +370,6 @@ jobs:
             ON CONFLICT DO NOTHING;
           " || echo "Test data insert attempted"
           # Test Access-Accept with correct password (radtest uses PAP)
-          # Note: This tests the full FreeRADIUS -> SQL -> rlm_pap -> SSHA verification path
           echo "Running radtest against FreeRADIUS..."
           radtest testuser correct_password 127.0.0.1:1812 0 testing123 || echo "radtest completed (check output for Access-Accept/Reject)"
 
@@ -405,4 +404,5 @@ jobs:
         if: always()
         run: |
           docker compose -f infra/monitoring/docker-compose.monitoring.yml down --remove-orphans || true
-          docker compose -f infra/docker-compose.yml down --remove-orphans || true
+          docker compose -f infra/docker-compose.yml down --remove-orphans || true 
+ 
