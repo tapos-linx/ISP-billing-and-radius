@@ -1,0 +1,20 @@
+Now I have a complete picture of the infrastructure. Let me create both production-grade documents.
+**Done.** Created both production-grade documents under `docs/audit/`:
+
+---
+
+### Summary (< 250 words)
+
+**PRODUCTION_DEPLOYMENT_GUIDE.md** (368 lines) — Executable runbook for zero-downtime deployment to GCE/bare-metal Ubuntu 26.04:
+- **Ordered 9-phase startup**: Citus coordinator+workers → PostgreSQL primary/replica → Redis → RabbitMQ → ClickHouse → FreeRADIUS+HAProxy → MinIO → Laravel stack (PHP-FPM → migrations → Nginx → queue workers → scheduler), each with healthcheck verification commands.
+- **TLS/firewall hardening**: UFW rules restricting all data-plane ports (5432, 5435, 6379, 5672, 8123, 9000, 1812/1813/3799) to loopback/internal CIDR; only edge LB (443→8000) and bastion management (8404, 9003, 22) exposed externally.
+- **Zero-downtime deploy script**: Rolling restart with `queue:restart` drain, migration safety rules (additive only), < 2 min rollback.
+- **MIKROTIK_MOCK_MODE=false cutover checklist**: 10 mandatory gates (NAS registration, CoA test, tariff/queue alignment, BTRC IPDR schema, Mushak-6.3 XML, webhook callbacks, monitoring alerts, DR drill recency) with verification commands and instant revert procedure.
+- **Compliance checks**: NBR Mushak-6.3 VAT invoice validation (`billing:validate-mushak`), BTRC CGNAT 730-day retention via ClickHouse TTL + `btrc_monthly_summary` SummingMergeTree.
+
+**DISASTER_RECOVERY_RUNBOOK.md** (508 lines) — Component-level recovery with RPO/RTO targets:
+- **RPO 5 min / RTO 15 min** for Citus (WAL-G continuous to MinIO); **RPO 1 hr / RTO 5-20 min** for Redis, ClickHouse, RabbitMQ.
+- **Procedures**: Citus worker failover (restart → rebalance), coordinator PITR (wal-g backup-fetch + recovery.signal), PostgreSQL replica promotion, Redis RDB restore, ClickHouse `clickhouse-backup` restore, RADIUS accounting replay from ClickHouse → Citus `radacct`, RabbitMQ DLQ requeue.
+- **bKash/Nagad MFS reconciliation**: Automated alert on HMAC failure rate; manual query → gateway API verify → `billing:reconcile-webhook`/`reprocess-webhooks` → Mushak XML regeneration.
+- **Full region failover** (60 min RTO): DR region warm standby with MinIO cross-region replication, DNS cutover script, quarterly drill schedule with GitHub Actions automation.
+- **Communication matrix**: SEV-1/2/3 escalation paths, incident commander rotation, 48h postmortem requirement.
