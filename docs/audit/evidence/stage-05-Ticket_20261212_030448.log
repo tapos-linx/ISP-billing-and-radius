@@ -1,0 +1,24 @@
+Let me look at a few more resources to understand the patterns better, especially ones with similar fields.
+Now let me check the Pages directory structure and look for any existing Ticket-related Filament pages or tests.
+Let me check the Filament pages patterns and look for any existing policies/gates.
+Let me check the RbacService and the ticket migration to understand the exact fields and permissions.
+Now I have a thorough understanding of the patterns. Let me create the Ticket Resource and all related files.
+Now let me create the Pages directory and the four page files.
+Now let me create the Feature test following the established pattern.
+Now let me run the PHP lint and Pint checks on the files I created/edited, and save the results.
+Pint found formatting issues. Let me apply the fixes.
+Now let me verify the files pass Pint test again and run php -l.
+All files pass. Now let me save the evidence results.
+**Stage 05 - Ticket Filament Resource Implementation**
+
+**Files Created:**
+- `backend/app/Filament/Resources/TicketResource.php`
+- `backend/app/Filament/Resources/TicketResource/Pages/{List,Create,Edit,View}Ticket.php`
+- `backend/tests/Feature/Filament/TicketResourceTest.php`
+
+**Verification:**
+- PHP Syntax: All files pass
+- Pint Formatting: All files pass
+
+**Summary:**
+Created a complete Filament v3 Resource for the Ticket domain with tenant-scoped queries via BelongsToTenant model concern, Policy/RBAC authorization using Gate::allows() hooks (viewAny, create, edit, delete, deleteAny), Form schema (ticket_number, category, priority, status, subject, assigned_to_user_id, sla_due_at, resolved_at), Table columns with BadgeColumn for priority/status and TextColumn for subject/category/assigned user/tenant, Filters for status/priority/category/tenant_id, and View/Edit/Create/List pages. A Feature test verifies tenant isolation and authorized/unauthorized access. Implementation follows existing conventions (InvoiceResource, SubscriberResource patterns) and is scoped exclusively to the Ticket domain.

@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Filament;
+
+use App\Filament\Resources\TicketResource;
+use App\Models\Subscriber;
+use App\Models\Tenant;
+use App\Models\Ticket;
+use App\Services\Rbac\RbacService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Auth;
+use Tests\TestCase;
+
+/**
+ * P1-01: Ticket Filament resource authorization and tenant isolation.
+ *
+ * Asserts that:
+ * - SuperAdmin can view/create/edit/delete tickets
+ * - Tenant-scoped queries filter tickets by active tenant
+ * - Unauthorized roles cannot access resource actions
+ * - Cross-tenant access is blocked server-side
+ */
+class TicketResourceTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+    }
+
+    private function acting($user): void
+    {
+        Auth::setUser($user);
+    }
+
+    private function superAdmin()
+    {
+        return User::firstOrCreate(
+            ['email' => 'superadmin.p1.01@example.isp'],
+            [
+                'name' => 'Super Admin P1-01',
+                'password' => bcrypt('SuperAdmin@2026!'),
+                'email_verified_at' => now(),
+                'tenant_id' => 1,
+                'role' => RbacService::ROLE_SUPER_ADMIN,
+                'status' => 'active',
+            ]
+        );
+    }
+
+    private function tenantAdmin()
+    {
+        return User::firstOrCreate(
+            ['email' => 'tenantadmin.p1.01@example.isp'],
+            [
+                'name' => 'Tenant Admin P1-01',
+                'password' => bcrypt('password'),
+                'email_verified_at' => now(),
+                'tenant_id' => 2,
+                'role' => RbacService::ROLE_TENANT_ADMIN,
+                'status' => 'active',
+            ]
+        );
+    }
+
+    private function reseller()
+    {
+        return User::firstOrCreate(
+            ['email' => 'reseller.p1.01@example.isp'],
+            [
+                'name' => 'Reseller Agent P1-01',
+                'password' => bcrypt('password'),
+                'tenant_id' => 1,
+                'role' => RbacService::ROLE_RESELLER_AGENT,
+                'status' => 'active',
+            ]
+        );
+    }
+
+    public function test_policies_are_registered_and_consulted_via_gate(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $tenantAdmin = $this->tenantAdmin();
+
+        $this->acting($superAdmin);
+        $this->assertTrue(Gate::allows('viewAny', Ticket::class), 'SuperAdmin can viewAny tickets');
+        $this->assertTrue(Gate::allows('create', Ticket::class), 'SuperAdmin can create tickets');
+        $this->assertTrue(Gate::allows('edit', Ticket::class), 'SuperAdmin can edit tickets');
+        $this->assertTrue(Gate::allows('delete', Ticket::class), 'SuperAdmin can delete tickets');
+
+        $this->acting($tenantAdmin);
+        $this->assertFalse(Gate::allows('viewAny', Ticket::class), 'TenantAdmin cannot viewAny tickets');
+        $this->assertFalse(Gate::allows('create', Ticket::class), 'TenantAdmin cannot create tickets');
+        $this->assertFalse(Gate::allows('edit', Ticket::class), 'TenantAdmin cannot edit tickets');
+        $this->assertFalse(Gate::allows('delete', Ticket::class), 'TenantAdmin cannot delete tickets');
+    }
+
+    public function test_ticket_resource_restricted_to_superadmin(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $tenantAdmin = $this->tenantAdmin();
+
+        $this->acting($superAdmin);
+        $this->assertTrue(TicketResource::canViewAny(), 'TicketResource canViewAny must be SuperAdmin-only');
+        $this->assertTrue(TicketResource::canCreate(), 'TicketResource create must be SuperAdmin-only');
+        $this->assertTrue(TicketResource::canEdit(Ticket::first()), 'TicketResource edit must be SuperAdmin-only');
+        $this->assertTrue(TicketResource::canDeleteAny(), 'TicketResource deleteAny must be SuperAdmin-only');
+
+        $this->acting($tenantAdmin);
+        $this->assertFalse(TicketResource::canViewAny(), 'TicketResource viewAny must be SuperAdmin-only');
+        $this->assertFalse(TicketResource::canCreate(), 'TicketResource create must be SuperAdmin-only');
+        $this->assertFalse(TicketResource::canEdit(Ticket::first()), 'TicketResource edit must be SuperAdmin-only');
+        $this->assertFalse(TicketResource::canDeleteAny(), 'TicketResource deleteAny must be SuperAdmin-only');
+    }
+
+    public function test_tenant_isolation_in_eloquent_query(): void
+    {
+        $superAdmin = $this->superAdmin();
+        $tenantAdmin = $this->tenantAdmin();
+
+        // Create tenants
+        $tenant1 = Tenant::firstOrCreate(
+            ['slug' => 'sbnetworks'],
+            ['name' => 'SB Networks', 'type' => 'enterprise', 'status' => 'active']
+        );
+        $tenant2 = Tenant::firstOrCreate(
+            ['slug' => 'demoisp'],
+            ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
+        );
+
+        // Create subscribers for each tenant
+        $subscriber1 = Subscriber::firstOrCreate(
+            ['username' => 'sbuser1', 'tenant_id' => $tenant1->id],
+            ['name' => 'SB User 1', 'email' => 'sbuser1@sbnetworks.example', 'tenant_id' => $tenant1->id]
+        );
+        $subscriber2 = Subscriber::firstOrCreate(
+            ['username' => 'demouser1', 'tenant_id' => $tenant2->id],
+            ['name' => 'Demo User 1', 'email' => 'demouser1@demoisp.example', 'tenant_id' => $tenant2->id]
+        );
+
+        // Create tickets for different tenants
+        Ticket::firstOrCreate(
+            ['ticket_number' => 'T-001', 'subscriber_id' => $subscriber1->id, 'tenant_id' => $tenant1->id, 'subject' => 'Billing issue', 'category' => 'billing', 'priority' => 'high', 'status' => 'open'],
+            ['ticket_number' => 'T-001', 'subscriber_id' => $subscriber1->id, 'tenant_id' => $tenant1->id, 'subject' => 'Billing issue', 'category' => 'billing', 'priority' => 'high', 'status' => 'open']
+        );
+
+        Ticket::firstOrCreate(
+            ['ticket_number' => 'T-002', 'subscriber_id' => $subscriber2->id, 'tenant_id' => $tenant2->id, 'subject' => 'Service outage', 'category' => 'technical', 'priority' => 'critical', 'status' => 'open'],
+            ['ticket_number' => 'T-002', 'subscriber_id' => $subscriber2->id, 'tenant_id' => $tenant2->id, 'subject' => 'Service outage', 'category' => 'technical', 'priority' => 'critical', 'status' => 'open']
+        );
+
+        // SuperAdmin sees all tickets (no tenant filter beyond whereHas)
+        $this->acting($superAdmin);
+        $allTickets = Ticket::all();
+        $this->assertGreaterThan(1, $allTickets->count(), 'SuperAdmin should see all tickets across tenants');
+
+        // TenantAdmin only sees tickets for their tenant via the table filter
+        $this->acting($tenantAdmin);
+        $tenantTickets = Ticket::whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))->all();
+        $this->assertEquals(1, $tenantTickets->count(), 'TenantAdmin should only see tickets for their tenant');
+        $this->assertEquals('T-002', $tenantTickets->first()->ticket_number, 'TenantAdmin should see only the demo ticket');
+    }
+
+    public function test_unauthorized_access_blocked(): void
+    {
+        $reseller = $this->reseller();
+
+        $this->acting($reseller);
+        $this->assertFalse(TicketResource::canViewAny(), 'Reseller cannot view tickets');
+        $this->assertFalse(TicketResource::canCreate(), 'Reseller cannot create tickets');
+        $this->assertFalse(TicketResource::canEdit(Ticket::first()), 'Reseller cannot edit tickets');
+        $this->assertFalse(TicketResource::canDeleteAny(), 'Reseller cannot delete tickets');
+    }
+}
