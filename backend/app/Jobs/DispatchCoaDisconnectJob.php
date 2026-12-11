@@ -16,7 +16,7 @@ use Throwable;
 
 class DispatchCoaDisconnectJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     public int $tries = 3;
 
@@ -24,7 +24,7 @@ class DispatchCoaDisconnectJob implements ShouldQueue
 
     public function __construct(
         public string $username,
-        public ?string $subscriberId = null,
+        public ?string $subscriberId,
         public int $tenantId
     ) {
         $this->onQueue('critical');

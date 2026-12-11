@@ -35,16 +35,18 @@ class SslCommerzWebhookController extends Controller
         // P0-05: Mandatory verify_sign signature verification — fail closed on unsigned IPNs.
         if ($verifySign === null || $verifySign === '') {
             Log::warning('SSLCOMMERZ IPN rejected: missing verify_sign', ['tran_id' => $tranId]);
+
             return response()->json([
                 'status' => 'rejected',
                 'error' => 'Missing SSLCOMMERZ verify_sign signature',
             ], 401);
         }
         if ($sslcommerzSecret === '' || ! hash_equals(
-                hash_hmac('sha256', json_encode($this->payloadForSignature($payload), JSON_THROW_ON_ERROR), $sslcommerzSecret),
-                $verifySign
-            )) {
+            hash_hmac('sha256', json_encode($this->payloadForSignature($payload), JSON_THROW_ON_ERROR), $sslcommerzSecret),
+            $verifySign
+        )) {
             Log::warning('SSLCOMMERZ IPN rejected: invalid verify_sign', ['tran_id' => $tranId]);
+
             return response()->json([
                 'status' => 'rejected',
                 'error' => 'Invalid SSLCOMMERZ verify_sign signature',
@@ -105,6 +107,7 @@ class SslCommerzWebhookController extends Controller
 
         if ($tenantId === null) {
             Log::error('SSLCOMMERZ IPN rejected: unable to resolve tenant', ['tran_id' => $tranId]);
+
             return response()->json([
                 'status' => 'rejected',
                 'error' => 'Unable to resolve tenant for transaction',
@@ -184,6 +187,7 @@ class SslCommerzWebhookController extends Controller
     {
         $signed = $payload;
         unset($signed['verify_sign'], $signed['signature']);
+
         return $signed;
     }
 }

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Log;
  */
 class PollNetworkDevicesJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     public function __construct(
         public int $tenantId

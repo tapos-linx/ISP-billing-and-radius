@@ -17,7 +17,7 @@ use Throwable;
 
 class ForceDisconnectSessionJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     public int $tries = 3;
 
@@ -25,9 +25,9 @@ class ForceDisconnectSessionJob implements ShouldQueue
 
     public function __construct(
         public string $username,
-        public ?string $subscriberId = null,
-        public ?string $reason = null,
-        public ?int $userId = null,
+        public ?string $subscriberId,
+        public ?string $reason,
+        public ?int $userId,
         public int $tenantId
     ) {
         $this->onQueue('critical');

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Log;
  */
 class IngestAccountingBatchToClickHouseJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     /**
      * The number of times the job may be attempted.

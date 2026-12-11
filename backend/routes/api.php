@@ -53,7 +53,10 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     })->middleware('throttle:public-api');
 
     // Gemini Progress Tracking & Audit Endpoint
-    Route::get('/gemini/audit-tracker', [AuditTrackerController::class, 'api'])->middleware('throttle:public-api');
+    // Gated behind config('features.gemini_audit') — default OFF for production safety
+    if (config('features.gemini_audit')) {
+        Route::get('/gemini/audit-tracker', [AuditTrackerController::class, 'api'])->middleware('throttle:public-api');
+    }
 
     // Fiber Prism Subscriber Portal Live Telemetry
     Route::get('/portal/status', [PortalDashboardController::class, 'status'])->middleware('throttle:public-api');

@@ -59,7 +59,7 @@ final class RotateMfsWebhookSecrets extends Command
 
         if (! $force && ! $dryRun) {
             if (! $this->confirm("  Rotate secret for {$gateway}?")) {
-                $this->line("  Skipped.");
+                $this->line('  Skipped.');
 
                 return;
             }
@@ -67,7 +67,7 @@ final class RotateMfsWebhookSecrets extends Command
 
         if ($dryRun) {
             $this->warn("  [DRY-RUN] Would write new secret to {$secretFile} and {$localSecretFile}");
-            $this->line("  New secret preview: " . substr($newSecret, 0, 8) . '...' . substr($newSecret, -4));
+            $this->line('  New secret preview: '.substr($newSecret, 0, 8).'...'.substr($newSecret, -4));
 
             return;
         }
@@ -91,7 +91,7 @@ final class RotateMfsWebhookSecrets extends Command
         }
 
         $envContent = File::get($envFile);
-        $envVar = strtoupper($gateway) . '_APP_SECRET';
+        $envVar = strtoupper($gateway).'_APP_SECRET';
 
         if (preg_match("/^{$envVar}=.*$/m", $envContent)) {
             $envContent = preg_replace(

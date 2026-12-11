@@ -20,7 +20,7 @@ use Throwable;
 
 class SendTransactionalNotificationJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     public int $tries = 3;
 
@@ -34,8 +34,8 @@ class SendTransactionalNotificationJob implements ShouldQueue
         public string $recipient,
         public string $templateCode,
         public string $content,
-        public ?string $subject = null,
-        public ?string $subscriberId = null,
+        public ?string $subject,
+        public ?string $subscriberId,
         public int $tenantId,
         public ?int $logId = null
     ) {

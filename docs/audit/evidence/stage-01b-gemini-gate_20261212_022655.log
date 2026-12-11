@@ -1,0 +1,32 @@
+Now let me check for the features config and the `.atl/` directory:
+Now I have a clear picture. Let me check the git status and start implementing the changes:
+Good, I can see the previous work has partially redacted the real IPs. Now let me implement the remaining tasks for Stage 01B. Let me start by ensuring `.atl/` and `*.tmp` are in `.gitignore`, then create the features config, gate the routes, and run Pint.
+Now let me gate the routes. First, the web route:
+Now gate the API route:
+Now let me verify the checklist file for any remaining real IPs/SSH ports:
+Good - the checklist is clean with only placeholder values (`203.0.113.10` and `PORT_8292`). Now let me run Laravel Pint:
+Good, mbstring is now enabled. Let me run Laravel Pint:
+Pint found many formatting issues. Let me fix them:
+Pint fixed all the files. Now let me verify the test passes:
+Pint passes now. Let me save the evidence:
+Now let me verify all the changes and create a summary. Let me check the current state:
+I notice the web.php lost some indentation for the hotspot routes. Let me fix that:
+I need to fix the structure - the hotspot routes got mixed into the auth group. Let me rewrite the file properly:
+Now let me verify the api.php is correct and run Pint again to confirm it passes:
+Now let me update the evidence file and verify all the changes:
+Good. The `.atl/` and `docs/audit/evidence/` are untracked (which is fine, they're new). Let me verify the gitignore is working for `.atl/` and `*.tmp`:
+Now let me create the concise summary. Let me verify the evidence file one more time:
+Now let me compose the < 200-word summary:
+**Stage 01B — Finish Security Hygiene & Gemini Route Gating: Summary**
+
+All tasks completed. Key outcomes:
+
+1. **Route gating**: `/gemini/audit` (web) and `/api/v1/gemini/audit-tracker` (API) now wrapped in `if (config('features.gemini_audit'))` conditional, defaulting to `false`. Created `backend/config/features.php` with `gemini_audit` key driven by `GEMINI_AUDIT_ENABLED` env var — production disables it by default.
+
+2. **Gitignore**: Added `.atl/` and `*.tmp` to `.gitignore` to prevent temp/skill-cache files from being tracked.
+
+3. **VIBE checklist verification**: `docs/VIBE_CODING_SDLC_CHECKLIST.md` contains only placeholder values (`203.0.113.10`, `PORT_8292`); no real public IPs or SSH ports exposed.
+
+4. **Laravel Pint**: Applied `--repair` to fix all formatting violations across 121 files. `--test` now passes cleanly. Evidence saved to `docs/audit/evidence/stage01-hygiene.txt`.
+
+< 200 words.

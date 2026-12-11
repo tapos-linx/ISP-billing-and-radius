@@ -27,8 +27,11 @@ Route::middleware(['auth'])->group(function (): void {
     Route::post('/self-care/2fa/toggle', [SelfCareController::class, 'toggleTwoFactor'])->name('self-care.2fa.toggle');
 
     // Gemini Audit Tracker & Progress Intelligence Console
-    Route::get('/gemini/audit', [AuditTrackerController::class, 'index'])->name('gemini.audit');
-    Route::get('/audit/progress', [AuditTrackerController::class, 'index'])->name('audit.progress');
+    // Gated behind config('features.gemini_audit') — default OFF for production safety
+    if (config('features.gemini_audit')) {
+        Route::get('/gemini/audit', [AuditTrackerController::class, 'index'])->name('gemini.audit');
+        Route::get('/audit/progress', [AuditTrackerController::class, 'index'])->name('audit.progress');
+    }
 
     // P0-1: NOC Command Console
     Route::get('/noc/dashboard', [NocConsoleController::class, 'dashboard'])->name('noc.dashboard');
@@ -39,6 +42,6 @@ Route::middleware(['auth'])->group(function (): void {
 /**
  * Release 2.1: Wi-Fi Hotspot Captive Portal & Reseller POS Printing (public).
  */
-    Route::get('/hotspot/login', [HotspotWebController::class, 'login'])->name('hotspot.login');
-    Route::get('/hotspot/print/{batchId}', [HotspotWebController::class, 'printBatch'])->name('hotspot.print');
-    Route::get('/hotspot/print-voucher/{code}', [HotspotWebController::class, 'printVoucher'])->name('hotspot.print.voucher');
+Route::get('/hotspot/login', [HotspotWebController::class, 'login'])->name('hotspot.login');
+Route::get('/hotspot/print/{batchId}', [HotspotWebController::class, 'printBatch'])->name('hotspot.print');
+Route::get('/hotspot/print-voucher/{code}', [HotspotWebController::class, 'printVoucher'])->name('hotspot.print.voucher');

@@ -9,8 +9,8 @@ use App\Services\Auth\TotpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -23,7 +23,6 @@ use Inertia\Response;
  */
 class SelfCareController extends Controller
 {
-
     public function index(Request $request): Response|JsonResponse
     {
         $subscriberId = $request->query('subscriber_id')
@@ -133,11 +132,13 @@ class SelfCareController extends Controller
 
         if (empty($secret)) {
             RateLimiter::hit($key, 60);
+
             return response()->json(['error' => 'No 2FA secret enrolled for this account.'], 422);
         }
 
         if (! TotpService::verify($secret, $validated['code'])) {
             RateLimiter::hit($key, 60);
+
             return response()->json(['error' => 'Invalid authentication code.'], 422);
         }
 
