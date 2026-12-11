@@ -1,0 +1,24 @@
+Now I have a clear picture of the conflicting claims. Let me create the two required documents.
+## Summary
+
+**Conflicts identified:** 8 documents claim **1M–10M** or **5M–10M** scale (PRD, BASELINE, STAGE_1, AUTHORITATIVE_ARCHITECTURE, openapi.yaml, etc.). Only `PERFORMANCE_BENCHMARK.md` has empirical evidence — tested **5,000 concurrent subscribers** (2,500 peak auth storm). The 50K+ production claim in `AUTHORITATIVE_ARCHITECTURE.md` Profile Matrix is also DESIGNED ONLY.
+
+**Created `docs/audit/CAPACITY_BENCHMARK_PLAN.md`** with:
+- Synthetic load scripts: k6 (API/webhooks), radperf/radclient (FreeRADIUS Auth+Acct+CoA at 900s interim ≈ 7.8K pps @ 7M), pgbench (Citus coordinator + workers), clickhouse-benchmark (IPDR ingest + forensic query), redis-benchmark (fast-path GET/SET)
+- 15 explicit pass/fail SLOs (p99 AAA latency, DB TPS, CoA DLQ drain, etc.)
+- 4-tier execution matrix (Baseline 5K → Tier 1 100K → Tier 2 1M → Tier 3 5M → Tier 4 10M)
+- All benchmarks marked **NOT VERIFIED** — no fabricated numbers
+
+**Created `docs/audit/HARDWARE_REQUIREMENTS.md`** sizing 3 tiers:
+| Component | 1M (150K concurrent) | 5M (750K) | 10M (1.5M) |
+|-----------|---------------------|-----------|------------|
+| Citus Workers | 4× r6i.4xlarge (2 TB NVMe) | 12× | 24× |
+| Redis Cluster | 6 shards × 3 = 18× r6g.xlarge | 54× | 108× |
+| FreeRADIUS | 4× c6i.2xlarge + 2 HAProxy | 12 + 4 | 24 + 8 |
+| ClickHouse | 3× r6i.4xlarge (4 TB) | 9× | 18× |
+| Laravel PHP-FPM | 6× c6i.2xlarge | 18× | 36× |
+| **Est. Monthly (AWS On-Demand)** | **~$22K** | **~$71K** | **~$141K** |
+
+**BTRC CGNAT storage math**: 1M → 3.15 TB (3×), 5M → 15.75 TB, 10M → 31.5 TB (730-day retention, 1,024 ports/sub, 80B compressed row).
+
+**All figures DESIGNED ONLY** — benchmark plan must execute Tier 1 (G1–G7 gates) before any tier is calibrated.
