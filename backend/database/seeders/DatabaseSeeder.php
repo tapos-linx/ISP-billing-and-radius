@@ -29,5 +29,8 @@ class DatabaseSeeder extends Seeder
 
         // Phase 7: Idempotent demo deployment seeder
         $this->call(DemoSeeder::class);
+
+        // Stage 07: Multi-Vendor DB Profiles
+        $this->call(VendorProfileSeeder::class);
     }
 }

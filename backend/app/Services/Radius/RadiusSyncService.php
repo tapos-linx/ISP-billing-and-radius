@@ -26,6 +26,14 @@ final class RadiusSyncService
     private const ACTIVE_POOL = 'pppoe_active_pool';
 
     /**
+     * Redis eviction policy tuning notes:
+     * - Sessions cache (radius:auth:*) -> use 'allkeys-lru' on dedicated Redis instance/db
+     * - Queue/cache (default) -> use 'noeviction' or 'volatile-lru' to protect job queues
+     * - For 7M sessions at 900s interim: ~7,778 interim updates/sec vs ~23,333 at 300s
+     * - Separate Redis clusters/databases for sessions vs queues to avoid eviction conflicts
+     */
+
+    /**
      * P2-03: radcheck password attribute written for FreeRADIUS 3.2.
      * {SSHA} hashes are verified by rlm_pap / Auth-Type System.
      */
@@ -159,11 +167,15 @@ final class RadiusSyncService
         try {
             $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $rateLimit, $framedPool);
 
+            // Get vendor-specific interim interval (default 900s, was 300s)
+            $multiVendorVsa = app(MultiVendorVsaService::class);
+            $interimInterval = $multiVendorVsa->getDefaultInterimInterval($vendorType);
+
             // Build cache payload with vendor-specific attributes
             $payload = [
                 'password' => $password,
                 'Framed-Pool' => $framedPool,
-                'Acct-Interim-Interval' => 300,
+                'Acct-Interim-Interval' => $interimInterval,
                 'vendor_type' => $vendorType,
             ];
 
