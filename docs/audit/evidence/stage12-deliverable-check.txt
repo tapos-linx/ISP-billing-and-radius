@@ -1,0 +1,17 @@
+total 192K
+-rw-r--r-- 1 root root  18K Dec 12 03:49 CAPACITY_BENCHMARK_PLAN.md
+-rw-r--r-- 1 root root 8.1K Dec 12 00:18 COMPLETE_CARRIER_PRODUCTION_REPORT.md
+-rw-r--r-- 1 root root 7.4K Dec 12 03:34 DATABASE_ARCHITECTURE_AUDIT.md
+-rw-r--r-- 1 root root 4.4K Dec 12 02:48 DEMO_DEPLOYMENT_GUIDE.md
+-rw-r--r-- 1 root root  20K Dec 12 03:56 DISASTER_RECOVERY_RUNBOOK.md
+-rw-r--r-- 1 root root 6.2K Dec 12 00:18 GEMINI_AUDIT_INDEX.md
+-rw-r--r-- 1 root root 6.9K Dec 12 04:01 GUI_MENU_FUNCTIONAL_AUDIT.csv
+-rw-r--r-- 1 root root  17K Dec 12 03:51 HARDWARE_REQUIREMENTS.md
+-rw-r--r-- 1 root root  15K Dec 12 04:03 MASTER_ENTERPRISE_AUDIT.md
+-rw-r--r-- 1 root root 7.9K Dec 12 00:18 MASTER_REPOSITORY_AUDIT.md
+-rw-r--r-- 1 root root  17K Dec 12 03:43 MULTI_TENANT_SECURITY_AUDIT.md
+-rw-r--r-- 1 root root 1.1K Dec 12 03:38 MULTI_VENDOR_INTEROPERABILITY_MATRIX.csv
+-rw-r--r-- 1 root root 5.6K Dec 12 03:58 PRIORITIZED_REMEDIATION_ROADMAP.md
+-rw-r--r-- 1 root root  16K Dec 12 03:54 PRODUCTION_DEPLOYMENT_GUIDE.md
+-rw-r--r-- 1 root root 9.1K Dec 12 04:01 REPOSITORY_FILE_INVENTORY.md
+drwxr-xr-x 2 root root 4.0K Dec 12 04:08 evidence
