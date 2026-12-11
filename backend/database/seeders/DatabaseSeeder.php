@@ -26,5 +26,8 @@ class DatabaseSeeder extends Seeder
 
         // Seed the Customer Demo User (restricted read/preview access)
         $this->call(DemoUserSeeder::class);
+
+        // Phase 7: Idempotent demo deployment seeder
+        $this->call(DemoSeeder::class);
     }
 }

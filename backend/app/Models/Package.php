@@ -42,6 +42,7 @@ class Package extends Model
         'validity_days',
         'data_limit_gb',
         'description',
+        'vat_rate_percent',
         'created_at',
     ];
 
@@ -52,6 +53,7 @@ class Package extends Model
             'price_bdt' => 'decimal:2',
             'validity_days' => 'integer',
             'data_limit_gb' => 'integer',
+            'vat_rate_percent' => 'decimal:2',
             'created_at' => 'datetime',
         ];
     }
