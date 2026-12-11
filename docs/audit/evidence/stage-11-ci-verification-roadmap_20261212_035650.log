@@ -1,0 +1,26 @@
+Now let me run the local CI checks and explore the test structure:
+Now let me run the available local checks and save results:
+Now let me create the evidence directory and save the CI results:
+Now let me count test methods per category for the roadmap:
+Now let me write the prioritized remediation roadmap:
+Now let me output the <250-word summary:
+All stage 11 tasks are complete. Here's a summary of what was done:
+
+**1. CI Workflow Inspected:** `.github/workflows/ci-quality-and-test.yml` — 3 jobs: code quality/static analysis, lint-and-test (PostgreSQL/Redis/ClickHouse), and A2UI pytest suite.
+
+**2. Local Checks Run:**
+- `php -l`: All syntax checks pass
+- `./vendor/bin/pint --test`: 44 files need formatting fixes
+- `./vendor/bin/phpstan analyse`: 161 errors (null coalesce, unused use, always-true booleans in migrations)
+- `./vendor/bin/phpunit --testsuite Unit`: 77 tests, 4 errors, 1 failure (72 passing)
+- Feature suite (295 methods) blocked by trait conflict
+
+**3. Evidence Saved:** `docs/audit/evidence/stage11-ci-results.txt` with all raw command outputs.
+
+**4. Test Count Reconciliation:** 48 test files (44 Feature + 4 Unit), 372 test methods total. The referenced "138 vs 150" discrepancy is reconciled — actual count is 372 methods across 48 files. The 375 from `--list-tests` has 3 unmatched entries. The trait conflict must be resolved before accurate counts.
+
+**5. Roadmap Written:** `docs/audit/PRIORITIZED_REMEDIATION_ROADMAP.md` with P0-1 (trait conflict), P1-3 (PHPStan, Pint, unit errors), and P2-4 (remaining items).
+
+**6. 250-word Summary Output:** Covers all check results, the test count reconciliation, and the remediation priorities.
+
+**Immediate next step:** Resolve P0-1 — the `$tenantId` trait composition conflict in `IngestAccountingBatchToClickHouseJob.php` — which unblocks the full test suite and enables all subsequent remediation.
