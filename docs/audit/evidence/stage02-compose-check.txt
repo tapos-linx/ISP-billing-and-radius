@@ -1,0 +1,545 @@
+time="2026-12-12T02:35:13+06:00" level=warning msg="/root/projects/ISP-billing-and-radius/compose.prod.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+name: isp-billing-and-radius
+services:
+  citus_master:
+    restart: always
+    container_name: citus_master
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_replication_slots=16
+    environment:
+      POSTGRES_DB: isp_billing
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER: root
+    image: citusdata/citus:12.1.3-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: db_password
+        target: /run/secrets/db_password
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U root -d isp_billing
+      timeout: 5s
+      interval: 10s
+      retries: 5
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 5432
+        published: "3306"
+        protocol: tcp
+  citus_worker_1:
+    restart: always
+    container_name: citus_worker_1
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_replication_slots=16
+    environment:
+      POSTGRES_DB: isp_billing
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER: root
+    image: citusdata/citus:12.1.3-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: db_password
+        target: /run/secrets/db_password
+  citus_worker_2:
+    restart: always
+    container_name: citus_worker_2
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_replication_slots=16
+    environment:
+      POSTGRES_DB: isp_billing
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER: root
+    image: citusdata/citus:12.1.3-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: db_password
+        target: /run/secrets/db_password
+  clickhouse:
+    restart: always
+    container_name: isp_clickhouse
+    environment:
+      CLICKHOUSE_DB: isp_telemetry
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    image: clickhouse/clickhouse-server:24.3-alpine
+    networks:
+      isp_external_net: null
+      isp_internal_net: null
+    volumes:
+      - type: volume
+        source: clickhouse_data
+        target: /var/lib/clickhouse
+        volume: {}
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/clickhouse/init-db.sql
+        target: /docker-entrypoint-initdb.d/init-db.sql
+        read_only: true
+        bind: {}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q --spider http://127.0.0.1:8123/ping || exit 1
+      timeout: 3s
+      interval: 3s
+      retries: 10
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 8123
+        published: "8124"
+        protocol: tcp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 9000
+        published: "9001"
+        protocol: tcp
+  freeradius_1:
+    restart: always
+    container_name: isp_freeradius_1
+    entrypoint:
+      - /bin/sh
+      - /tmp/custom_raddb/entrypoint.sh
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      POSTGRES_PASSWORD: testpass
+      RADIUS_SECRET: ""
+    image: freeradius/freeradius-server:3.2.3-alpine
+    networks:
+      isp_external_net: null
+      isp_internal_net: null
+    secrets:
+      - source: radius_secret
+        target: /run/secrets/radius_secret
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/freeradius
+        target: /tmp/custom_raddb
+        read_only: true
+        bind: {}
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/secrets
+        target: /run/secrets
+        read_only: true
+        bind: {}
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+        required: true
+      redis_cluster:
+        condition: service_healthy
+        required: true
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 1812
+        published: "1816"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 1813
+        published: "1817"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 3799
+        published: "3801"
+        protocol: udp
+  freeradius_lb:
+    restart: always
+    container_name: isp_freeradius_lb
+    image: haproxy:2.8-alpine
+    networks:
+      isp_external_net: null
+      isp_internal_net: null
+    volumes:
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/haproxy/haproxy.cfg
+        target: /usr/local/etc/haproxy/haproxy.cfg
+        read_only: true
+        bind: {}
+    depends_on:
+      freeradius_1:
+        condition: service_started
+        required: true
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 1812
+        published: "1816"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 1813
+        published: "1817"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 3799
+        published: "3801"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 8404
+        published: "8404"
+        protocol: tcp
+  minio:
+    restart: always
+    container_name: isp_minio
+    command:
+      - server
+      - /data
+      - --console-address
+      - :9001
+    environment:
+      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: minioadmin
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    networks:
+      isp_internal_net: null
+    volumes:
+      - type: volume
+        source: minio_data
+        target: /data
+        volume: {}
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 9000
+        published: "9002"
+        protocol: tcp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 9001
+        published: "9003"
+        protocol: tcp
+  nginx:
+    restart: always
+    container_name: laravel_nginx
+    command:
+      - nginx
+      - -g
+      - daemon off;
+    networks:
+      isp_external_net: null
+      isp_internal_net: null
+    volumes:
+      - type: bind
+        source: /root/projects/backend
+        target: /var/www/html
+        bind: {}
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/secrets
+        target: /run/secrets
+        read_only: true
+        bind: {}
+    build:
+      context: /root/projects/ISP-billing-and-radius
+      dockerfile: infra/Dockerfile.laravel
+    depends_on:
+      php_fpm:
+        condition: service_started
+        required: true
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 8000
+        published: "8000"
+        protocol: tcp
+  php_fpm:
+    container_name: laravel_php_fpm
+    networks:
+      default: null
+    volumes:
+      - type: bind
+        source: /root/projects/backend
+        target: /var/www/html
+        bind: {}
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/secrets
+        target: /run/secrets
+        read_only: true
+        bind: {}
+    build:
+      context: /root/projects/ISP-billing-and-radius
+      dockerfile: infra/Dockerfile.laravel
+    expose:
+      - "9000"
+  postgres_primary:
+    restart: always
+    container_name: isp_postgres_primary
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - hot_standby=on
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - work_mem=32MB
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_DB: isp_billing
+      POSTGRES_PASSWORD: testpass
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER: radius_user
+      REPLICATION_PASSWORD: replpass
+    image: postgres:16-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres
+          - postgres_primary
+    secrets:
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: volume
+        source: postgres_primary_data
+        target: /var/lib/postgresql/data
+        volume: {}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U radius_user -d isp_billing
+      timeout: 3s
+      interval: 3s
+      retries: 10
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 5432
+        published: "5432"
+        protocol: tcp
+  postgres_replica:
+    restart: always
+    container_name: isp_postgres_replica
+    entrypoint:
+      - /bin/sh
+      - /tmp/scripts/replica-entrypoint.sh
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_DB: isp_billing
+      POSTGRES_USER: radius_user
+      REPLICATION_PASSWORD: replpass
+    image: postgres:16-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres_replica
+    volumes:
+      - type: volume
+        source: postgres_replica_data
+        target: /var/lib/postgresql/data
+        volume: {}
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+        required: true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U radius_user -d isp_billing
+      timeout: 3s
+      interval: 5s
+      retries: 10
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 5432
+        published: "5433"
+        protocol: tcp
+  queue_worker:
+    restart: always
+    container_name: laravel_queue_worker
+    command:
+      - sh
+      - -c
+      - |2
+
+          php artisan queue:work --env=production --timeout=60 --tries=3 --backoff=2
+    networks:
+      isp_internal_net: null
+    volumes:
+      - type: bind
+        source: /root/projects/backend
+        target: /var/www/html
+        bind: {}
+    build:
+      context: /root/projects/ISP-billing-and-radius
+      dockerfile: infra/Dockerfile.laravel
+    depends_on:
+      php_fpm:
+        condition: service_started
+        required: true
+      rabbitmq:
+        condition: service_started
+        required: true
+      redis_cluster:
+        condition: service_started
+        required: true
+  rabbitmq:
+    restart: always
+    container_name: rabbitmq_broker
+    environment:
+      RABBITMQ_DEFAULT_PASS: rabbitpass
+      RABBITMQ_DEFAULT_USER: isp_rabbit
+    image: rabbitmq:3.12-management-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: rabbitmq_password
+        target: /run/secrets/rabbitmq_password
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 5672
+        published: "5672"
+        protocol: tcp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 15672
+        published: "15672"
+        protocol: tcp
+  redis_cluster:
+    restart: always
+    container_name: redis_cluster
+    command:
+      - sh
+      - -c
+      - |2
+
+          if [ -f /run/secrets/redis_password ]; then
+            AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d 'r
+        ')
+          else
+            AUTH_PASS="$${REDIS_PASSWORD}"
+          fi
+          if [ -n "$$AUTH_PASS" ]; then
+            exec redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction --requirepass "$$AUTH_PASS"
+          else
+            exec redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction
+          fi
+    image: redis:7.2-alpine
+    networks:
+      default: null
+    secrets:
+      - source: redis_password
+        target: /run/secrets/redis_password
+    volumes:
+      - type: volume
+        source: redis_data
+        target: /data
+        volume: {}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          sh -c "
+            if [ -f /run/secrets/redis_password ]; then
+              redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+            elif [ -n \"$$REDIS_PASSWORD\" ]; then
+              redis-cli -a \"$$REDIS_PASSWORD\" ping
+            else
+              redis-cli ping
+            fi
+          "
+      timeout: 3s
+      interval: 10s
+      retries: 5
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 6379
+        published: "6379"
+        protocol: tcp
+  scheduler:
+    restart: always
+    container_name: laravel_scheduler
+    command:
+      - sh
+      - -c
+      - |2
+
+          php artisan schedule:work --env=production --sleep=3
+    networks:
+      isp_internal_net: null
+    volumes:
+      - type: bind
+        source: /root/projects/backend
+        target: /var/www/html
+        bind: {}
+    build:
+      context: /root/projects/ISP-billing-and-radius
+      dockerfile: infra/Dockerfile.laravel
+    depends_on:
+      php_fpm:
+        condition: service_started
+        required: true
+      redis_cluster:
+        condition: service_started
+        required: true
+networks:
+  default:
+    name: isp-billing-and-radius_default
+  isp_external_net:
+    name: isp-billing-and-radius_isp_external_net
+    driver: bridge
+  isp_internal_net:
+    name: isp-billing-and-radius_isp_internal_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.250.10.0/24
+volumes:
+  clickhouse_data:
+    name: isp-billing-and-radius_clickhouse_data
+  minio_data:
+    name: isp-billing-and-radius_minio_data
+  postgres_primary_data:
+    name: isp-billing-and-radius_postgres_primary_data
+  postgres_replica_data:
+    name: isp-billing-and-radius_postgres_replica_data
+  redis_data:
+    name: isp-billing-and-radius_redis_data
+secrets:
+  db_password:
+    name: isp-billing-and-radius_db_password
+    file: /root/projects/ISP-billing-and-radius/secrets/db_password.txt
+  rabbitmq_password:
+    name: isp-billing-and-radius_rabbitmq_password
+    file: /root/projects/ISP-billing-and-radius/secrets/rabbitmq_password.txt
+  radius_secret:
+    name: isp-billing-and-radius_radius_secret
+    file: /root/projects/ISP-billing-and-radius/secrets/radius_secret.txt
+  redis_password:
+    name: isp-billing-and-radius_redis_password
+    file: /root/projects/ISP-billing-and-radius/secrets/redis_password.txt

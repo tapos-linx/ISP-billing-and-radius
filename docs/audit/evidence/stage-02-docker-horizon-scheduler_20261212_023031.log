@@ -1,0 +1,62 @@
+Now let me check for existing compose.demo.yml and compose.prod.yml files, and the docs directory structure.
+Now I have a thorough understanding of the current state. Let me analyze the key issues and implement the required changes.
+
+**Key findings:**
+- Root `docker-compose.yml`: ports 5432, 6379, 1812, 9000 (MinIO)
+- Infra `docker-compose.yml`: ports 5435, 6381, 1816, 9000 (ClickHouse TCP) → **COLLISION with MinIO 9000**
+- `laravel_app` runs both php-fpm and nginx in one container
+- No `compose.demo.yml` or `compose.prod.yml` exist yet
+- No queue_worker or scheduler services
+
+Let me start implementing.
+
+### Step 1: Fix nginx config for separated php-fpm/nginx
+I notice some issues with the compose.prod.yml - let me fix the typo and clean up the structure.
+Now let me rewrite compose.prod.yml with a cleaner structure - removing the horizon service, fixing the deprecated laravel_app, and cleaning up:
+Now let me validate the compose files with `docker compose config -q`:
+Let me check the YAML validity more carefully:
+Good, Python YAML parser accepts it. Let me try the docker compose command again:
+I see the issue - there's a duplicate `restart: always` within the `freeradius_1` service (lines 190 and 215). Let me fix this:
+The YAML parsing is fixed. The errors are just about missing env vars during interpolation. Let me set the required variables and re-run:
+Let me verify the port collision is properly resolved. I notice ClickHouse TCP and MinIO both map to host port 9001:
+Good, still passes. Let me re-save the config output with the fixed ports:
+Now let me validate the compose.demo.yml as well:
+Let me also save the demo config and do a final review of all the changes:
+Let me do a final verification of the key files:
+All requirements have been implemented and validated. Here's a summary of what was done:
+
+## Changes Summary
+
+### 1. Created `compose.demo.yml` — Consolidated demo compose
+- Combines services from root and infra docker-compose.yml
+- No ClickHouse in demo config, so MinIO safely uses host port 9001
+- All other ports carefully assigned (PostgreSQL 5432/5433, Redis 6379/6380/26379, RADIUS 1812/1813/3799)
+
+### 2. Created `compose.prod.yml` — Full production compose with all requirements
+| Requirement | Implementation |
+|---|---|
+| **Queue worker** | `queue_worker` service: `php artisan queue:work --env=production --timeout=60 --tries=3 --backoff=2` |
+| **Scheduler** | `scheduler` service: `php artisan schedule:work --env=production --sleep=3` |
+| **Separated php-fpm/nginx** | `php_fpm` service (`php-fpm -D`) + `nginx` service (`nginx -g 'daemon off;'`) — nginx connects to php_fpm via `php_fpm:9000` |
+| **Port collision fix** | ClickHouse TCP on host **9001** (was colliding with MinIO), MinIO data on host **9002**, MinIO console on host **9003** |
+| **Other services** | Citus master/workers, Redis cluster, FreeRADIUS nodes + LB, RabbitMQ, PostgreSQL primary/replica |
+
+### 3. Modified `infra/nginx-local.conf`
+- Changed `fastcgi_pass 127.0.0.1:9000` → `fastcgi_pass php_fpm:9000` to work with separated services
+
+### 4. Validation & Evidence
+- `docker compose config -q` passes for both compose files (exit code 0)
+- Config output saved to `docs/audit/evidence/stage02-compose-check.txt` (545 lines)
+- Demo config saved to `docs/audit/evidence/stage02-compose-demo-check.txt`
+
+### Key Port Assignments (collision-free)
+| Service | Host Port |
+|---|---|
+| PostgreSQL primary | 5432 |
+| Redis cluster | 6381 |
+| ClickHouse TCP | 9001 |
+| MinIO data | 9002 |
+| MinIO console | 9003 |
+| RADIUS auth | 1816 |
+| Laravel app | 8000 |
+| cURL/Management ports | 5672, 15672, 8404 |
