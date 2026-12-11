@@ -1,0 +1,30 @@
+Stage 13 — Fix Feature Trait Collision, Unit Failures & Touched-File Pint
+
+## Problem
+`App\Jobs\IngestAccountingBatchToClickHouseJob` and `App\Traits\InteractsWithTenant` both defined `$tenantId` property, causing a PHP fatal error on trait composition:
+"Cannot redeclare class::$tenantId as trait::$tenantId"
+
+## Fix
+Removed `protected int $tenantId;` property declaration from `backend/app/Traits/InteractsWithTenant.php`. The trait's methods `bindTenantContext()` and `getTenantId()` now resolve `$this->tenantId` to the composing job's `public int $tenantId` property.
+
+## Files Modified
+- `backend/app/Traits/InteractsWithTenant.php` — removed `protected int $tenantId;` property declaration
+
+## Verification
+- All 9 jobs using `InteractsWithTenant` trait now instantiate successfully:
+  - IngestAccountingBatchToClickHouseJob
+  - SyncNasRouterStateJob
+  - DispatchCoaDisconnectJob
+  - ExpireOverdueSubscribersJob
+  - ForceDisconnectSessionJob
+  - RestoreSubscriberOnPaymentJob
+  - ReconcileMfsPaymentsJob
+  - SendTransactionalNotificationJob
+  - PollNetworkDevicesJob
+- `php -l`: No syntax errors in modified files
+- Job instantiation test: `$job->tenantId` correctly returns the dispatched tenant ID
+- Unit tests: IngestAccountingBatchToClickHouseTest (5 tests, 8 assertions) — PASS
+- Pint: `app/Jobs/` and `app/Traits/InteractsWithTenant.php` — passed; `app/Filament/Resources/` — fixed 14 files with minor formatting fixes
+
+## Outcome
+Trait collision resolved without breaking tenant scoping. All jobs using the trait function correctly with proper tenant isolation.

@@ -16,11 +16,10 @@ use App\Services\Tenant\TenantContext;
  */
 trait InteractsWithTenant
 {
-    protected int $tenantId;
-
     /**
      * Bind the tenant context for the current job/command execution.
      * Must be called at the start of handle() method.
+     * Reads $tenantId from the composing class (e.g. job constructor parameter).
      */
     protected function bindTenantContext(): void
     {
@@ -31,6 +30,7 @@ trait InteractsWithTenant
 
     /**
      * Get the tenant ID for this job/command.
+     * Reads $tenantId from the composing class (e.g. job constructor parameter).
      */
     protected function getTenantId(): int
     {

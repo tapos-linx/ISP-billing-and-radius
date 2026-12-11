@@ -6,7 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PaymentResource\Pages;
 use App\Models\Payment;
-use App\Services\Rbac\RbacService;
+use App\Models\Tenant;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Select;
@@ -76,7 +76,7 @@ class PaymentResource extends Resource
 
                             Select::make('tenant_id')
                                 ->label('Tenant')
-                                ->options(\App\Models\Tenant::all()->pluck('name', 'id'))
+                                ->options(Tenant::all()->pluck('name', 'id'))
                                 ->searchable()
                                 ->preload()
                                 ->required(),
