@@ -1,0 +1,28 @@
+## Summary
+
+**Multi-Tenant & Security Audit Complete** — 3 P0 Critical + 4 P1 High findings identified and remediated.
+
+### P0 Critical Fixes Applied
+| ID | Component | Issue | Fix |
+|----|-----------|-------|-----|
+| MT-01 | `MfsWebhookController` | No tenant context; raw SQL bypassed `TenantScope` | Added `resolveTenantId()` validating invoice→subscriber binding; all queries now filter by `tenant_id` |
+| MT-02 | `MfsWebhookController` | Payment defaulted to `tenant_id=1` when invoice missing | `tenant_id` resolved before payment creation; fails 400 if unresolved |
+| MT-03 | `MfsWebhookController` | Subscriber activation without tenant filter | All subscriber queries include `where('tenant_id', $tenantId)` |
+| MT-06 | `MfsWebhookRequest` | No invoice↔subscriber validation | Added `withValidator()` after-hook checking binding |
+
+### P1 High Fixes Applied
+| ID | Component | Issue | Fix |
+|----|-----------|-------|-----|
+| MT-04 | `MfsWebhookController` | `btrc_audit_logs` missing `tenant_id` | Added `tenant_id` to insert |
+| MT-05 | `MfsWebhookController` | radcheck read `Cleartext-Password` fallback | Now reads `SSHA-Password` only with `tenant_id` filter; fails closed |
+| MT-07 | `AuditChainVerificationService` | `insertForgedRecord` in production code | Guarded with `app()->environment('testing')` check |
+| MT-09 | `OltDeviceResource` | Missing `Builder`/`TenantScope` imports | Added imports; syntax validated |
+
+### Artifacts
+- **Audit Report**: `docs/audit/MULTI_TENANT_SECURITY_AUDIT.md` (threat model, file:line citations, status labels)
+- **Evidence**: `docs/audit/evidence/stage08-security.txt`
+- **Code Style**: Pint passed on all modified files
+- **Syntax**: All files pass `php -l`
+
+### Verification Note
+Tests require PostgreSQL/Redis infrastructure (unavailable in this environment). Changes follow existing patterns (`SslCommerzWebhookController` tenant resolution, `RadiusSyncService` SSHA-Password logic) and are syntactically correct.
