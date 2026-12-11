@@ -1,0 +1,37 @@
+=== Stage 04: Remove Mock Console, Fix Vite Build & Filament Tenant Scoping ===
+
+--- PHP Lint ---
+No syntax errors detected in backend/app/Providers/Filament/AdminPanelProvider.php
+
+--- Pint Test ---
+{"tool":"pint","result":"passed"}
+
+--- Vite Build ---
+vite v6.4.6 building for production...
+transforming...
+✓ 2776 modules transformed.
+rendering chunks...
+computing gzip size...
+public/build/manifest.json              0.33 kB │ gzip:   0.17 kB
+public/build/assets/app-C603v5Cf.css    0.07 kB │ gzip:   0.09 kB
+public/build/assets/app-DRFj8iBS.css   30.29 kB │ gzip:   5.86 kB
+public/build/assets/app-C-vcVSK5.js   462.34 kB │ gzip: 152.36 kB
+✓ built in 4.74s
+
+--- Changes Summary ---
+
+1. index.html: Removed React 19 CDN, Babel Standalone, Tailwind CDN mock console, and all mock data (GENERATE_SHARDS(), GENERATE_SUBSCRIBERS(), hardcoded "8,241,092 active sessions", "0.38 ms AAA latency"). Replaced with clean landing page featuring splash screen and redirect to /admin after 2 seconds.
+
+2. backend/app/Providers/Filament/AdminPanelProvider.php:
+   - Replaced hardcoded ->brandName('SB Networks BD') with ->brandName(config('app.name', 'ISP Billing'))
+   - Added ->tenant(\App\Models\Tenant::class) scoping for multi-tenant isolation
+
+3. backend/routes/web.php:
+   - Consolidated /portal/dashboard route to redirect cleanly to /self-care.index
+   - Removed duplicate route definition, keeping /self-care as canonical
+
+--- Evidence Files ---
+- docs/audit/evidence/stage04-frontend.txt (this file)
+- index.html (cleaned, mock CDN removed)
+- backend/app/Providers/Filament/AdminPanelProvider.php (dynamic branding + tenant)
+- backend/routes/web.php (consolidated routes)

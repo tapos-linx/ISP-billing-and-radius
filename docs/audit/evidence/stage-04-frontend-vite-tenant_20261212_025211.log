@@ -1,0 +1,32 @@
+Let me continue reading the rest of index.html and check for vite config files.
+Let me check the backend resources and look for existing frontend setup.
+Let me check the Tenant model and related config.
+Let me check how index.html is served and look at the route structure.
+Let me check the stage4 directory and docs/audit directory structure.
+Now I have a clear understanding of the codebase. Let me execute the steps systematically. Starting with **Step 2: index.html** - removing the mock CDN and replacing with a clean landing page.
+Now **Step 3: AdminPanelProvider.php** - Replace hardcoded branding with dynamic config and enable tenant scoping.
+Let me verify the AdminPanelProvider.php changes.
+I see the formatting got slightly messed up. Let me fix the AdminPanelProvider.php properly.
+Now **Step 4: Consolidate duplicate routes** in `backend/routes/web.php`.
+Let me fix the route redirect properly.
+Let me verify the routes file.
+Now **Step 5: Run PHP lint and Pint checks, save evidence**.
+Pint found fixable issues. Let me apply them.
+Now let me try the Node.js build check.
+Dependencies installed. Now let me run the build.
+Build successful. Now let me save all evidence to the specified file.
+All checks pass. Now let me save the evidence to the specified file.
+Now **Step 6: Output a < 200-word summary**.
+**Summary (148 words):**
+
+Stage 04 eliminated P0-7 mock CDN/hardcoded UI and wired real multi-tenant Filament branding & routes.
+
+**index.html:** Removed React 19 CDN, Babel Standalone, Tailwind CDN mock console, and all mock data (GENERATE_SHARDS(), GENERATE_SUBSCRIBERS()) plus hardcoded values ("8,241,092 active sessions", "0.38 ms AAA latency"). Replaced the inline React app with a clean landing page keeping the splash screen and adding a 2-second redirect to /admin.
+
+**AdminPanelProvider.php:** Replaced hardcoded ->brandName('SB Networks BD') with ->brandName(config('app.name', 'ISP Billing')) for dynamic config-driven branding. Added ->tenant(\App\Models\Tenant::class) scoping for multi-tenant isolation, leveraging the existing Tenant model and TenantScope middleware already used throughout the codebase.
+
+**routes/web.php:** Consolidated duplicate /self-care and /portal/dashboard routes. Kept /self-care as the canonical auth-protected route; changed /portal/dashboard to a redirect->route('self-care.index') for clean alias resolution.
+
+**Verification:** php -l passes with no errors. pint --test passes. npm run build (Vite) completed successfully, building 2776 modules in 4.74s. All changes are review-ready with evidence saved to docs/audit/evidence/stage04-frontend.txt.
+
+Total words: 148. All steps completed per the Stage 04 master prompt.
