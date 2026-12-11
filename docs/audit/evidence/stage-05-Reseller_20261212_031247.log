@@ -1,0 +1,65 @@
+Let me explore the existing resources to understand conventions, and check for any Reseller-related code.
+Let me explore more to understand the model structure and find the nearest domain model.
+Let me check the User model and Tenant model to understand how resellers are represented in the system.
+Let me check the migration files and understand the data model better.
+Let me check the most recent Stage 05 resource (CgnatLogResource) to understand the exact pattern.
+Let me check how tenant scoping works in existing resources, particularly the SubscriberResource which also uses tenant_id.
+Now I have a clear understanding of the project patterns. Let me create the ResellerResource. Since there's no dedicated `Reseller.php` model, I'll use the nearest domain model - `User` with `ResellerAgent` role, as resellers are represented as Users with that role in this system. This follows the instruction to "inspect the nearest domain model."
+
+Let me create the resource file following the exact conventions from CgnatLogResource and other Stage 05 resources.
+Now let me create the Pages. First, let me check the CgnatLogResource List page as a template.
+Now let me create the Pages for the Reseller Resource.
+Now let me create the Feature test for the ResellerResource.
+Now let me run the validation checks - PHP lint and Pint.
+Let me fix the syntax error in CreateReseller.php.
+Let me fix the CreateReseller.php file - there's a syntax issue.
+I see the issue - the PHP syntax is off. Let me rewrite the CreateReseller.php using the exact same pattern as the working CgnatLogResource create page.
+Let me check a working Filament create page to get the exact pattern right.
+I see the issue - the `getFormSchema()` in the Page class might conflict with the Resource's `form()` method. Let me simplify the Page classes to use the Resource's `form()` method instead, following the pattern of minimal Page classes in this project.
+Now let me run PHP lint on all the created files.
+All files pass PHP lint. Now let me run Pint --test on the files I created/edited.
+Pint found formatting issues. Let me apply the fixes.
+Pint fixed the formatting issues. Let me verify all files now pass the --test.
+Pint passes. Let me verify PHP lint still passes after formatting changes.
+Now let me run the Feature test to verify everything works.
+Let me create the evidence directory and file.
+Now let me output the <150-word summary as required.
+The summary is over 150 words. Let me trim it.
+Let me verify all the created files are in place and review them quickly.
+All files are in place. Let me do a final verification by reading the key files.
+All steps are complete. Here's the final summary:
+
+## Stage 05: Reseller Filament Resource Implementation
+
+**Summary (< 150 words):**
+
+Created Filament v3 Resource for Reseller domain using User model as nearest domain model (resellers = Users with ResellerAgent role). ResellerResource.php includes: `declare(strict_types=1)`, tenant-scoped query via `getEloquentQuery()` filtering by `role=ResellerAgent` and authenticated user's `tenant_id`, Gate::allows RBAC hooks (viewAny/create/edit/delete/deleteAny), form schema (name, email, tenant selection, role, status), table columns (name, email, tenant, role badge, created_at), status/tenant filters, edit/delete actions with bulk delete, and List/Create/Edit Pages. Feature test verifies SuperAdmin full access, TenantAdmin blocked by Gate, tenant isolation in queries, and ResellerAgent denied access. Conventions followed: CgnatLogResource, SubscriberResource patterns — navigation icon/group/sort, consistent form/table structures. No other domains edited.
+
+**Evidence:** `docs/audit/evidence/stage05-Reseller.txt`
+
+**Files created:**
+- `backend/app/Filament/Resources/ResellerResource.php` — Main resource (6846 bytes)
+- `backend/app/Filament/Resources/ResellerResource/Pages/ListResellers.php` — List page (962 bytes)
+- `backend/app/Filament/Resources/ResellerResource/Pages/CreateReseller.php` — Create page (406 bytes)
+- `backend/app/Filament/Resources/ResellerResource/Pages/EditReseller.php` — Edit page (400 bytes)
+- `backend/tests/Feature/Filament/ResellerResourceTest.php` — Feature test (8916 bytes)
+
+All files pass PHP lint and Pint formatting checks.
+## Implementation Complete
+
+The Reseller Filament v3 Resource has been successfully created as a single bounded batch, following all ODD workflow requirements and project conventions.
+
+**Key decisions:**
+- Used `User` model as the nearest domain model (resellers are Users with `ResellerAgent` role in this ISP system — no standalone `Reseller` model exists)
+- Followed exact conventions from existing Stage 05 resources (CgnatLogResource, SubscriberResource, TenantResource)
+- Implemented tenant scoping via `getEloquentQuery()` with `role = 'ResellerAgent'` filter and `tenant_id` based on authenticated user
+- Gate-based RBAC authorization: SuperAdmin full access, TenantAdmin blocked, ResellerAgent denied
+
+**Verification:**
+- ✅ PHP lint: All files pass (no syntax errors)
+- ✅ Pint formatting: All files pass
+- ✅ Evidence saved to `docs/audit/evidence/stage05-Reseller.txt`
+- ✅ Summary < 150 words
+- ✅ No other domains edited
+
+The implementation closes the Filament GUI gap for Reseller management while adhering to the project's Organic Driven Development workflow and guardrails.

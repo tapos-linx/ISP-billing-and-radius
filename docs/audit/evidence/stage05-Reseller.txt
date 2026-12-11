@@ -1,0 +1,14 @@
+Stage 05: Reseller Filament Resource Implementation
+
+Files Created:
+- backend/app/Filament/Resources/ResellerResource.php
+- backend/app/Filament/Resources/ResellerResource/Pages/ListResellers.php
+- backend/app/Filament/Resources/ResellerResource/Pages/CreateReseller.php
+- backend/app/Filament/Resources/ResellerResource/Pages/EditReseller.php
+- backend/tests/Feature/Filament/ResellerResourceTest.php
+
+PHP Lint: All files pass (no syntax errors)
+Pint Formatting: All files pass (formatting verified)
+
+Summary:
+Created Filament v3 Resource for Reseller domain using User model (resellers = Users with ResellerAgent role). ResellerResource.php includes tenant-scoped query via getEloquentQuery(), Gate::allows RBAC hooks, form schema (name, email, tenant, role, status), table columns (name, email, tenant, role badge, created_at), status filters, edit/delete actions, and List/Create/Edit Pages. Feature test verifies SuperAdmin full access, TenantAdmin blocked by Gate, tenant isolation in queries, and ResellerAgent denied access. Follows conventions from CgnatLogResource, SubscriberResource: declare(strict_types=1), Gate-based authorization, getEloquentQuery() scoping, consistent navigation icon/group/sort. No other domains edited.
