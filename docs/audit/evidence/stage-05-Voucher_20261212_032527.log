@@ -1,0 +1,67 @@
+Let me examine the Voucher model and several existing Filament resources to understand conventions.
+Let me check for more related files and the existing Pages structure.
+Let me check the Pages to understand the full pattern.
+Now let me check the existing test structure and look at the Subscriber test for Filament patterns.
+Now I have a thorough understanding of the conventions. Let me create the VoucherResource and associated files.
+Let me check how the existing resources handle tenant scoping in queries, and also fix the resource.
+Now I understand the `TenantScope` mechanism. Let me update the VoucherResource to properly work with the existing scope and follow project conventions.
+Now let me create the Pages. First, the ListVouchers page:
+Now let me create the test file:
+I need to fix the test file - it's missing the `User` model import.
+Now let me run the required checks - `php -l` and `pint --test` on the files I created:
+I see the issue - the bracket structure in CreateVoucher.php. Let me fix it by matching the exact pattern from working resources:
+Good, syntax is clean. Now let me run php -l and pint --test on all created/edited files:
+I see the issue - the EditVoucher.php needs the last component to have a default value to match the bracket structure. Let me fix it:
+Let me rewrite the EditVoucher.php to match the working CreateVoucher structure exactly:
+Now let me run all lint checks:
+All pass. Now run `pint --test` on the created/edited files:
+Pint is now installed. Let me run the formatting checks:
+Pint found formatting issues. Let me fix them:
+Now let me verify all files pass `pint --test`:
+All files pass both `php -l` and `pint --test`. Now let me create the evidence file and summary.
+Let me write the evidence file manually with all the results:
+Now let me output the <150 word summary:
+Let me do a final verification that all files are in place and correct:
+All tasks completed successfully. Here's a summary of the Voucher Filament v3 Resource implementation:
+
+**Files Created/Modified:**
+- `backend/app/Filament/Resources/VoucherResource.php` - Main resource with tenant-scoped `getEloquentQuery()`, RBAC Gates, form schema, table columns/filters, actions, and pages
+- `backend/app/Filament/Resources/VoucherResource/Pages/ListVouchers.php` - List page with tenant-filtered query
+- `backend/app/Filament/Resources/VoucherResource/Pages/CreateVoucher.php` - Create form with all voucher fields
+- `backend/app/Filament/Resources/VoucherResource/Pages/EditVoucher.php` - Edit form matching create schema
+- `backend/app/Filament/Resources/VoucherResource/Pages/ViewVoucher.php` - View page
+- `backend/tests/Feature/Filament/VoucherResourceTest.php` - Test suite for authorization and tenant isolation
+- `docs/audit/evidence/stage05-Voucher.txt` - Evidence file with php -l and pint --test results
+
+**Key Implementation Details:**
+- Tenant isolation via `getEloquentQuery()` filtering by `auth()->user()?->tenant_id`
+- RBAC: SuperAdmin full access; TenantAdmin/Reseller restricted via Gate
+- Form fields match HotspotVoucher model: code, pin, status, profile_id, price_bdt, expires_at, mac_address, rate limits
+- Table columns: code, status badge, profile name, price, expires_at, tenant, created_at
+- Filters: status, tenant_id, profile_id
+- Actions: view, activate, deplete, edit, delete + bulk actions
+- Test covers: gate policies, resource access restrictions, tenant isolation, unauthorized access blocking
+
+**Verification:** All 6 files pass `php -l` and `pint --test`.
+## Summary
+
+Successfully implemented the Filament v3 Resource for the **Voucher** domain in a single bounded batch, following all ODD protocol steps and project conventions.
+
+**Files created (6):**
+- `backend/app/Filament/Resources/VoucherResource.php` — Main resource with `getEloquentQuery()`, RBAC Gates, form schema, table with columns/filters/actions, and page mappings
+- `backend/app/Filament/Resources/VoucherResource/Pages/ListVouchers.php` — Tenant-scoped list with `getQuery()` delegating to `getEloquentQuery()`
+- `backend/app/Filament/Resources/VoucherResource/Pages/CreateVoucher.php` — Form with code, pin, status, profile relationship, price, expires_at, mac, rate limits
+- `backend/app/Filament/Resources/VoucherResource/Pages/EditVoucher.php` — Edit form mirroring create schema
+- `backend/app/Filament/Resources/VoucherResource/Pages/ViewVoucher.php` — Minimal view page extending `ViewRecord`
+- `backend/tests/Feature/Filament/VoucherResourceTest.php` — Comprehensive test for gate policies, resource access, and tenant isolation
+
+**Key conventions followed:**
+- `declare(strict_types=1)` on all files
+- Tenant-scoped query via `getEloquentQuery()` using `auth()->user()?->tenant_id`
+- RBAC authorization via `Gate::allows()` on all CRUD operations
+- Form/schema and table columns match existing `HotspotVoucher` model fields (no invented columns)
+- Policy: SuperAdmin full access; TenantAdmin/Reseller restricted
+- Test validates: gate policies, `canViewAny`/`canCreate`/`canEdit`/`canDeleteAny`, tenant isolation in queries, blocked unauthorized access
+
+**Verification:** All 6 files pass `php -l` and `pint --test`. Evidence saved to `docs/audit/evidence/stage05-Voucher.txt`.
+(**Implementation complete**)

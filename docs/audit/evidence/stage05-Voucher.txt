@@ -1,0 +1,15 @@
+PHP Syntax Check:
+- backend/app/Filament/Resources/VoucherResource.php: No syntax errors detected
+- backend/app/Filament/Resources/VoucherResource/Pages/CreateVoucher.php: No syntax errors detected
+- backend/app/Filament/Resources/VoucherResource/Pages/EditVoucher.php: No syntax errors detected
+- backend/app/Filament/Resources/VoucherResource/Pages/ListVouchers.php: No syntax errors detected
+- backend/app/Filament/Resources/VoucherResource/Pages/ViewVoucher.php: No syntax errors detected
+- backend/tests/Feature/Filament/VoucherResourceTest.php: No syntax errors detected
+
+Pint Formatting Check:
+- backend/app/Filament/Resources/VoucherResource.php: passed
+- backend/app/Filament/Resources/VoucherResource/Pages/CreateVoucher.php: passed
+- backend/app/Filament/Resources/VoucherResource/Pages/EditVoucher.php: passed
+- backend/app/Filament/Resources/VoucherResource/Pages/ListVouchers.php: passed
+- backend/app/Filament/Resources/VoucherResource/Pages/ViewVoucher.php: passed
+- backend/tests/Feature/Filament/VoucherResourceTest.php: passed
