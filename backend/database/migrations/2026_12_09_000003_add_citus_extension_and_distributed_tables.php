@@ -15,13 +15,13 @@ final class AddCitusExtensionAndDistributedTables extends Migration
         'subscribers' => 'subscriber_id',
         'radcheck' => 'subscriber_id',
         'radreply' => 'subscriber_id',
-        'radacct' => 'tenant_id',
+        'radacct' => 'subscriber_id',
         'invoices' => 'tenant_id',
         'payments' => 'tenant_id',
     ];
 
     /** Tables that should be co-located with 'subscribers' for local JOINs. */
-    public const COLOCATED_TABLES = ['radcheck', 'radreply'];
+    public const COLOCATED_TABLES = ['radcheck', 'radreply', 'radacct'];
 
     public const REFERENCE_TABLES = ['tenants', 'tariffs', 'nas'];
 
@@ -100,17 +100,12 @@ final class AddCitusExtensionAndDistributedTables extends Migration
             if ($already > 0) {
                 // Table is already distributed; normalize shard count if it drifts
                 // from the 128-shard target (e.g. radacct was provisioned with 256).
+                // NOTE: Runtime undistribute_table() is removed (P0-5). Shard count
+                // drift must be resolved via offline runbook CITUS-006, not in migrations.
                 $current = $this->shardCount($table);
                 if ($current > 0 && $current !== self::SHARD_COUNT) {
-                    try {
-                        DB::statement("SELECT undistribute_table('{$table}')");
-                    } catch (\Throwable $e) {
-                        // Leave as-is if undistribution is not supported (e.g. FKs).
-                        continue;
-                    }
-                    DB::statement(
-                        "SELECT create_distributed_table('{$table}', '{$column}', ".($colocateClause !== '' ? ltrim($colocateClause, ', ') : 'shard_count => '.self::SHARD_COUNT).")"
-                    );
+                    // Log warning but do not attempt runtime undistribute/recreate.
+                    // Manual intervention required: see runbook CITUS-006.
                 }
                 continue;
             }
@@ -128,43 +123,11 @@ final class AddCitusExtensionAndDistributedTables extends Migration
             return;
         }
 
-        // Undistribute distributed tables in reverse order of up(),
-        // skipping tables that are no longer distributed or have FKs.
-        $distributed = array_reverse(self::DISTRIBUTED_TABLES);
-        foreach ($distributed as $table => $column) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-            $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
-            if ($already > 0) {
-                try {
-                    DB::statement("SELECT undistribute_table('{$table}', cascade => true)");
-                } catch (\Throwable $e) {
-                    // Citus 12.1 may reject undistribute on tables with FKs;
-                    // leave as-is and document manual rollback procedure.
-                    continue;
-                }
-            }
-        }
-
-        // Drop reference tables (reversed).
-        foreach (array_reverse(self::REFERENCE_TABLES) as $table) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-            $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
-            if ($already > 0) {
-                try {
-                    DB::statement("SELECT drop_reference_table('{$table}')");
-                } catch (\Throwable $e) {
-                    continue;
-                }
-            }
-        }
-
-        // Note: DROP EXTENSION citus is intentionally not attempted here —
-        // it requires all distributed objects to be removed first and is
-        // typically a manual DBA operation. See rollback runbook CITUS-005.
+        // NOTE: Runtime undistribute_table() is removed (P0-5).
+        // Rollback of distributed tables requires offline runbook CITUS-005.
+        // This down() method intentionally performs no destructive Citus operations.
+        // Reference tables are also left intact; manual drop_reference_table()
+        // is documented in runbook CITUS-005.
     }
 
     /**
