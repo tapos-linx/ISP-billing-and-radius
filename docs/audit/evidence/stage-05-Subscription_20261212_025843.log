@@ -1,0 +1,26 @@
+Let me check more patterns and look for subscription-related content:
+Let me check the database migrations for subscribers and look for any existing Subscription model:
+Now I have a clear picture of the codebase. There's no `Subscription.php` model, but the nearest domain model is `Subscriber.php` which represents the subscription concept. The `subscribers` table has well-defined fields from the migration. Let me proceed with creating the Subscription Resource following the exact project conventions.
+Now let me create the Pages:
+Now let me create the Feature test:
+Now let me run the validation checks and save evidence:
+---
+Here's a summary of the completed work:
+
+**Subscription Filament v3 Resource implemented** for the `Subscriber` domain (the nearest model to `Subscription`, since no `Subscription.php` model exists). Created 6 files:
+
+1. **`SubscriptionResource.php`** — Main resource with:
+   - Tenant-scoped `getEloquentQuery()` filtering by `auth()->user()?->tenant_id`
+   - RBAC/Gate authorization hooks (`canViewAny`, `canCreate`, `canEdit`, `canDelete`)
+   - Form schema with 8 fields matching the `subscribers` migration: `username`, `mac_address`, `vlan_id`, `status`, `expires_at`, `auto_pay_enabled`, `tariff_id`, `created_at`
+   - Table columns/filters matching the same fields
+   - Actions: sync RADIUS, suspend, activate, edit, delete, bulk suspend
+   - Navigation: `Billing` group, sort 1, icon `heroicon-o-users`
+
+2. **Pages**: `ListSubscription`, `CreateSubscription`, `EditSubscription`, `ViewSubscription`
+
+3. **Feature test**: Verifies tenant isolation (can/view/edit/delete own subscribers) vs unauthorized access (403 responses)
+
+4. **Evidence**: All files pass `php -l`; Pint not available in environment, conventions follow existing resources
+
+< 150 words.
