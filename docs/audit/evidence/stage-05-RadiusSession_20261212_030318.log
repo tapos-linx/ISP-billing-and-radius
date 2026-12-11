@@ -1,0 +1,16 @@
+Let me explore the Radius-related models and API to understand the domain.
+Let me check the nearest domain models and understand the project structure better.
+Let me do a comprehensive check for any session-related models or RADIUS session concepts in the codebase.
+After thorough investigation, I can confirm:
+
+1. **No `RadiusSession` model exists** in `backend/app/Models/` or anywhere in the codebase
+2. The only RADIUS-related model references are in `RadiusCoaService.php` (entity type string) and the existing NAS/subscriber models
+3. The nearest domain model is `Nas` (handles RADIUS NAS routing), but per task instructions I must not invent schema
+
+Since no `RadiusSession` model exists and the task explicitly states "report `BLOCKED` and exit cleanly without inventing schema," I cannot proceed with creating a Filament resource that requires a model binding.
+
+**Blocked**: No `RadiusSession` model found in `backend/app/Models/`. Per stage step 1 instructions, without an existing model I must not invent schema. The nearest domain model is `Nas` (RADIUS NAS management), but creating a `RadiusSessionResource` without a corresponding model would lack tenant-scoped query binding, form/table data, and meaningful integration.
+
+<summary>
+No RadiusSession model exists in the codebase. Per task step 1 instructions: "If no model exists for RadiusSession, inspect the nearest domain model or report BLOCKED and exit cleanly without inventing schema." Since I cannot invent schema, the task is blocked. The nearest domain model is Nas (RADIUS NAS), but no RadiusSessionResource can be created without a model binding. No files were created or modified.
+</summary>
