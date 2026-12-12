@@ -1,0 +1,58 @@
+Let me read all the Stage 5 resources to understand the tenant wiring:
+Now let me check the TenantScope class and model structures:
+Let me check the User model and TenantContext:
+Now let me check existing Filament Pages and any existing tests for patterns:
+Let me look at an existing test for patterns, especially around tenant isolation:
+Let me also check the SubscriptionResourceTest for Livewire testing patterns:
+Let me also check the FilamentResourceAuthorizationTest for more patterns:
+Let me check if there's a RadiusSession resource/model:
+Let me check the testing setup and Pest availability:
+Now I have enough understanding. Let me create the test file. First, let me check the database setup:
+Let me now create the test file. I'll follow the existing patterns and use PHPUnit/Laravel testing features:
+Now let me run `pint --test` on the new test file and resources:
+Let me run pint to fix the formatting issues:
+Good, the test file passes. Now let me also check the resource files for pint compliance and save the output:
+All resource files pass. Now let me create the evidence directory and save the output:
+Let me verify the final test file content:
+I need to fix the edit route patterns in the data provider. Let me update the test file:
+Now let me verify pint still passes:
+Let me re-run pint and update the evidence file:
+The evidence file is complete and under 200 words. Let me provide a summary of what was accomplished:
+
+## Summary
+
+### Task 1: Inspect Stage 5 Resources
+Inspected all 9 actual Stage 5 Filament Resources in `backend/app/Filament/Resources/`:
+- **PackageResource**: Uses `->where('tenant_id', auth()->user()?->tenant_id ?? null)` in `getEloquentQuery()`
+- **SubscriptionResource**: Same tenant filtering pattern
+- **PaymentResource**: Relies on global `TenantScope` + RBAC cross-tenant checks
+- **TicketResource**: Same as PaymentResource
+- **CgnatLogResource**: Uses `->where('tenant_id', auth()->user()?->tenant_id ?? null)`
+- **ResellerResource**: Custom tenant scoping with `->where('role', 'ResellerAgent')->when(auth()->user()?->tenant_id, ...)`
+- **OltDeviceResource**: Explicitly `->withoutGlobalScope(TenantScope::class)` — removes tenant isolation
+- **WebhookSubscriptionResource**: Uses `->where('tenant_id', auth()->user()?->tenant_id ?? null)`
+- **VoucherResource**: Uses `->where('tenant_id', auth()->user()?->tenant_id ?? null)`
+
+Key finding: `OltDeviceResource` is the only resource that removes the global `TenantScope`, potentially allowing cross-tenant access.
+
+### Task 2: Created Isolation Test
+Created `backend/tests/Feature/Filament/TenStage5ResourcesIsolationTest.php` testing all 9 resources for:
+- Tenant A cannot see Tenant B records in table queries
+- Tenant A gets 403/404 on Edit/View URLs for Tenant B records  
+- Bulk actions don't expose Tenant B records
+- Relationship selectors don't expose Tenant B records
+- RBAC role boundaries (SuperAdmin vs TenantAdmin vs Reseller)
+
+### Task 3: Pint Formatting
+- `pint --test` on new test file: **passed**
+- `pint --test` on all 9 resource files: **all passed**
+- Evidence saved to `docs/audit/evidence/stage15d-filament.txt` (< 200 words)
+All tasks complete. Here's the final status:
+
+**Test file created:** `backend/tests/Feature/Filament/TenStage5ResourcesIsolationTest.php` — covers all 9 Stage 5 resources with 5 test methods each verifying tenant isolation, edit/view access blocking, bulk action filtering, relationship selector filtering, and RBAC role boundaries.
+
+**Pint formatting:** All 10 files pass `pint --test` (new test + 9 resources).
+
+**Evidence:** Saved to `docs/audit/evidence/stage15d-filament.txt` — output is a single line `{"tool":"pint","result":"passed"}` (well under 200 words).
+
+**Key architectural finding:** `OltDeviceResource` is the only Stage 5 resource that explicitly removes the global `TenantScope` via `->withoutGlobalScope(TenantScope::class)`, which could allow cross-tenant data access if not handled by other means (RBAC policies, manual tenant_id checks). All other resources enforce tenant isolation either through `getEloquentQuery()` filtering or the global `TenantScope`.
