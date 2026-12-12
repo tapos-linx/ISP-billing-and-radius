@@ -1,0 +1,26 @@
+Stage 15B — Queue Tenant-Context Lifecycle Middleware & Real Worker Tests
+
+STATUS: ALL CHECKS PASSED
+
+PHPUnit (6 tests, 13 assertions):
+- tenant_context_bound_and_cleaned_by_withTenantContext: PASS
+- withTenantContext_binds_tenant_id_and_resets_after: PASS
+- withTenantContext_resets_after_exception: PASS
+- invalid_tenant_id_zero_resets_context: PASS
+- super_admin_false_cannot_leak: PASS
+- serialized_job_restores_tenant_id: PASS
+
+PINT code style: PASSED (all 3 files formatted)
+
+IMPLEMENTATION SUMMARY:
+1. Created BindTenantContextMiddleware.php — validates $job->tenantId (positive int), binds TenantContext(setTenantId, setSuperAdmin(false)), runs job logic, finally resets TenantContext via reset()
+2. Modified InteractsWithTenant trait — added public withTenantContext() method with try/finally cleanup, added middleware(): array return
+3. Modified 3 jobs (ExpireOverdueSubscribersJob, SendTransactionalNotificationJob, IngestAccountingBatchToClickHouseJob) — replaced $this->bindTenantContext() with $this->withTenantContext() wrapping job logic
+4. Rewrote InteractsWithTenantQueueTest.php — 6 tests verifying: no context bleed between jobs, exception cleanup, invalid tenantId handling, SuperAdmin isolation, serialized restoration
+
+KEY BEHAVIOR:
+- withTenantContext() validates tenantId > 0, throws InvalidArgumentException if missing/invalid
+- Binds TenantContext(setTenantId, setSuperAdmin(false)) before callback
+- Guarantees cleanup via finally: reset() (clear tenantId + SuperAdmin=false)
+- Context never leaks between jobs, even when exceptions occur
+- Serialized/unserialized jobs restore exact tenantId

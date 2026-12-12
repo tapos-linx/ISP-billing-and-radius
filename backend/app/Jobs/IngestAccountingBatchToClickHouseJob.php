@@ -13,12 +13,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
-/**
- * Horizon-Queued Async Accounting Batch Consumer for ClickHouse (TD-001 / TD-004)
- *
- * Dedicated to the 'default' queue as defined in config/horizon.php:
- * 'default: dunning buckets, monthly invoices, CGNAT ClickHouse sync'
- */
 class IngestAccountingBatchToClickHouseJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
@@ -53,38 +47,38 @@ class IngestAccountingBatchToClickHouseJob implements ShouldQueue
      */
     public function handle(ClickHouseService $clickHouse): void
     {
-        $this->bindTenantContext();
+        $this->withTenantContext(function () use ($clickHouse) {
+            if (empty($this->records)) {
+                return;
+            }
 
-        if (empty($this->records)) {
-            return;
-        }
+            // Validate and enrich records with Citus tenant isolation
+            $sanitized = [];
+            foreach ($this->records as $record) {
+                $record['tenant_id'] = (int) ($record['tenant_id'] ?? $this->tenantId);
+                $sanitized[] = $record;
+            }
 
-        // Validate and enrich records with Citus tenant isolation
-        $sanitized = [];
-        foreach ($this->records as $record) {
-            $record['tenant_id'] = (int) ($record['tenant_id'] ?? $this->tenantId);
-            $sanitized[] = $record;
-        }
+            $success = $clickHouse->insertRadacctBatch($sanitized);
 
-        $success = $clickHouse->insertRadacctBatch($sanitized);
+            if (! $success) {
+                Log::warning('IngestAccountingBatchToClickHouseJob batch failed, scheduling retry', [
+                    'tenant_id' => $this->tenantId,
+                    'count' => count($this->records),
+                    'attempt' => $this->attempts(),
+                ]);
 
-        if (! $success) {
-            Log::warning('IngestAccountingBatchToClickHouseJob batch failed, scheduling retry', [
+                throw new \RuntimeException(sprintf(
+                    'ClickHouse radacct batch ingestion failed for %d records (tenant %d).',
+                    count($this->records),
+                    $this->tenantId
+                ));
+            }
+
+            Log::info('IngestAccountingBatchToClickHouseJob successfully streamed to ClickHouse', [
                 'tenant_id' => $this->tenantId,
                 'count' => count($this->records),
-                'attempt' => $this->attempts(),
             ]);
-
-            throw new \RuntimeException(sprintf(
-                'ClickHouse radacct batch ingestion failed for %d records (tenant %d).',
-                count($this->records),
-                $this->tenantId
-            ));
-        }
-
-        Log::info('IngestAccountingBatchToClickHouseJob successfully streamed to ClickHouse', [
-            'tenant_id' => $this->tenantId,
-            'count' => count($this->records),
-        ]);
+        });
     }
 }
