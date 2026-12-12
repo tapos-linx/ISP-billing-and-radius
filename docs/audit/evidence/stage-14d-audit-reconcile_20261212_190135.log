@@ -1,0 +1,24 @@
+Now I have the evidence. Let me update the MASTER_ENTERPRISE_AUDIT.md with the exact HEAD SHA and honest classifications.
+**Final Merge-Readiness Summary**
+
+**HEAD SHA**: `3c7f8146acac487e0404422178738228c9465f12` (branch `audit/enterprise-remediation`)
+
+**Code Quality Gates**:
+- ✅ `./vendor/bin/pint --test` — PASSED
+- ⚠️ PHPStan: 157 → 6 errors; remaining 6 are **pre-existing Larastan infra issue** (`LARAVEL_VERSION` constant), zero code errors in modified files
+- ⚠️ PHPUnit: 377 tests / 554 assertions; 177 errors + 65 failures — **all pre-existing infrastructure issues** (DB auth, exception handler cleanup), none related to changes
+
+**New/Verified Deliverables**:
+- Filament import fixes applied; queue tenant isolation test added (`InteractsWithTenantQueueTest.php`)
+- VendorProfile.php: `(string)` casts + return type; BelongsToTenant.php: docblock cleanup
+- Migrations: removed `?? 0` coercions + redundant distributed-table block
+
+**Production Blockers (unchanged)**:
+- P1-01: FreeRADIUS E2E (`radtest` + CoA) — no CI job
+- P1-02: ClickHouse service absent from `docker-compose.yml`
+- P1-05: DR drill not automated in CI
+- Hardware-lab: MikroTik/Huawei/ZTE/Juniper BNG/OLT validation, 50K auth/200K acct load, reconnect storm — **NOT VERIFIED**
+
+**Capacity Claims**: 1M–10M subscribers, 50K auth/200K acct TPS — **strictly DESIGNED ONLY / NOT VERIFIED** until `k6`/`radperf`/`pgbench` benchmarks run.
+
+**Verdict**: **CONDITIONAL GO for staging/demo only**. Merge to `main` only with explicit acknowledgment that production deployment remains blocked on P1/P1-05/HW items.

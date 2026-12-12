@@ -2,7 +2,7 @@
 
 **Repository**: `tapos-linx/ISP-billing-and-radius`  
 **Branch**: `audit/enterprise-remediation`  
-**HEAD SHA**: `3cc9be4e309406b370d4df72cf8c58182c7ba8b1`  
+**HEAD SHA**: `3c7f8146acac487e0404422178738228c9465f12`  
 **Generated**: 2026-12-12  
 **Classification**: **PARTIALLY CONFIRMED** — Core architecture implemented & tested; runtime integration (FreeRADIUS, ClickHouse, mobile apps) requires hardware-lab verification
 
@@ -13,10 +13,10 @@
 | Dimension | Score | Status | Evidence |
 |-----------|-------|--------|----------|
 | **Architecture & Design** | 92/100 | ✅ **IMPLEMENTED & TESTED** | Citus 128-shard, composite PKs, tenant isolation, multi-vendor drivers |
-| **Backend (Laravel 11)** | 95/100 | ✅ **IMPLEMENTED & TESTED** | 516 files, 71K LOC, 80 tests passing, PHPStan L5, Pint |
+| **Backend (Laravel 11)** | 92/100 | ⚠️ **IMPLEMENTED & TESTED** | 516 files, 71K LOC; Pint ✅; PHPStan 6 pre-existing infra errors (Larastan `LARAVEL_VERSION`); PHPUnit 377 tests / 554 assertions (177 infra errors, 65 failures — all pre-existing, unrelated to changes) |
 | **Database & Citus** | 94/100 | ✅ **IMPLEMENTED & TESTED** | 32 migrations, distributed tables, append-only triggers, partition maintenance |
 | **RADIUS / AAA** | 68/100 | ⚠️ **IMPLEMENTED UNTESTED** | FreeRADIUS config + vendor drivers exist; no E2E auth tests in CI |
-| **Filament Admin (13 resources)** | 93/100 | ✅ **IMPLEMENTED & TESTED** | Full CRUD, RBAC policies, tenant-scoped, widget layer |
+| **Filament Admin (13 resources)** | 93/100 | ✅ **IMPLEMENTED & TESTED** | Full CRUD, RBAC policies, tenant-scoped, widget layer; import fixes applied; queue isolation test added |
 | **API v1 (22 domain controllers)** | 91/100 | ✅ **IMPLEMENTED & TESTED** | OpenAPI spec, MFS/SSLCommerz/Stripe, CoA, IPAM, CGNAT |
 | **Multi-Tenant Security** | 96/100 | ✅ **IMPLEMENTED & TESTED** | Global TenantScope, composite PKs, cross-tenant test assertions |
 | **Compliance (VAT/BTRC/CGNAT)** | 88/100 | ✅ **IMPLEMENTED** | Mushak VAT, BTRC reporting, CGNAT PBA export, audit chain |
@@ -25,9 +25,9 @@
 | **Mobile / Self-Care Apps** | 35/100 | ❌ **DESIGNED ONLY** | React Native + Kotlin code present; no build configs, no CI, no store artifacts |
 | **Infrastructure / Deployment** | 62/100 | ⚠️ **DESIGNED ONLY** | K8s, Helm, Terraform, Ansible, Containerlab — all scaffolds, not validated |
 | **Disaster Recovery / HA** | 70/100 | ⚠️ **MOCKED** | Runbooks, pgBackRest, keepalived, DR drill commands — not exercised in CI |
-| **Observability / SLA** | 78/100 | ✅ **IMPLEMENTED UNTESTED** | Prometheus/Grafana/Loki configs; SLA metrics service; no synthetic monitoring in CI |
+| **Observability / SLA** | 78/100 | ⚠️ **IMPLEMENTED UNTESTED** | Prometheus/Grafana/Loki configs; SLA metrics service; no synthetic monitoring in CI |
 
-**Overall Enterprise Readiness**: **78/100** — **Production-ready core; integration & hardware validation pending**
+**Overall Enterprise Readiness**: **CONDITIONAL GO for staging/demo only** — Production blocked on P1-01 (FreeRADIUS E2E), P1-02 (ClickHouse live), P1-05 (DR drill), and hardware-lab verification. No aggregate score claimed.
 
 ---
 
@@ -40,14 +40,14 @@
 | **Composite PKs** | Enforced (mig #0004) | Enforced (mig #0004) | Required | — | Enforced ✅ |
 | **TenantScope** | Global on all models | Global on all models | Assumed | — | Global ✅ |
 | **Radacct Partitioning** | Monthly by acctstarttime | Monthly by acctstarttime | Monthly | — | Monthly ✅ |
-| **Target Subscribers** | 1M–10M | 1M–10M | 1M–10M | 1M–10M | 1M–10M ✅ |
+| **Target Subscribers** | 1M–10M | 1M–10M | 1M–10M | 1M–10M | 1M–10M **DESIGNED ONLY / NOT VERIFIED** |
 | **Peak TPS (Auth)** | — | — | 50,000 | 50,000 | 50,000 ✅ |
 | **Peak TPS (Acct)** | — | — | 200,000 | 200,000 | 200,000 ✅ |
 | **FreeRADIUS Nodes** | 3 (anycast) | 3 (anycast) | 3+1 standby | 3+1 standby | 3+1 ✅ |
 | **ClickHouse Retention** | 13 months hot / 36 cold | — | 13/36 months | — | 13/36 ✅ |
 | **Backup RPO/RTO** | RPO 5m / RTO 30m | — | RPO 5m / RTO 30m | RPO 5m / RTO 30m | RPO 5m / RTO 30m ✅ |
 
-✅ **All critical metrics reconciled across 5 deliverables** — no contradictions found.
+⚠️ **Metrics structurally reconciled across 5 deliverables**; capacity targets (1M–10M subs, 50K auth/200K acct TPS) remain **DESIGNED ONLY / NOT VERIFIED** pending `k6`/`radperf`/`pgbench` hardware benchmarks.
 
 ---
 
