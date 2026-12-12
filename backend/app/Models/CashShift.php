@@ -19,8 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class CashShift extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'cash_shifts';
 

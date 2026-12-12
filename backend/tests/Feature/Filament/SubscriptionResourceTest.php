@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature\Filament;
 
-use Tests\TestCase;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
-use function Pest\Laravel\get;
-use function Pest\Laravel\post;
 use function Pest\Laravel\actingAs;
+use function Pest\Laravel\get;
+
+use Tests\TestCase;
 
 class SubscriptionResourceTest extends TestCase
 {

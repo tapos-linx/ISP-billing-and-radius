@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class NetworkAlarm extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'network_alarms';
 

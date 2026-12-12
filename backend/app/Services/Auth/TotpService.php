@@ -17,7 +17,9 @@ use Illuminate\Support\Str;
 class TotpService
 {
     public const OTP_LENGTH = 6;
+
     public const TIME_STEP = 30;
+
     public const WINDOW = 1;
 
     public static function generateSecret(): string
@@ -39,7 +41,7 @@ class TotpService
 
     public static function verify(string $secret, string $code, int $window = self::WINDOW): bool
     {
-        if (! is_string($code) || ! preg_match('/^[0-9]{' . self::OTP_LENGTH . '}$/', $code)) {
+        if (! is_string($code) || ! preg_match('/^[0-9]{'.self::OTP_LENGTH.'}$/', $code)) {
             return false;
         }
 

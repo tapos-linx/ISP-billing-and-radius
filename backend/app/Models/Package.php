@@ -25,8 +25,8 @@ use Illuminate\Support\Carbon;
  */
 class Package extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'packages';
 

@@ -15,11 +15,9 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
 
 /**

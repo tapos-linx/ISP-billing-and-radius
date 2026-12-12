@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class WebhookSubscription extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'webhook_subscriptions';
 

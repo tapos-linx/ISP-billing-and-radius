@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Auth;
 
-use App\Models\User;
 use App\Http\Middleware\AuthenticateApiToken;
+use App\Models\Subscriber;
+use App\Models\User;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,7 +119,7 @@ class ApiTokenHashingTest extends TestCase
         $this->assertDatabaseHas('users', ['email' => $email, 'api_token' => $plaintext]);
 
         // Run the migration one-time hash.
-        (new \HashApiTokensInUsersTable())->up();
+        (new \HashApiTokensInUsersTable)->up();
 
         $user = DB::table('users')->where('email', $email)->first();
         $this->assertNotNull($user);
@@ -163,7 +164,7 @@ class ApiTokenHashingTest extends TestCase
             'subscriber store should succeed; got '.$response->status().': '.$response->getContent()
         );
 
-        $subscriber = \App\Models\Subscriber::where('username', $username)->first();
+        $subscriber = Subscriber::where('username', $username)->first();
         $this->assertNotNull($subscriber);
 
         $radcheck = DB::table('radcheck')->where('subscriber_id', $subscriber->subscriber_id)->first();

@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class WholesaleCarrier extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'wholesale_carriers';
 

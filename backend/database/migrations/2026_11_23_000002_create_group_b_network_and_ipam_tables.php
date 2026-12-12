@@ -16,28 +16,28 @@ return new class extends Migration
         // 1. NAS RouterOS v7 API Columns
         if (Schema::hasTable('nas')) {
             Schema::table('nas', function (Blueprint $table) {
-            if (! Schema::hasColumn('nas', 'api_host')) {
-                $table->string('api_host', 128)->nullable();
-            }
-            if (! Schema::hasColumn('nas', 'api_port')) {
-                $table->unsignedInteger('api_port')->default(8728);
-            }
-            if (! Schema::hasColumn('nas', 'api_username')) {
-                $table->string('api_username', 64)->nullable();
-            }
-            if (! Schema::hasColumn('nas', 'api_password_encrypted')) {
-                $table->text('api_password_encrypted')->nullable();
-            }
-            if (! Schema::hasColumn('nas', 'api_use_tls')) {
-                $table->boolean('api_use_tls')->default(true);
-            }
-            if (! Schema::hasColumn('nas', 'last_synced_at')) {
-                $table->timestamp('last_synced_at')->nullable();
-            }
-            if (! Schema::hasColumn('nas', 'sync_status')) {
-                $table->string('sync_status', 32)->default('pending');
-            }
-        });
+                if (! Schema::hasColumn('nas', 'api_host')) {
+                    $table->string('api_host', 128)->nullable();
+                }
+                if (! Schema::hasColumn('nas', 'api_port')) {
+                    $table->unsignedInteger('api_port')->default(8728);
+                }
+                if (! Schema::hasColumn('nas', 'api_username')) {
+                    $table->string('api_username', 64)->nullable();
+                }
+                if (! Schema::hasColumn('nas', 'api_password_encrypted')) {
+                    $table->text('api_password_encrypted')->nullable();
+                }
+                if (! Schema::hasColumn('nas', 'api_use_tls')) {
+                    $table->boolean('api_use_tls')->default(true);
+                }
+                if (! Schema::hasColumn('nas', 'last_synced_at')) {
+                    $table->timestamp('last_synced_at')->nullable();
+                }
+                if (! Schema::hasColumn('nas', 'sync_status')) {
+                    $table->string('sync_status', 32)->default('pending');
+                }
+            });
         }
 
         // 2. ONT Devices Optical & TR-069 Columns

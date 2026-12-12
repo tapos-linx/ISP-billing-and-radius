@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class AnycastNode extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
     use HasUuids;
 
     protected $table = 'anycast_nodes';

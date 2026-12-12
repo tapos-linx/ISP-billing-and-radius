@@ -34,19 +34,19 @@ return new class extends Migration
         // 2. Subscribers Self-Care OTP Columns
         if (Schema::hasTable('subscribers')) {
             Schema::table('subscribers', function (Blueprint $table) {
-            if (! Schema::hasColumn('subscribers', 'phone_verified_at')) {
-                $table->timestamp('phone_verified_at')->nullable();
-            }
-            if (! Schema::hasColumn('subscribers', 'portal_otp_hash')) {
-                $table->string('portal_otp_hash', 255)->nullable();
-            }
-            if (! Schema::hasColumn('subscribers', 'portal_otp_expires_at')) {
-                $table->timestamp('portal_otp_expires_at')->nullable();
-            }
-            if (! Schema::hasColumn('subscribers', 'last_portal_login_at')) {
-                $table->timestamp('last_portal_login_at')->nullable();
-            }
-        });
+                if (! Schema::hasColumn('subscribers', 'phone_verified_at')) {
+                    $table->timestamp('phone_verified_at')->nullable();
+                }
+                if (! Schema::hasColumn('subscribers', 'portal_otp_hash')) {
+                    $table->string('portal_otp_hash', 255)->nullable();
+                }
+                if (! Schema::hasColumn('subscribers', 'portal_otp_expires_at')) {
+                    $table->timestamp('portal_otp_expires_at')->nullable();
+                }
+                if (! Schema::hasColumn('subscribers', 'last_portal_login_at')) {
+                    $table->timestamp('last_portal_login_at')->nullable();
+                }
+            });
         }
 
         // 3. AI Copilot Diagnostic Logs

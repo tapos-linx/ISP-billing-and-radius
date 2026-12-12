@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit\Olt;
 
 use App\Models\Olt;
+use App\Services\Olt\Drivers\BdcomGponDriver;
+use App\Services\Olt\Drivers\CdataGponDriver;
+use App\Services\Olt\Drivers\HuaweiGponDriver;
+use App\Services\Olt\Drivers\VsolGponDriver;
+use App\Services\Olt\Drivers\ZteGponDriver;
 use App\Services\Olt\OltManagerService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -44,18 +49,18 @@ class OltManagerServiceTest extends TestCase
 
     public function test_get_driver_returns_correct_driver_per_vendor(): void
     {
-        $service = new OltManagerService();
+        $service = new OltManagerService;
 
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\HuaweiGponDriver::class, $service->getDriver('huawei'));
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\ZteGponDriver::class, $service->getDriver('zte'));
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\VsolGponDriver::class, $service->getDriver('vsol'));
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\CdataGponDriver::class, $service->getDriver('cdata'));
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\BdcomGponDriver::class, $service->getDriver('bdcom'));
+        $this->assertInstanceOf(HuaweiGponDriver::class, $service->getDriver('huawei'));
+        $this->assertInstanceOf(ZteGponDriver::class, $service->getDriver('zte'));
+        $this->assertInstanceOf(VsolGponDriver::class, $service->getDriver('vsol'));
+        $this->assertInstanceOf(CdataGponDriver::class, $service->getDriver('cdata'));
+        $this->assertInstanceOf(BdcomGponDriver::class, $service->getDriver('bdcom'));
     }
 
     public function test_discover_onus_delegates_to_vendor_driver(): void
     {
-        $service = new OltManagerService();
+        $service = new OltManagerService;
 
         $onus = $service->discoverOnus($this->olt);
 
@@ -66,9 +71,9 @@ class OltManagerServiceTest extends TestCase
 
     public function test_get_driver_returns_bdcom_driver(): void
     {
-        $service = new OltManagerService();
+        $service = new OltManagerService;
 
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\BdcomGponDriver::class, $service->getDriver('bdcom'));
+        $this->assertInstanceOf(BdcomGponDriver::class, $service->getDriver('bdcom'));
     }
 
     public function test_get_driver_throws_for_unsupported_vendor(): void
@@ -76,6 +81,6 @@ class OltManagerServiceTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Unsupported OLT vendor');
 
-        (new OltManagerService())->getDriver('unknown_vendor');
+        (new OltManagerService)->getDriver('unknown_vendor');
     }
 }

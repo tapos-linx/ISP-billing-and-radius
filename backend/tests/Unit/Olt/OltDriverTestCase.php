@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Olt;
 
-use App\Models\Onu;
 use App\Models\Olt;
+use App\Models\Onu;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
@@ -38,7 +38,7 @@ abstract class OltDriverTestCase extends TestCase
     protected function olt(string $vendor = 'huawei'): Olt
     {
         return new Olt([
-            'olt_id' => 'olt_' . Str::random(8),
+            'olt_id' => 'olt_'.Str::random(8),
             'tenant_id' => 1,
             'name' => 'Test OLT',
             'vendor' => $vendor,
@@ -50,7 +50,7 @@ abstract class OltDriverTestCase extends TestCase
     protected function onu(array $overrides = []): Onu
     {
         return new Onu(array_merge([
-            'onu_id' => 'onu_' . Str::random(8),
+            'onu_id' => 'onu_'.Str::random(8),
             'olt_id' => 'olt_1',
             'subscriber_id' => 'sub_1',
             'pon_port' => '0/1/1',

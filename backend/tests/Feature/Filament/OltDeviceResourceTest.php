@@ -9,7 +9,6 @@ use App\Models\OltDevice;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;

@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class OtdrTrace extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'otdr_traces';
 

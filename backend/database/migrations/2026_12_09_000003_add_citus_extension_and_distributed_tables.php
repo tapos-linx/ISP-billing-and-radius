@@ -80,7 +80,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
             if (! Schema::hasTable($table)) {
                 continue;
             }
-            $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
+            $already = (int) DB::select('SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass', [$table])[0]->c;
             if ($already === 0) {
                 DB::statement("SELECT create_reference_table('{$table}')");
             }
@@ -91,7 +91,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
                 continue;
             }
 
-            $already = (int) (DB::select("SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass", [$table]))[0]->c ?? 0;
+            $already = (int) DB::select('SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass', [$table])[0]->c;
 
             $colocateClause = in_array($table, self::COLOCATED_TABLES)
                 ? ", colocate_with := 'subscribers'"
@@ -107,11 +107,12 @@ final class AddCitusExtensionAndDistributedTables extends Migration
                     // Log warning but do not attempt runtime undistribute/recreate.
                     // Manual intervention required: see runbook CITUS-006.
                 }
+
                 continue;
             }
 
             DB::statement(
-                "SELECT create_distributed_table('{$table}', '{$column}', ".($colocateClause !== '' ? ltrim($colocateClause, ', ') : 'shard_count => '.self::SHARD_COUNT).")"
+                "SELECT create_distributed_table('{$table}', '{$column}', ".($colocateClause !== '' ? ltrim($colocateClause, ', ') : 'shard_count => '.self::SHARD_COUNT).')'
             );
         }
     }
@@ -243,7 +244,8 @@ final class AddCitusExtensionAndDistributedTables extends Migration
 
     protected function shardCount(string $table): int
     {
-        $rows = DB::select("SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = ?::regclass", [$table]);
+        $rows = DB::select('SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = ?::regclass', [$table]);
+
         return (int) ($rows[0]->c ?? 0);
     }
 
@@ -262,14 +264,16 @@ final class AddCitusExtensionAndDistributedTables extends Migration
                     return true;
                 }
             }
+
             return false;
         }
-        $rows = DB::select("
+        $rows = DB::select('
             SELECT indexname FROM pg_indexes
             WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?
-        ", [$table, $name]);
+        ', [$table, $name]);
+
         return count($rows) > 0;
     }
 }
 
-return new AddCitusExtensionAndDistributedTables();
+return new AddCitusExtensionAndDistributedTables;

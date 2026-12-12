@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class DrFailoverDrill extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
     use HasUuids;
 
     protected $table = 'dr_failover_drills';

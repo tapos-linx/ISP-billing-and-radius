@@ -1,15 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature\Filament;
 
 use App\Models\Tenant;
 use App\Models\WebhookSubscription;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\delete;
 use function Pest\Laravel\get;
+
+use Tests\TestCase;
 
 class WebhookSubscriptionResourceTest extends TestCase
 {

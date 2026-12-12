@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Promotion extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'promotions';
 

@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use App\Models\Invoice;
 use App\Models\Nas;
 use App\Models\Package;
+use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
@@ -279,7 +280,7 @@ class DemoSeeder extends Seeder
             $sub6, $sub7, $sub8, $sub9, $sub10,
         ];
 
-        /** @var \App\Models\Subscriber $sub */
+        /** @var Subscriber $sub */
         foreach ($subscribers as $sub) {
             // Create invoice for each subscriber
             $invoice = Invoice::firstOrCreate(
@@ -296,7 +297,7 @@ class DemoSeeder extends Seeder
             );
 
             // Create payment for the invoice
-            $payment = \App\Models\Payment::firstOrCreate(
+            $payment = Payment::firstOrCreate(
                 ['invoice_id' => $invoice->invoice_id, 'subscriber_id' => $sub->subscriber_id, 'invoice_id' => $invoice->invoice_id],
                 [
                     'amount_bdt' => 1500.00,

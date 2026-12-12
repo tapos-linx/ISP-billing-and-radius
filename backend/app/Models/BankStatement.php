@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class BankStatement extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'bank_statements';
 

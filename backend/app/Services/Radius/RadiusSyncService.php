@@ -222,9 +222,6 @@ final class RadiusSyncService
      *
      * Produces an SSHA-Password value ({SSHA} + base64(sha1(password + salt) . salt))
      * so plaintext passwords are never written to radcheck.
-     *
-     * @param string $password
-     * @return string
      */
     private static function hashRadcheckPassword(string $password): string
     {

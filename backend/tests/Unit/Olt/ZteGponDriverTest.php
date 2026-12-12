@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Tests\Unit\Olt;
 
 use App\Services\Olt\Drivers\ZteGponDriver;
-use Tests\Unit\Olt\OltDriverTestCase;
+use App\Services\Olt\OltDriverInterface;
 
 class ZteGponDriverTest extends OltDriverTestCase
 {
     public function test_discover_unconfigured_onus_returns_simulated_list_without_live_call(): void
     {
-        $driver = new ZteGponDriver();
+        $driver = new ZteGponDriver;
 
         $onus = $driver->discoverUnconfiguredOnus($this->olt('zte'));
 
@@ -23,7 +23,7 @@ class ZteGponDriverTest extends OltDriverTestCase
 
     public function test_provision_onu_returns_simulated_result(): void
     {
-        $driver = new ZteGponDriver();
+        $driver = new ZteGponDriver;
 
         $result = $driver->provisionOnu($this->olt('zte'), $this->onu(['pon_port' => '1/1/1']));
 
@@ -34,7 +34,7 @@ class ZteGponDriverTest extends OltDriverTestCase
 
     public function test_deprovision_onu_returns_simulated_result(): void
     {
-        $driver = new ZteGponDriver();
+        $driver = new ZteGponDriver;
 
         $result = $driver->deprovisionOnu($this->olt('zte'), $this->onu());
 
@@ -44,7 +44,7 @@ class ZteGponDriverTest extends OltDriverTestCase
 
     public function test_read_optical_diagnostics_returns_simulated_values(): void
     {
-        $driver = new ZteGponDriver();
+        $driver = new ZteGponDriver;
 
         $diag = $driver->readOpticalDiagnostics($this->olt('zte'), $this->onu());
 
@@ -55,6 +55,6 @@ class ZteGponDriverTest extends OltDriverTestCase
 
     public function test_driver_implements_olt_driver_interface(): void
     {
-        $this->assertInstanceOf(\App\Services\Olt\OltDriverInterface::class, new ZteGponDriver());
+        $this->assertInstanceOf(OltDriverInterface::class, new ZteGponDriver);
     }
 }

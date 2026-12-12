@@ -37,6 +37,7 @@ class DistributedSchemaTest extends TestCase
         foreach (self::DISTRIBUTED as $table) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             if (! Schema::hasColumn($table, 'tenant_id')) {
@@ -58,6 +59,7 @@ class DistributedSchemaTest extends TestCase
         ] as $table => $expected) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             $pk = $this->primaryKeyColumns($table);
@@ -77,6 +79,7 @@ class DistributedSchemaTest extends TestCase
         ] as [$table, $index]) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             $this->assertTrue($this->indexExists($table, $index), 'Composite unique index '.$index.' missing on '.$table);
@@ -88,6 +91,7 @@ class DistributedSchemaTest extends TestCase
         foreach (['radcheck', 'radreply'] as $table) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             $this->assertTrue(Schema::hasColumn($table, 'tenant_id'), 'tenant_id missing on '.$table);
@@ -125,12 +129,14 @@ class DistributedSchemaTest extends TestCase
                     return (int) ($row->notnull ?? 1) === 0;
                 }
             }
+
             return false;
         }
         $rows = DB::select(
-            "SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?",
+            'SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?',
             [$table, $column]
         );
+
         return count($rows) > 0 && $rows[0]->is_nullable === 'YES';
     }
 
@@ -142,9 +148,11 @@ class DistributedSchemaTest extends TestCase
             foreach ($rows as $row) {
                 if ($row->origin === 'pk') {
                     $idxRows = DB::select("PRAGMA index_xinfo('{$row->name}')");
+
                     return array_map(fn ($r) => $r->name, array_filter($idxRows, fn ($r) => $r->key));
                 }
             }
+
             return [];
         }
         $rows = DB::select(
@@ -154,6 +162,7 @@ class DistributedSchemaTest extends TestCase
             ORDER BY kcu.ordinal_position",
             [$table]
         );
+
         return array_map(fn ($r) => $r->column_name, $rows);
     }
 
@@ -167,12 +176,14 @@ class DistributedSchemaTest extends TestCase
                     return true;
                 }
             }
+
             return false;
         }
         $rows = DB::select(
-            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?",
+            'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?',
             [$table, $index]
         );
+
         return count($rows) > 0;
     }
 }

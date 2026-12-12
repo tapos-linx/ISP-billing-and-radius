@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Tests\Unit\Olt;
 
 use App\Services\Olt\Drivers\BdcomGponDriver;
-use Tests\Unit\Olt\OltDriverTestCase;
+use App\Services\Olt\OltDriverInterface;
+use App\Services\Olt\OltManagerService;
 
 /**
  * P2-02: BDCOM GPON OLT driver unit tests in mock / simulated mode.
@@ -18,7 +19,7 @@ class BdcomGponDriverTest extends OltDriverTestCase
 {
     public function test_discover_unconfigured_onus_returns_simulated_list_without_live_call(): void
     {
-        $driver = new BdcomGponDriver();
+        $driver = new BdcomGponDriver;
 
         $onus = $driver->discoverUnconfiguredOnus($this->olt('bdcom'));
 
@@ -30,7 +31,7 @@ class BdcomGponDriverTest extends OltDriverTestCase
 
     public function test_provision_onu_returns_simulated_result(): void
     {
-        $driver = new BdcomGponDriver();
+        $driver = new BdcomGponDriver;
 
         $result = $driver->provisionOnu($this->olt('bdcom'), $this->onu([
             'pon_port' => 'EPON0/1',
@@ -47,7 +48,7 @@ class BdcomGponDriverTest extends OltDriverTestCase
 
     public function test_deprovision_onu_returns_simulated_result(): void
     {
-        $driver = new BdcomGponDriver();
+        $driver = new BdcomGponDriver;
 
         $result = $driver->deprovisionOnu($this->olt('bdcom'), $this->onu());
 
@@ -57,7 +58,7 @@ class BdcomGponDriverTest extends OltDriverTestCase
 
     public function test_read_optical_diagnostics_returns_simulated_values(): void
     {
-        $driver = new BdcomGponDriver();
+        $driver = new BdcomGponDriver;
 
         $diag = $driver->readOpticalDiagnostics($this->olt('bdcom'), $this->onu());
 
@@ -69,12 +70,12 @@ class BdcomGponDriverTest extends OltDriverTestCase
 
     public function test_driver_implements_olt_driver_interface(): void
     {
-        $this->assertInstanceOf(\App\Services\Olt\OltDriverInterface::class, new BdcomGponDriver());
+        $this->assertInstanceOf(OltDriverInterface::class, new BdcomGponDriver);
     }
 
     public function test_manager_resolves_bdcom_driver(): void
     {
-        $service = new \App\Services\Olt\OltManagerService();
+        $service = new OltManagerService;
 
         $this->assertInstanceOf(BdcomGponDriver::class, $service->getDriver('bdcom'));
     }

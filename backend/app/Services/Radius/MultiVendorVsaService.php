@@ -7,7 +7,6 @@ namespace App\Services\Radius;
 use App\Models\VendorProfile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
-use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -21,6 +20,7 @@ use RuntimeException;
 class MultiVendorVsaService
 {
     private const CACHE_TTL_SECONDS = 3600; // 1 hour cache for vendor profiles
+
     private const CACHE_PREFIX = 'radius:vendor_profile:';
 
     /**
@@ -60,7 +60,7 @@ class MultiVendorVsaService
 
         return [
             'active_proxy' => $isPrimaryHealthy ? $primary : $backup,
-            'is_failover' => !$isPrimaryHealthy,
+            'is_failover' => ! $isPrimaryHealthy,
             'primary_status' => $isPrimaryHealthy ? 'healthy' : 'unreachable',
             'backup_status' => 'standby_ready',
         ];
@@ -138,6 +138,7 @@ class MultiVendorVsaService
             $profile = VendorProfile::findByVendorKey($vendorKey);
             if ($profile !== null) {
                 $this->cacheProfile($vendorKey, $profile);
+
                 return $profile;
             }
         } catch (RuntimeException $e) {
@@ -177,13 +178,14 @@ class MultiVendorVsaService
      */
     protected function getCachedProfile(string $vendorKey): ?VendorProfile
     {
-        $cacheKey = self::CACHE_PREFIX . $vendorKey;
+        $cacheKey = self::CACHE_PREFIX.$vendorKey;
 
         // Try Redis first (for distributed deployments)
         try {
             $redisData = Redis::get($cacheKey);
             if ($redisData !== null && $redisData !== false) {
                 $data = json_decode($redisData, true, 512, JSON_THROW_ON_ERROR);
+
                 return $this->hydrateProfile($data);
             }
         } catch (\Throwable $e) {
@@ -208,7 +210,7 @@ class MultiVendorVsaService
      */
     protected function cacheProfile(string $vendorKey, VendorProfile $profile): void
     {
-        $cacheKey = self::CACHE_PREFIX . $vendorKey;
+        $cacheKey = self::CACHE_PREFIX.$vendorKey;
         $data = $this->dehydrateProfile($profile);
 
         // Cache in Redis (cluster-aware)
@@ -259,9 +261,10 @@ class MultiVendorVsaService
      */
     protected function hydrateProfile(array $data): VendorProfile
     {
-        $profile = new VendorProfile();
+        $profile = new VendorProfile;
         $profile->fill($data);
         $profile->exists = true;
+
         return $profile;
     }
 
@@ -494,9 +497,10 @@ class MultiVendorVsaService
         ];
 
         $data = $fallbacks[$vendorKey] ?? $fallbacks['mikrotik'];
-        $profile = new VendorProfile();
+        $profile = new VendorProfile;
         $profile->fill($data);
         $profile->exists = true;
+
         return $profile;
     }
 }

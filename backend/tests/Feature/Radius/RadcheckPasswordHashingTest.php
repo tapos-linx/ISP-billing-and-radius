@@ -25,7 +25,7 @@ class RadcheckPasswordHashingTest extends TestCase
     {
         $subId = (string) Str::uuid();
 
-        $service = new RadiusSyncService();
+        $service = new RadiusSyncService;
         $service->syncSubscriber([
             'subscriber_id' => $subId,
             'username' => 'radhash_test_user',
@@ -56,7 +56,7 @@ class RadcheckPasswordHashingTest extends TestCase
     public function test_resync_replaces_hashed_password_and_does_not_duplicate(): void
     {
         $subId = (string) Str::uuid();
-        $service = new RadiusSyncService();
+        $service = new RadiusSyncService;
 
         $service->syncSubscriber([
             'subscriber_id' => $subId,

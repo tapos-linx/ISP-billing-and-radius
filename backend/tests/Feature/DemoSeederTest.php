@@ -1,15 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature;
 
-use Tests\TestCase;
-use App\Models\Tenant;
-use App\Models\Package;
-use App\Models\Subscriber;
 use App\Models\Invoice;
-use App\Models\Payment;
 use App\Models\Nas;
+use App\Models\Package;
+use App\Models\Payment;
+use App\Models\Subscriber;
+use App\Models\Tenant;
 use App\Models\User;
+use Tests\TestCase;
 
 class DemoSeederTest extends TestCase
 {
@@ -90,7 +92,7 @@ class DemoSeederTest extends TestCase
 
         $this->assertCount(3, $packages);
 
-        /** @var \App\Models\Package $pkg */
+        /** @var Package $pkg */
         foreach ($packages as $pkg) {
             // Each package should have NBR 5% VAT metadata
             $this->assertEquals(5.00, $pkg->vat_rate_percent, 'Package should have NBR 5% VAT metadata.');
@@ -107,7 +109,7 @@ class DemoSeederTest extends TestCase
 
         $this->assertCount(2, $nas);
 
-        /** @var \App\Models\Nas $n */
+        /** @var Nas $n */
         foreach ($nas as $n) {
             // RFC 5737 documentation range: 203.0.113.0/24
             $this->assertStringStartsWith('203.0.113.', $n->server, 'NAS server should use RFC 5737 documentation IP range.');
@@ -125,10 +127,10 @@ class DemoSeederTest extends TestCase
         $this->assertCount(10, $subscribers);
 
         // All subscribers should be active
-        $this->assertTrue($subscribers->every(fn($s) => $s->status === 'active'));
+        $this->assertTrue($subscribers->every(fn ($s) => $s->status === 'active'));
 
         // Each subscriber should have a tariff/package assigned
-        $this->assertTrue($subscribers->every(fn($s) => $s->tariff_id !== null));
+        $this->assertTrue($subscribers->every(fn ($s) => $s->tariff_id !== null));
     }
 
     /** @test */

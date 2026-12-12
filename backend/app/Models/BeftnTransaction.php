@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BeftnTransaction extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
     use HasUuids;
 
     protected $table = 'beftn_transactions';

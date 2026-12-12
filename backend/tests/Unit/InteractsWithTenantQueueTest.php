@@ -7,8 +7,6 @@ namespace Tests\Unit;
 use App\Jobs\ExpireOverdueSubscribersJob;
 use App\Jobs\SendTransactionalNotificationJob;
 use App\Services\Tenant\TenantContext;
-use Illuminate\Bus\QueueDispatcher;
-use Illuminate\Events\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Jobs\Job;
 use Tests\TestCase;

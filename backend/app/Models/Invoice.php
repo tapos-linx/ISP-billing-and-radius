@@ -13,8 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Invoice extends Model
 {
-    use HasUuids;
     use BelongsToTenant;
+    use HasUuids;
 
     protected $table = 'invoices';
 

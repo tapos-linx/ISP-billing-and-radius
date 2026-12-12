@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class CapacityForecast extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'capacity_forecasts';
 

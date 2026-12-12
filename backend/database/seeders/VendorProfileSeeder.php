@@ -303,6 +303,6 @@ class VendorProfileSeeder extends Seeder
             );
         }
 
-        $this->command?->info('Vendor profiles seeded: ' . count($profiles) . ' vendors');
+        $this->command?->info('Vendor profiles seeded: '.count($profiles).' vendors');
     }
 }

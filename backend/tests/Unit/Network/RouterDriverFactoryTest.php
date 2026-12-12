@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Tests\Unit\Network;
 
 use App\Contracts\Network\RouterDriverInterface;
-use App\Services\Network\RouterDriverFactory;
+use App\Models\Nas;
 use App\Services\Network\Drivers\AccelPppRouterDriver;
 use App\Services\Network\Drivers\CiscoRouterDriver;
 use App\Services\Network\Drivers\HuaweiRouterDriver;
 use App\Services\Network\Drivers\JuniperRouterDriver;
 use App\Services\Network\Drivers\MikrotikRouterDriver;
 use App\Services\Network\Drivers\OltTr069Driver;
+use App\Services\Network\RouterDriverFactory;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -19,7 +20,7 @@ class RouterDriverFactoryTest extends TestCase
 {
     public function test_factory_resolves_all_supported_bng_drivers(): void
     {
-        $factory = new RouterDriverFactory();
+        $factory = new RouterDriverFactory;
 
         $this->assertInstanceOf(MikrotikRouterDriver::class, $factory->make('mikrotik'));
         $this->assertInstanceOf(MikrotikRouterDriver::class, $factory->make('routeros'));
@@ -38,7 +39,7 @@ class RouterDriverFactoryTest extends TestCase
 
     public function test_factory_returns_router_driver_interface_instances(): void
     {
-        $factory = new RouterDriverFactory();
+        $factory = new RouterDriverFactory;
 
         foreach (['mikrotik', 'cisco', 'huawei', 'juniper', 'accel_ppp', 'olt_tr069'] as $vendor) {
             $this->assertInstanceOf(RouterDriverInterface::class, $factory->make($vendor));
@@ -47,7 +48,7 @@ class RouterDriverFactoryTest extends TestCase
 
     public function test_factory_throws_for_unknown_vendor_including_bdcom_absence(): void
     {
-        $factory = new RouterDriverFactory();
+        $factory = new RouterDriverFactory;
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Unsupported router vendor type');
@@ -56,7 +57,7 @@ class RouterDriverFactoryTest extends TestCase
 
     public function test_factory_throws_for_unknown_vendor_generically(): void
     {
-        $factory = new RouterDriverFactory();
+        $factory = new RouterDriverFactory;
 
         $this->expectException(InvalidArgumentException::class);
         $factory->make('unknown_vendor_xyz');
@@ -64,9 +65,9 @@ class RouterDriverFactoryTest extends TestCase
 
     public function test_make_for_nas_injects_nas_context(): void
     {
-        $factory = new RouterDriverFactory();
+        $factory = new RouterDriverFactory;
 
-        $nas = (new \App\Models\Nas([
+        $nas = (new Nas([
             'nasname' => '127.0.0.1',
             'vendor' => 'mikrotik',
             'tenant_id' => 1,

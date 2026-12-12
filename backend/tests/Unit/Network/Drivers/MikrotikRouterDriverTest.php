@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Network\Drivers;
 
+use App\Contracts\Network\RouterDriverInterface;
 use App\Services\Network\Drivers\MikrotikRouterDriver;
 use Tests\Unit\Network\DryRunDriverTestCase;
 
@@ -64,7 +65,7 @@ class MikrotikRouterDriverTest extends DryRunDriverTestCase
 
     public function test_driver_implements_router_driver_interface(): void
     {
-        $this->assertInstanceOf(\App\Contracts\Network\RouterDriverInterface::class, app(MikrotikRouterDriver::class));
+        $this->assertInstanceOf(RouterDriverInterface::class, app(MikrotikRouterDriver::class));
     }
 
     public function test_dry_run_path_is_gated_behind_config_in_test_env(): void

@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class TimeOfDayProfile extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'time_of_day_profiles';
 

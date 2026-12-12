@@ -48,7 +48,7 @@ abstract class DryRunDriverTestCase extends TestCase
     protected function subscriber(): Subscriber
     {
         return new Subscriber([
-            'subscriber_id' => 'sub_' . Str::random(8),
+            'subscriber_id' => 'sub_'.Str::random(8),
             'username' => 'test_subscriber',
             'tenant_id' => 1,
             'status' => 'active',
@@ -58,7 +58,7 @@ abstract class DryRunDriverTestCase extends TestCase
     protected function package(): Package
     {
         return new Package([
-            'package_id' => 'pkg_' . Str::random(8),
+            'package_id' => 'pkg_'.Str::random(8),
             'name' => '20M/20M',
             'rate_limit' => '20M/20M',
         ]);
@@ -67,7 +67,7 @@ abstract class DryRunDriverTestCase extends TestCase
     protected function bandwidthProfile(): BandwidthProfile
     {
         return new BandwidthProfile([
-            'profile_id' => 'prof_' . Str::random(8),
+            'profile_id' => 'prof_'.Str::random(8),
             'name' => '20M/20M',
             'download_kbps' => 20000,
             'upload_kbps' => 10000,

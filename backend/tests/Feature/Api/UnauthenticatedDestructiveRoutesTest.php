@@ -117,7 +117,7 @@ class UnauthenticatedDestructiveRoutesTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Anonymous access -> 401                                            */
+    /* Anonymous access -> 401 */
     /* ------------------------------------------------------------------ */
 
     public function test_anonymous_invoice_void_returns_401(): void
@@ -251,7 +251,7 @@ class UnauthenticatedDestructiveRoutesTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Unauthorized role -> 403                                           */
+    /* Unauthorized role -> 403 */
     /* ------------------------------------------------------------------ */
 
     public function test_reseller_agent_cannot_refund_payment_returns_403(): void
@@ -399,7 +399,7 @@ class UnauthenticatedDestructiveRoutesTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Authorized role passes auth/RBAC (not 401/403) in mock mode        */
+    /* Authorized role passes auth/RBAC (not 401/403) in mock mode */
     /* ------------------------------------------------------------------ */
 
     public function test_superadmin_can_void_invoice_in_mock_mode(): void
@@ -569,7 +569,7 @@ class UnauthenticatedDestructiveRoutesTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* MIKROTIK_MOCK_MODE enforcement                                     */
+    /* MIKROTIK_MOCK_MODE enforcement */
     /* ------------------------------------------------------------------ */
 
     public function test_mikrotik_mock_mode_is_true_in_test_environment(): void

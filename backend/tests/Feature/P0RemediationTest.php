@@ -32,7 +32,9 @@ class P0RemediationTest extends TestCase
 
     // Tokens matching the committed database/testing.sqlite fixtures.
     private const TOKEN_SUPERADMIN = 'token_superadmin_carrier_2026'; // role SuperAdmin, tenant_id 1 (global)
+
     private const TOKEN_TENANT_2 = 'token_reseller_uttara_2026';      // role ResellerAgent, tenant_id 2
+
     private const TOKEN_TENANT_3 = 'token_subscriber_dhanmondi_2026'; // role ResellerAgent, tenant_id 3
 
     protected function setUp(): void
@@ -49,7 +51,7 @@ class P0RemediationTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* P0-02: automatic tenant_id assignment on creating                  */
+    /* P0-02: automatic tenant_id assignment on creating */
     /* ------------------------------------------------------------------ */
 
     public function test_creating_tenant_scoped_model_auto_populates_tenant_id(): void
@@ -60,7 +62,7 @@ class P0RemediationTest extends TestCase
 
         $subscriber = Subscriber::create([
             'subscriber_id' => (string) Str::uuid(),
-            'username' => 'auto_tenant_sub_' . Str::random(6),
+            'username' => 'auto_tenant_sub_'.Str::random(6),
             'status' => 'active',
         ]);
 
@@ -82,7 +84,7 @@ class P0RemediationTest extends TestCase
         Subscriber::create([
             'subscriber_id' => (string) Str::uuid(),
             'tenant_id' => 3, // actor is tenant 2; spoofing tenant 3
-            'username' => 'spoof_sub_' . Str::random(6),
+            'username' => 'spoof_sub_'.Str::random(6),
             'status' => 'active',
         ]);
     }
@@ -96,7 +98,7 @@ class P0RemediationTest extends TestCase
         $subscriber = Subscriber::create([
             'subscriber_id' => (string) Str::uuid(),
             'tenant_id' => 5,
-            'username' => 'superadmin_override_sub_' . Str::random(6),
+            'username' => 'superadmin_override_sub_'.Str::random(6),
             'status' => 'active',
         ]);
 
@@ -113,7 +115,7 @@ class P0RemediationTest extends TestCase
 
         Subscriber::create([
             'subscriber_id' => (string) Str::uuid(),
-            'username' => 'no_context_sub_' . Str::random(6),
+            'username' => 'no_context_sub_'.Str::random(6),
             'status' => 'active',
         ]);
     }
@@ -126,7 +128,7 @@ class P0RemediationTest extends TestCase
         $subscriber = Subscriber::create([
             'subscriber_id' => (string) Str::uuid(),
             'tenant_id' => 2, // matches context
-            'username' => 'explicit_match_sub_' . Str::random(6),
+            'username' => 'explicit_match_sub_'.Str::random(6),
             'status' => 'active',
         ]);
 
@@ -143,7 +145,7 @@ class P0RemediationTest extends TestCase
             ->where('tenant_id', 3)
             ->firstOrFail();
 
-        $response = $this->withHeader('Authorization', 'Bearer ' . self::TOKEN_TENANT_2)
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_TENANT_2)
             ->postJson("/api/v1/billing/invoices/{$tenant3Invoice->invoice_id}/void", [
                 'reason' => 'cross-tenant void attempt',
             ]);
@@ -166,7 +168,7 @@ class P0RemediationTest extends TestCase
             'status' => 'online',
         ]);
 
-        $response = $this->withHeader('Authorization', 'Bearer ' . self::TOKEN_TENANT_2)
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_TENANT_2)
             ->getJson("/api/v1/network/olts/{$tenant3Olt->olt_id}/autofind");
 
         // Cross-tenant record is out of scope: blocked, never 200.
@@ -179,7 +181,7 @@ class P0RemediationTest extends TestCase
             ->where('tenant_id', 3)
             ->firstOrFail();
 
-        $response = $this->withHeader('Authorization', 'Bearer ' . self::TOKEN_TENANT_2)
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_TENANT_2)
             ->getJson('/api/v1/portal/status', ['query' => ['subscriber_id' => $tenant3Subscriber->subscriber_id]]);
 
         $body = $response->json();

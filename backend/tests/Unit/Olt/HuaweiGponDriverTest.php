@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Tests\Unit\Olt;
 
 use App\Services\Olt\Drivers\HuaweiGponDriver;
-use Tests\Unit\Olt\OltDriverTestCase;
+use App\Services\Olt\OltDriverInterface;
 
 class HuaweiGponDriverTest extends OltDriverTestCase
 {
     public function test_discover_unconfigured_onus_returns_simulated_list_without_live_call(): void
     {
-        $driver = new HuaweiGponDriver();
+        $driver = new HuaweiGponDriver;
 
         $onus = $driver->discoverUnconfiguredOnus($this->olt('huawei'));
 
@@ -23,7 +23,7 @@ class HuaweiGponDriverTest extends OltDriverTestCase
 
     public function test_provision_onu_returns_simulated_result(): void
     {
-        $driver = new HuaweiGponDriver();
+        $driver = new HuaweiGponDriver;
 
         $result = $driver->provisionOnu($this->olt('huawei'), $this->onu());
 
@@ -36,7 +36,7 @@ class HuaweiGponDriverTest extends OltDriverTestCase
 
     public function test_deprovision_onu_returns_simulated_result(): void
     {
-        $driver = new HuaweiGponDriver();
+        $driver = new HuaweiGponDriver;
 
         $result = $driver->deprovisionOnu($this->olt('huawei'), $this->onu());
 
@@ -46,7 +46,7 @@ class HuaweiGponDriverTest extends OltDriverTestCase
 
     public function test_read_optical_diagnostics_returns_simulated_values(): void
     {
-        $driver = new HuaweiGponDriver();
+        $driver = new HuaweiGponDriver;
 
         $diag = $driver->readOpticalDiagnostics($this->olt('huawei'), $this->onu());
 
@@ -58,6 +58,6 @@ class HuaweiGponDriverTest extends OltDriverTestCase
 
     public function test_driver_implements_olt_driver_interface(): void
     {
-        $this->assertInstanceOf(\App\Services\Olt\OltDriverInterface::class, new HuaweiGponDriver());
+        $this->assertInstanceOf(OltDriverInterface::class, new HuaweiGponDriver);
     }
 }

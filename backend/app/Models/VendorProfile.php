@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Multi-Vendor RADIUS VSA Profile
@@ -81,7 +81,7 @@ class VendorProfile extends Model
             $value = $attr['value'] ?? '';
             $value = str_replace(
                 ['{down_bps}', '{up_bps}', '{down_kbps}', '{up_kbps}', '{down_str}', '{up_str}', '{rate_limit}', '{pool}'],
-                [$downBps, $upBps, $downKbps, $upKbps, $downStr, $upStr, $rateLimit, $pool],
+                [(string) $downBps, (string) $upBps, (string) $downKbps, (string) $upKbps, (string) $downStr, (string) $upStr, (string) $rateLimit, (string) $pool],
                 $value
             );
             $attributes[] = [
@@ -115,7 +115,7 @@ class VendorProfile extends Model
             $value = $attr['value'] ?? '';
             $value = str_replace(
                 ['{down_bps}', '{up_bps}', '{down_kbps}', '{up_kbps}', '{down_str}', '{up_str}', '{rate_limit}'],
-                [$downBps, $upBps, $downKbps, $upKbps, $downStr, $upStr, $rateLimit],
+                [(string) $downBps, (string) $upBps, (string) $downKbps, (string) $upKbps, (string) $downStr, (string) $upStr, (string) $rateLimit],
                 $value
             );
             $attributes[] = [
@@ -191,7 +191,7 @@ class VendorProfile extends Model
     /**
      * Scope for active profiles
      */
-    public function scopeActive($query)
+    public function scopeActive($query): Builder
     {
         return $query->where('is_active', true);
     }
@@ -220,6 +220,7 @@ class VendorProfile extends Model
         if ($profile === null) {
             throw new \InvalidArgumentException("No vendor profile found for {$vendorKey} and no fallback available");
         }
+
         return $profile;
     }
 }

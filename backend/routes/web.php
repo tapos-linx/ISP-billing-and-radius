@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Http\Controllers\AuditTrackerController;
 use App\Http\Controllers\HotspotWebController;
 use App\Http\Controllers\NocConsoleController;
-use App\Http\Controllers\Portal\PortalDashboardController;
 use App\Http\Controllers\SelfCareController;
 use Illuminate\Support\Facades\Route;
 

@@ -191,7 +191,7 @@ class PaymentResourceTest extends TestCase
             ['slug' => 'sbnetworks'],
             ['name' => 'SB Networks', 'type' => 'enterprise', 'status' => 'active']
         );
-        $subscriber1 = \App\Models\Subscriber::firstOrCreate(
+        $subscriber1 = Subscriber::firstOrCreate(
             ['username' => 'sbuser1', 'tenant_id' => $tenant1->id],
             ['name' => 'SB User 1', 'email' => 'sbuser1@sbnetworks.example', 'tenant_id' => $tenant1->id]
         );
@@ -206,7 +206,7 @@ class PaymentResourceTest extends TestCase
             ['slug' => 'demoisp'],
             ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
         );
-        $subscriber2 = \App\Models\Subscriber::firstOrCreate(
+        $subscriber2 = Subscriber::firstOrCreate(
             ['username' => 'demouser1', 'tenant_id' => $tenant2->id],
             ['name' => 'Demo User 1', 'email' => 'demouser1@demoisp.example', 'tenant_id' => $tenant2->id]
         );

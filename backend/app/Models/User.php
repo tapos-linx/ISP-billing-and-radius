@@ -39,8 +39,6 @@ class User extends Authenticatable implements FilamentUser
      * API tokens are never stored plaintext. The token is HMAC-SHA256
      * keyed by the application key so a single lookup by the derived hash
      * is possible while verification stays constant-time (hash_equals).
-     *
-     * @param string|null $value
      */
     public function setApiTokenAttribute(?string $value): void
     {
@@ -154,9 +152,6 @@ class User extends Authenticatable implements FilamentUser
 
     /**
      * Compute the at-rest HMAC-SHA256 hash of a plaintext API token.
-     *
-     * @param string $token
-     * @return string
      */
     public static function hashApiToken(string $token): string
     {
@@ -165,9 +160,6 @@ class User extends Authenticatable implements FilamentUser
 
     /**
      * Verify a plaintext API token against the stored hash in constant time.
-     *
-     * @param string|null $token
-     * @return bool
      */
     public function verifyApiToken(?string $token): bool
     {
