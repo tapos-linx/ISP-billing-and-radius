@@ -69,12 +69,14 @@ final class AddCitusExtensionAndDistributedTables extends Migration
             return;
         }
 
+        // Create Citus extension FIRST so pg_dist_shard etc. exist for
+        // isTableDistributed() checks inside ensureCompositeConstraints().
+        DB::statement('CREATE EXTENSION IF NOT EXISTS citus');
+
         // Citus 12.1 rejects create_distributed_table() when a single-column
         // PRIMARY KEY / UNIQUE constraint without tenant_id exists. Apply the
         // composite tenant-scoped keys BEFORE distributing any table.
         $this->ensureCompositeConstraints();
-
-        DB::statement('CREATE EXTENSION IF NOT EXISTS citus');
 
         foreach (self::REFERENCE_TABLES as $table) {
             if (! Schema::hasTable($table)) {
@@ -93,9 +95,14 @@ final class AddCitusExtensionAndDistributedTables extends Migration
 
             $already = (int) DB::select('SELECT count(*) AS c FROM pg_dist_partition WHERE logicalrelid = ?::regclass', [$table])[0]->c;
 
-            $colocateClause = in_array($table, self::COLOCATED_TABLES)
+            $isColocated = in_array($table, self::COLOCATED_TABLES);
+
+            // Citus 12.1: co-located tables MUST NOT specify shard_count;
+            // they inherit it from the parent table (subscribers).
+            $colocateClause = $isColocated
                 ? ", colocate_with := 'subscribers'"
                 : '';
+            $shardCountClause = $isColocated ? '' : 'shard_count => '.self::SHARD_COUNT;
 
             if ($already > 0) {
                 // Table is already distributed; normalize shard count if it drifts
@@ -112,7 +119,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
             }
 
             DB::statement(
-                "SELECT create_distributed_table('{$table}', '{$column}', ".($colocateClause !== '' ? ltrim($colocateClause, ', ') : 'shard_count => '.self::SHARD_COUNT).')'
+                "SELECT create_distributed_table('{$table}', '{$column}'{$colocateClause}{$shardCountClause})"
             );
         }
     }

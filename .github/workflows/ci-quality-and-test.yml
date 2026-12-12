@@ -50,11 +50,11 @@ jobs:
     needs: [code-quality-and-static-analysis]
     services:
       postgres:
-        image: postgres:16-alpine
+        image: citusdata/citus:12.1
         env:
           POSTGRES_DB: isp_bss_oss
           POSTGRES_USER: isp_admin
-          POSTGRES_PASSWORD: ${DB_PASSWORD}
+          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         ports:
           - 5432:5432
         options: >-
@@ -101,7 +101,7 @@ jobs:
 
       - name: Apply Base Carrier Schema
         env:
-          PGPASSWORD: ${DB_PASSWORD}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         run: |
           for f in $(ls stage1/sql/*.sql | sort); do
             echo "Applying schema file: $f"
@@ -116,7 +116,7 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${DB_PASSWORD}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         run: php artisan migrate --force
 
       - name: Execute PHPUnit Test Suite
@@ -127,7 +127,7 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${DB_PASSWORD}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""
@@ -141,7 +141,7 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${DB_PASSWORD}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""

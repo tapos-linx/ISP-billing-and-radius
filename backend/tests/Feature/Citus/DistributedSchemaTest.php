@@ -108,14 +108,68 @@ class DistributedSchemaTest extends TestCase
             $this->markTestSkipped('Citus distribution assertions require PostgreSQL+Citus; SQLite test runs skip safely.');
         }
 
-        foreach (self::DISTRIBUTED as $table) {
-            $rows = DB::select("SELECT count(*) AS c FROM get_distributed_table('{$table}')");
-            $this->assertGreaterThan(0, (int) ($rows[0]->c ?? 0), 'Table '.$table.' must be a distributed Citus table.');
+        // Verify Citus extension is actually present; fail fast on PG without Citus.
+        $ext = DB::select("SELECT 1 FROM pg_extension WHERE extname = 'citus'");
+        $this->assertNotEmpty($ext, 'Citus extension not installed; cannot run distribution assertions.');
+
+        // 1. subscribers and radacct appear in pg_dist_partition
+        foreach (['subscribers', 'radacct'] as $table) {
+            $rows = DB::select(
+                "SELECT 1 FROM pg_dist_partition WHERE logicalrelid = ?::regclass",
+                [$table]
+            );
+            $this->assertNotEmpty($rows, "Table {$table} must be distributed (present in pg_dist_partition).");
         }
 
+        // 2. radacct distribution key is subscriber_id
+        $rows = DB::select(
+            "SELECT pg_get_expr(partkey, logicalrelid) AS dist_key
+             FROM pg_dist_partition
+             WHERE logicalrelid = 'radacct'::regclass"
+        );
+        $this->assertNotEmpty($rows, 'radacct distribution key not found.');
+        $this->assertStringContainsString('subscriber_id', (string) $rows[0]->dist_key,
+            'radacct must be distributed by subscriber_id.');
+
+        // 3. radacct PK includes subscriber_id
+        $pk = $this->primaryKeyColumns('radacct');
+        $this->assertContains('subscriber_id', $pk, 'radacct composite PK must include subscriber_id.');
+
+        // 4. subscribers shard count = 128
+        $rows = DB::select(
+            "SELECT shardcount FROM pg_dist_partition WHERE logicalrelid = 'subscribers'::regclass"
+        );
+        $this->assertNotEmpty($rows, 'subscribers shardcount not found.');
+        $this->assertEquals(128, (int) $rows[0]->shardcount, 'subscribers must have 128 shards.');
+
+        // 5. COUNT(s.shardid) = 128 for subscribers
+        $rows = DB::select(
+            "SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = 'subscribers'::regclass"
+        );
+        $this->assertEquals(128, (int) ($rows[0]->c ?? 0), 'subscribers must have exactly 128 shards in pg_dist_shard.');
+
+        // 6. Co-location group membership: radcheck, radreply, radacct co-located with subscribers
+        foreach (['radcheck', 'radreply', 'radacct'] as $table) {
+            $rows = DB::select(
+                "SELECT 1 FROM pg_dist_colocation c
+                 JOIN pg_dist_partition p ON p.groupid = c.groupid
+                 WHERE p.logicalrelid = ?::regclass
+                   AND c.groupid = (SELECT groupid FROM pg_dist_partition WHERE logicalrelid = 'subscribers'::regclass)",
+                [$table]
+            );
+            $this->assertNotEmpty($rows, "Table {$table} must be co-located with subscribers.");
+        }
+
+        // 7. Reference tables are replicated
         foreach (self::REFERENCE as $table) {
-            $rows = DB::select("SELECT count(*) AS c FROM get_distributed_table('{$table}')");
-            $this->assertGreaterThan(0, (int) ($rows[0]->c ?? 0), 'Reference table '.$table.' must be replicated.');
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            $rows = DB::select(
+                "SELECT 1 FROM pg_dist_partition WHERE logicalrelid = ?::regclass AND parttype = 'r'",
+                [$table]
+            );
+            $this->assertNotEmpty($rows, "Reference table {$table} must be replicated (parttype='r').");
         }
     }
 
