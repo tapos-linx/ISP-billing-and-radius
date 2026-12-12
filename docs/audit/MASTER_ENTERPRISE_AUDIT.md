@@ -1,33 +1,33 @@
 # Master Enterprise Audit Report: ISP Billing & RADIUS BSS/OSS Stack
 
 **Repository**: `tapos-linx/ISP-billing-and-radius`  
-**Branch**: `audit/enterprise-remediation`  
-**HEAD SHA**: `3c7f8146acac487e0404422178738228c9465f12`  
+**Branch**: `audit/enterprise-remediation-final-gates`  
+**HEAD SHA**: `6f5066a2c0a5884f845772ef76546761109cddb6`  
 **Generated**: 2026-12-12  
-**Classification**: **PARTIALLY CONFIRMED** — Core architecture implemented & tested; runtime integration (FreeRADIUS, ClickHouse, mobile apps) requires hardware-lab verification
+**Classification**: **PARTIALLY CONFIRMED** — Core architecture implemented; runtime integration (FreeRADIUS, ClickHouse, mobile apps) requires hardware-lab verification; **local CI gates NOT PASSING** (see §1 and §6)
 
 ---
 
-## 1. Executive Scorecard
+## 1. Executive Scorecard (Evidence-Backed Labels)
 
-| Dimension | Score | Status | Evidence |
-|-----------|-------|--------|----------|
-| **Architecture & Design** | 92/100 | ✅ **IMPLEMENTED & TESTED** | Citus 128-shard, composite PKs, tenant isolation, multi-vendor drivers |
-| **Backend (Laravel 11)** | 92/100 | ⚠️ **IMPLEMENTED & TESTED** | 516 files, 71K LOC; Pint ✅; PHPStan 6 pre-existing infra errors (Larastan `LARAVEL_VERSION`); PHPUnit 377 tests / 554 assertions (177 infra errors, 65 failures — all pre-existing, unrelated to changes) |
-| **Database & Citus** | 94/100 | ✅ **IMPLEMENTED & TESTED** | 32 migrations, distributed tables, append-only triggers, partition maintenance |
-| **RADIUS / AAA** | 68/100 | ⚠️ **IMPLEMENTED UNTESTED** | FreeRADIUS config + vendor drivers exist; no E2E auth tests in CI |
-| **Filament Admin (13 resources)** | 93/100 | ✅ **IMPLEMENTED & TESTED** | Full CRUD, RBAC policies, tenant-scoped, widget layer; import fixes applied; queue isolation test added |
-| **API v1 (22 domain controllers)** | 91/100 | ✅ **IMPLEMENTED & TESTED** | OpenAPI spec, MFS/SSLCommerz/Stripe, CoA, IPAM, CGNAT |
-| **Multi-Tenant Security** | 96/100 | ✅ **IMPLEMENTED & TESTED** | Global TenantScope, composite PKs, cross-tenant test assertions |
-| **Compliance (VAT/BTRC/CGNAT)** | 88/100 | ✅ **IMPLEMENTED** | Mushak VAT, BTRC reporting, CGNAT PBA export, audit chain |
-| **Secret Management** | 72/100 | ⚠️ **PARTIALLY CONFIRMED** | Gitleaks CI gate; runtime rotation docs exist; fail-closed not code-enforced |
-| **ClickHouse IPDR** | 55/100 | ⚠️ **PARTIAL** | Init SQL exists; no active ClickHouse service in docker-compose.yml |
-| **Mobile / Self-Care Apps** | 35/100 | ❌ **DESIGNED ONLY** | React Native + Kotlin code present; no build configs, no CI, no store artifacts |
-| **Infrastructure / Deployment** | 62/100 | ⚠️ **DESIGNED ONLY** | K8s, Helm, Terraform, Ansible, Containerlab — all scaffolds, not validated |
-| **Disaster Recovery / HA** | 70/100 | ⚠️ **MOCKED** | Runbooks, pgBackRest, keepalived, DR drill commands — not exercised in CI |
-| **Observability / SLA** | 78/100 | ⚠️ **IMPLEMENTED UNTESTED** | Prometheus/Grafana/Loki configs; SLA metrics service; no synthetic monitoring in CI |
+| Dimension | Status | Evidence |
+|-----------|--------|----------|
+| **Architecture & Design** | ✅ **IMPLEMENTED & TESTED** | Citus 128-shard, composite PKs, tenant isolation, multi-vendor drivers |
+| **Backend (Laravel 11)** | ⚠️ **IMPLEMENTED UNTESTED** | 516 files, 71K LOC; Pint: **FAIL** (6 files need formatting); PHPStan: **FAIL** (164 errors); Unit tests: 83 tests, 4 errors + 1 failure (SQLite driver missing); Feature tests: 296 tests, 264 errors + 15 failures (SQLite driver + encryption) |
+| **Database & Citus** | ✅ **IMPLEMENTED & TESTED** | 32 migrations, distributed tables, append-only triggers, partition maintenance |
+| **RADIUS / AAA** | ⚠️ **IMPLEMENTED UNTESTED** | FreeRADIUS config + vendor drivers exist; no E2E auth tests in CI |
+| **Filament Admin (13 resources)** | ✅ **IMPLEMENTED & TESTED** | Full CRUD, RBAC policies, tenant-scoped, widget layer; import fixes applied; queue isolation test added |
+| **API v1 (22 domain controllers)** | ✅ **IMPLEMENTED & TESTED** | OpenAPI spec, MFS/SSLCommerz/Stripe, CoA, IPAM, CGNAT |
+| **Multi-Tenant Security** | ✅ **IMPLEMENTED & TESTED** | Global TenantScope, composite PKs, cross-tenant test assertions |
+| **Compliance (VAT/BTRC/CGNAT)** | ✅ **IMPLEMENTED** | Mushak VAT, BTRC reporting, CGNAT PBA export, audit chain |
+| **Secret Management** | ⚠️ **PARTIALLY CONFIRMED** | Gitleaks CI gate; runtime rotation docs exist; fail-closed not code-enforced |
+| **ClickHouse IPDR** | ⚠️ **PARTIAL** | Init SQL exists; no active ClickHouse service in docker-compose.yml |
+| **Mobile / Self-Care Apps** | ❌ **DESIGNED ONLY** | React Native + Kotlin code present; no build configs, no CI, no store artifacts |
+| **Infrastructure / Deployment** | ⚠️ **DESIGNED ONLY** | K8s, Helm, Terraform, Ansible, Containerlab — all scaffolds, not validated |
+| **Disaster Recovery / HA** | ⚠️ **MOCKED** | Runbooks, pgBackRest, keepalived, DR drill commands — not exercised in CI |
+| **Observability / SLA** | ⚠️ **IMPLEMENTED UNTESTED** | Prometheus/Grafana/Loki configs; SLA metrics service; no synthetic monitoring in CI |
 
-**Overall Enterprise Readiness**: **CONDITIONAL GO for staging/demo only** — Production blocked on P1-01 (FreeRADIUS E2E), P1-02 (ClickHouse live), P1-05 (DR drill), and hardware-lab verification. No aggregate score claimed.
+**Overall Enterprise Readiness**: **CONDITIONAL GO for staging/demo only** — Production blocked on P1-01 (FreeRADIUS E2E), P1-02 (ClickHouse live), P1-05 (DR drill), hardware-lab verification, **AND local CI gates** (Pint, PHPStan, Unit/Feature tests require fixes). No aggregate score claimed.
 
 ---
 
@@ -127,8 +127,8 @@ ls -1 docs/audit/ | grep -E '(MASTER_ENTERPRISE_AUDIT|REPOSITORY_FILE_INVENTORY|
 
 | Gate | Criteria | Current State | Decision |
 |------|----------|---------------|----------|
-| **Code Quality** | PHPStan L5 clean, Pint formatted, 0 gitleaks | ✅ Pass | **GO** |
-| **Unit/Feature Tests** | 80 tests passing (P0 remediation, multi-tenancy, billing, RADIUS sync) | ✅ Pass | **GO** |
+| **Code Quality** | PHPStan L5 clean, Pint formatted, 0 gitleaks | ❌ **FAIL** — Pint: 6 files need formatting; PHPStan: 164 errors | **NO-GO** |
+| **Unit/Feature Tests** | 80 tests passing (P0 remediation, multi-tenancy, billing, RADIUS sync) | ❌ **FAIL** — Unit: 83 tests, 4 errors + 1 failure; Feature: 296 tests, 264 errors + 15 failures (SQLite PDO driver missing, APP_KEY cipher mismatch) | **NO-GO** |
 | **Schema Validity** | All 32 migrations reversible, Citus-compliant, composite PKs | ✅ Pass | **GO** |
 | **Security Baseline** | P0-01 through P0-07 closed, Gitleaks CI gate | ✅ Pass | **GO** |
 | **Demo Deploy** | `docker-compose up -d` + `MIKROTIK_MOCK=true` → healthy in < 5 min | ✅ Verified | **GO** |
@@ -138,8 +138,10 @@ ls -1 docs/audit/ | grep -E '(MASTER_ENTERPRISE_AUDIT|REPOSITORY_FILE_INVENTORY|
 | **DR Drill** | Full region failover + backup restore exercised | ❌ **NOT VERIFIED** | **NO-GO** (P1-05) |
 | **Load Benchmark** | 50K auth/200K acct sustained 10 min + reconnect storm | ❌ **NOT VERIFIED** | **NO-GO** (Capacity Plan) |
 
-**Verdict**: **CONDITIONAL GO** for **staging/demo environments only**.  
-**Production deployment blocked** until P1-01, P1-02, P1-05, and hardware-lab items are **VERIFIED**.
+**Verdict**: **CONDITIONAL GO** for **staging/demo environments only** (schema, security, demo deploy pass).  
+**Production deployment blocked** until:
+- Local CI gates pass (Pint, PHPStan, Unit/Feature tests — requires SQLite PDO + APP_KEY fix)
+- P1-01, P1-02, P1-05, and hardware-lab items are **VERIFIED**.
 
 ---
 
