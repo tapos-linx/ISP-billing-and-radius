@@ -146,8 +146,8 @@ class PackageResourceTest extends TestCase
 
         // SuperAdmin sees all packages (no tenant filter)
         $this->acting($superAdmin);
-        $allPackages = Package::all();
-        $this->assertGreaterThan(1, $allPackages->count(), 'SuperAdmin should see all packages across tenants');
+        $allPackages = Package::get();
+        $this->assertGreaterThan(1, count($allPackages), 'SuperAdmin should see all packages across tenants');
 
         // TenantAdmin only sees packages for their tenant
         $this->acting($tenantAdmin);

@@ -1,0 +1,30 @@
+Stage 14B — Filament Imports/Tests & Queue Tenant Isolation
+================================================================
+
+PHP Syntax Checks (all passed):
+- backend/app/Filament/Resources/PaymentResource.php ✓
+- backend/app/Filament/Resources/ResellerResource.php ✓
+- backend/app/Filament/Resources/TicketResource.php ✓
+- backend/tests/Feature/Filament/PaymentResourceTest.php ✓
+- backend/tests/Feature/Filament/PackageResourceTest.php ✓
+- backend/tests/Feature/Filament/CgnatLogResourceTest.php ✓
+- backend/tests/Feature/Filament/TicketResourceTest.php ✓
+- backend/tests/Feature/Filament/VoucherResourceTest.php ✓
+
+PaymentResource.php: Added missing `use Filament\Forms\Components\Section;`
+
+PaymentResourceTest.php: Added `use User` and `use Gate` imports; replaced `->all()` with `->get()` on Eloquent builder; added `test_cross_tenant_access_is_blocked()` test with explicit cross-tenant isolation assertions.
+
+Other resource fixes:
+- ResellerResource.php: Added missing `use Filament\Forms\Components\Section;`
+- TicketResource.php: Added missing `use Filament\Forms\Components\Section;`
+
+Test `->all()` → `->get()` fixes:
+- PackageResourceTest.php, CgnatLogResourceTest.php, TicketResourceTest.php, VoucherResourceTest.php
+
+New test file:
+- backend/tests/Unit/InteractsWithTenantQueueTest.php — verifies: (1) no context bleed between tenant jobs, (2) exception preserves/restores TenantContext, (3) cleanup/reset after execution, (4) handling of missing/invalid $tenantId
+
+PHPUnit results: 4 errors — all due to PostgreSQL connection failure (password auth for isp_admin). Tests cannot run without a live PostgreSQL instance. The test file is syntactically valid and structurally complete.
+
+Summary: All import/import fixes applied; new queue isolation test added; php -l clean. DB connectivity is a runtime infrastructure issue, not a code defect.

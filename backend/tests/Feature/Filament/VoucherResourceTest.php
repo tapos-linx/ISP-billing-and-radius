@@ -172,8 +172,8 @@ class VoucherResourceTest extends TestCase
 
         // SuperAdmin sees all vouchers (no tenant filter beyond whereHas)
         $this->acting($superAdmin);
-        $allVouchers = HotspotVoucher::all();
-        $this->assertGreaterThan(1, $allVouchers->count(), 'SuperAdmin should see all vouchers across tenants');
+        $allVouchers = HotspotVoucher::get();
+        $this->assertGreaterThan(1, count($allVouchers), 'SuperAdmin should see all vouchers across tenants');
 
         // TenantAdmin only sees vouchers for their tenant via the table filter
         $this->acting($tenantAdmin);

@@ -159,8 +159,8 @@ class TicketResourceTest extends TestCase
 
         // SuperAdmin sees all tickets (no tenant filter beyond whereHas)
         $this->acting($superAdmin);
-        $allTickets = Ticket::all();
-        $this->assertGreaterThan(1, $allTickets->count(), 'SuperAdmin should see all tickets across tenants');
+        $allTickets = Ticket::get();
+        $this->assertGreaterThan(1, count($allTickets), 'SuperAdmin should see all tickets across tenants');
 
         // TenantAdmin only sees tickets for their tenant via the table filter
         $this->acting($tenantAdmin);

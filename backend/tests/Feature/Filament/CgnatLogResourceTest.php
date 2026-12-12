@@ -161,8 +161,8 @@ class CgnatLogResourceTest extends TestCase
 
         // SuperAdmin sees all CgnatBindings (no tenant filter beyond whereHas)
         $this->acting($superAdmin);
-        $allBindings = CgnatBinding::all();
-        $this->assertGreaterThan(1, $allBindings->count(), 'SuperAdmin should see all CgnatBindings across tenants');
+        $allBindings = CgnatBinding::get();
+        $this->assertGreaterThan(1, count($allBindings), 'SuperAdmin should see all CgnatBindings across tenants');
 
         // TenantAdmin only sees CgnatBindings for their tenant
         $this->acting($tenantAdmin);

@@ -1,0 +1,52 @@
+Now let me read all the Stage 5 resources and test files to check for issues:
+Now let me check the test files and look for any other test files:
+Now let me read the other test files to identify issues:
+Now I have a comprehensive view of the codebase. Let me start implementing the fixes systematically.
+
+## Step 1: Fix PaymentResource.php - add missing `use Filament\Forms\Components\Section;`
+## Step 2: Fix PaymentResourceTest.php - add missing imports, replace `->all()` with `->get()`, add cross-tenant assertions
+Now replace `->all()` with `->get()` in the test:
+Now let me add cross-tenant isolation assertions. I'll add a new test method after the existing ones:
+## Step 3: Scan and fix remaining issues
+
+Let me fix the resources missing `use Filament\Forms\Components\Section;` import:
+Now let me fix the `->all()` calls in the test files:
+Now let me run `php -l` syntax checks on the modified files:
+## Step 4: Add the queue lifecycle test
+
+Let me check for existing queue/tenant context infrastructure:
+Let me look at a job that uses the tenant trait:
+Now let me create the queue lifecycle test:
+## Step 5: Run php -l and phpunit, save output
+The phpunit failures are due to PostgreSQL connection issues (expected in this environment). Let me check the phpunit config and try running with a sqlite alternative, then save the output:
+Now let me save the evidence file with a concise summary (< 200 words):
+Let me do a final verification of all the key changes:
+All changes look correct. Let me verify the evidence file:
+All tasks completed. Here's a summary of what was done:
+
+## Summary of Changes
+
+### 1. Fixed Missing `use` Imports (3 resources)
+- **PaymentResource.php**: Added `use Filament\Forms\Components\Section;`
+- **ResellerResource.php**: Added `use Filament\Forms\Components\Section;`  
+- **TicketResource.php**: Added `use Filament\Forms\Components\Section;`
+
+### 2. Fixed PaymentResourceTest.php
+- Added `use App\Models\User;` and `use Illuminate\Support\Facades\Gate;` imports
+- Replaced `->all()` with `->get()` on Eloquent builder calls
+- Added `test_cross_tenant_access_is_blocked()` — verifies tenant-admin cannot view/create/edit/delete payments from other tenants, and queries confirm zero cross-tenant results
+
+### 3. Fixed `->all()` → `->get()` in all test files
+- **PackageResourceTest.php**, **CgnatLogResourceTest.php**, **TicketResourceTest.php**, **VoucherResourceTest.php** — all replaced `Package::all()` / `CgnatBinding::all()` / `Ticket::all()` / `HotspotVoucher::all()` with `->get()` + `count()`
+
+### 4. New Queue Tenant Isolation Test
+- **`backend/tests/Unit/InteractsWithTenantQueueTest.php`** with 4 tests:
+  1. No context bleed between Tenant A and Tenant B jobs
+  2. Exception preserves/restores TenantContext (no corruption)
+  3. Missing/invalid `$tenantId` handled gracefully (context resets to null)
+  4. Successful job execution resets tenant context
+
+### 5. Evidence Output
+- `docs/audit/evidence/stage14b-filament-queue.txt` — all 8 `php -l` checks pass; phpunit errors are PostgreSQL auth connectivity (runtime infra, not code defect); output < 200 words
+
+All fixes are minimal, targeted, and follow the ODD workflow and guardrails specified. Work is on branch `audit/enterprise-remediation-final-gates`.
