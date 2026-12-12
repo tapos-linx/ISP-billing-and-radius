@@ -54,6 +54,7 @@ class DistributedSchemaTest extends TestCase
             'invoices' => ['tenant_id', 'invoice_id'],
             'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
             'radreply' => ['tenant_id', 'subscriber_id', 'id'],
+            'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
         ] as $table => $expected) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
@@ -69,7 +70,11 @@ class DistributedSchemaTest extends TestCase
 
     public function test_composite_unique_keys_are_tenant_scoped(): void
     {
-        foreach ([['subscribers', 'subscribers_tenant_id_username_unique'], ['payments', 'payments_tenant_id_trx_id_unique']] as [$table, $index]) {
+        foreach ([
+            ['subscribers', 'subscribers_tenant_id_username_unique'],
+            ['payments', 'payments_tenant_id_trx_id_unique'],
+            ['radacct', 'radacct_tenant_id_subscriber_id_radacctid_unique'],
+        ] as [$table, $index]) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
                 continue;

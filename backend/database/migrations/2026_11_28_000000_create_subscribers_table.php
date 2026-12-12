@@ -157,10 +157,11 @@ return new class extends Migration
             });
         }
 
-        // 10. radacct table - distributed by tenant_id (256 shards for high-volume accounting)
+        // 10. radacct table - distributed by subscriber_id (128 shards), co-located with subscribers
         if (! Schema::hasTable('radacct')) {
             Schema::create('radacct', function (Blueprint $table) {
                 $table->bigIncrements('radacctid');
+                $table->uuid('subscriber_id')->index();
                 $table->string('acctsessionid', 64)->index();
                 $table->string('acctuniqueid', 32)->index();
                 $table->string('username', 64)->index();
@@ -190,6 +191,7 @@ return new class extends Migration
                 // Composite indices for high-performance queries
                 $table->index(['username', 'acctstarttime']);
                 $table->index(['tenant_id', 'acctstarttime']);
+                $table->index(['subscriber_id', 'acctstarttime']);
             });
         }
     }

@@ -15,7 +15,7 @@ final class CompositeTenantPrimaryKeys extends Migration
         'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
         'radreply' => ['tenant_id', 'subscriber_id', 'id'],
         'payments' => ['tenant_id', 'payment_id'],
-        'radacct' => ['tenant_id', 'radacctid'],
+        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
     ];
 
     public const COMPOSITE_UNIQUE_TABLES = [
@@ -26,7 +26,7 @@ final class CompositeTenantPrimaryKeys extends Migration
 
     public const AUTOINCREMENT_UNIQUE_TABLES = [
         'payments' => 'payment_id',
-        'radacct' => 'radacctid',
+        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
         'nas' => 'id',
         'tariffs' => 'tariff_id',
     ];
@@ -65,7 +65,8 @@ final class CompositeTenantPrimaryKeys extends Migration
                 if (! Schema::hasTable($table)) {
                     continue;
                 }
-                $name = $table.'_tenant_id_'.$idColumn.'_unique';
+                $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
+                $name = $table.'_'.implode('_', $columns).'_unique';
                 if ($this->indexExists($table, $name)) {
                     DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
                 }
@@ -104,7 +105,8 @@ final class CompositeTenantPrimaryKeys extends Migration
             if ($this->isTableDistributed($table)) {
                 continue;
             }
-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
+            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
+            $name = $table.'_'.implode('_', $columns).'_unique';
             if ($this->indexExists($table, $name)) {
                 DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
             }
@@ -206,12 +208,13 @@ final class CompositeTenantPrimaryKeys extends Migration
             if (! $this->isTableDistributed($table)) {
                 $this->ensureTenantIdNotNull($table);
             }
-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
+            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
+            $name = $table.'_'.implode('_', $columns).'_unique';
             if ($this->indexExists($table, $name)) {
                 continue;
             }
-            Schema::table($table, function (Blueprint $table) use ($idColumn): void {
-                $table->unique(['tenant_id', $idColumn]);
+            Schema::table($table, function (Blueprint $table) use ($columns): void {
+                $table->unique($columns);
             });
         }
     }

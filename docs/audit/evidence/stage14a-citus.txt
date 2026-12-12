@@ -1,0 +1,148 @@
+diff --git a/backend/database/migrations/2026_11_28_000000_create_subscribers_table.php b/backend/database/migrations/2026_11_28_000000_create_subscribers_table.php
+index 21c2713..ec33752 100644
+--- a/backend/database/migrations/2026_11_28_000000_create_subscribers_table.php
++++ b/backend/database/migrations/2026_11_28_000000_create_subscribers_table.php
+@@ -157,10 +157,11 @@ public function up(): void
+             });
+         }
+ 
+-        // 10. radacct table - distributed by tenant_id (256 shards for high-volume accounting)
++        // 10. radacct table - distributed by subscriber_id (128 shards), co-located with subscribers
+         if (! Schema::hasTable('radacct')) {
+             Schema::create('radacct', function (Blueprint $table) {
+                 $table->bigIncrements('radacctid');
++                $table->uuid('subscriber_id')->index();
+                 $table->string('acctsessionid', 64)->index();
+                 $table->string('acctuniqueid', 32)->index();
+                 $table->string('username', 64)->index();
+@@ -190,6 +191,7 @@ public function up(): void
+                 // Composite indices for high-performance queries
+                 $table->index(['username', 'acctstarttime']);
+                 $table->index(['tenant_id', 'acctstarttime']);
++                $table->index(['subscriber_id', 'acctstarttime']);
+             });
+         }
+     }
+diff --git a/backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php b/backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php
+index 66456cf..bf12748 100644
+--- a/backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php
++++ b/backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php
+@@ -37,7 +37,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
+         'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
+         'radreply' => ['tenant_id', 'subscriber_id', 'id'],
+         'payments' => ['tenant_id', 'payment_id'],
+-        'radacct' => ['tenant_id', 'radacctid'],
++        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
+     ];
+ 
+     public const COMPOSITE_UNIQUE_TABLES = [
+@@ -48,7 +48,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
+ 
+     public const AUTOINCREMENT_UNIQUE_TABLES = [
+         'payments' => 'payment_id',
+-        'radacct' => 'radacctid',
++        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
+         'tariffs' => 'tariff_id',
+     ];
+ 
+@@ -189,12 +189,13 @@ protected function ensureCompositeConstraints(): void
+                 continue;
+             }
+             $this->ensureTenantIdNotNull($table);
+-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
++            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
++            $name = $table.'_'.implode('_', $columns).'_unique';
+             if ($this->indexExists($table, $name)) {
+                 continue;
+             }
+-            Schema::table($table, function (Blueprint $table) use ($idColumn): void {
+-                $table->unique(['tenant_id', $idColumn]);
++            Schema::table($table, function (Blueprint $table) use ($columns): void {
++                $table->unique($columns);
+             });
+         }
+     }
+diff --git a/backend/database/migrations/2026_12_09_000004_composite_tenant_primary_keys.php b/backend/database/migrations/2026_12_09_000004_composite_tenant_primary_keys.php
+index 77428d9..b930797 100644
+--- a/backend/database/migrations/2026_12_09_000004_composite_tenant_primary_keys.php
++++ b/backend/database/migrations/2026_12_09_000004_composite_tenant_primary_keys.php
+@@ -15,7 +15,7 @@ final class CompositeTenantPrimaryKeys extends Migration
+         'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
+         'radreply' => ['tenant_id', 'subscriber_id', 'id'],
+         'payments' => ['tenant_id', 'payment_id'],
+-        'radacct' => ['tenant_id', 'radacctid'],
++        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
+     ];
+ 
+     public const COMPOSITE_UNIQUE_TABLES = [
+@@ -26,7 +26,7 @@ final class CompositeTenantPrimaryKeys extends Migration
+ 
+     public const AUTOINCREMENT_UNIQUE_TABLES = [
+         'payments' => 'payment_id',
+-        'radacct' => 'radacctid',
++        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
+         'nas' => 'id',
+         'tariffs' => 'tariff_id',
+     ];
+@@ -65,7 +65,8 @@ public function down(): void
+                 if (! Schema::hasTable($table)) {
+                     continue;
+                 }
+-                $name = $table.'_tenant_id_'.$idColumn.'_unique';
++                $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
++                $name = $table.'_'.implode('_', $columns).'_unique';
+                 if ($this->indexExists($table, $name)) {
+                     DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
+                 }
+@@ -104,7 +105,8 @@ public function down(): void
+             if ($this->isTableDistributed($table)) {
+                 continue;
+             }
+-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
++            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
++            $name = $table.'_'.implode('_', $columns).'_unique';
+             if ($this->indexExists($table, $name)) {
+                 DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
+             }
+@@ -206,12 +208,13 @@ protected function applyCompositeConstraints(): void
+             if (! $this->isTableDistributed($table)) {
+                 $this->ensureTenantIdNotNull($table);
+             }
+-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
++            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
++            $name = $table.'_'.implode('_', $columns).'_unique';
+             if ($this->indexExists($table, $name)) {
+                 continue;
+             }
+-            Schema::table($table, function (Blueprint $table) use ($idColumn): void {
+-                $table->unique(['tenant_id', $idColumn]);
++            Schema::table($table, function (Blueprint $table) use ($columns): void {
++                $table->unique($columns);
+             });
+         }
+     }
+diff --git a/backend/tests/Feature/Citus/DistributedSchemaTest.php b/backend/tests/Feature/Citus/DistributedSchemaTest.php
+index 03f3f78..c4f7b61 100644
+--- a/backend/tests/Feature/Citus/DistributedSchemaTest.php
++++ b/backend/tests/Feature/Citus/DistributedSchemaTest.php
+@@ -54,6 +54,7 @@ public function test_composite_primary_key_contains_tenant_id(): void
+             'invoices' => ['tenant_id', 'invoice_id'],
+             'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
+             'radreply' => ['tenant_id', 'subscriber_id', 'id'],
++            'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
+         ] as $table => $expected) {
+             if (! Schema::hasTable($table)) {
+                 $this->markTestSkipped('Table '.$table.' is not present.');
+@@ -69,7 +70,11 @@ public function test_composite_primary_key_contains_tenant_id(): void
+ 
+     public function test_composite_unique_keys_are_tenant_scoped(): void
+     {
+-        foreach ([['subscribers', 'subscribers_tenant_id_username_unique'], ['payments', 'payments_tenant_id_trx_id_unique']] as [$table, $index]) {
++        foreach ([
++            ['subscribers', 'subscribers_tenant_id_username_unique'],
++            ['payments', 'payments_tenant_id_trx_id_unique'],
++            ['radacct', 'radacct_tenant_id_subscriber_id_radacctid_unique'],
++        ] as [$table, $index]) {
+             if (! Schema::hasTable($table)) {
+                 $this->markTestSkipped('Table '.$table.' is not present.');
+                 continue;
