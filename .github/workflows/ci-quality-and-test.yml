@@ -115,15 +115,6 @@ jobs:
         working-directory: backend
         run: composer install --prefer-dist --no-progress --no-interaction
 
-      - name: Apply Base Carrier Schema
-        env:
-          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
-        run: |
-          for f in $(ls stage1/sql/*.sql | sort); do
-            echo "Applying schema file: $f"
-            psql -h 127.0.0.1 -U isp_admin -d isp_bss_oss -f "$f"
-          done
-
       - name: Run Database Migrations
         working-directory: backend
         env:
