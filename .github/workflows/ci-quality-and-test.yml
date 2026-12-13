@@ -29,6 +29,11 @@ jobs:
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, redis, bcmath, sockets, gd
           tools: composer:v2
 
+      - name: Ensure Laravel cache and storage directories exist
+        run: |
+          mkdir -p backend/bootstrap/cache backend/storage/framework/cache/data backend/storage/framework/sessions backend/storage/framework/views backend/storage/logs
+          chmod -R 775 backend/bootstrap/cache backend/storage
+
       - name: Install Composer Dependencies
         working-directory: backend
         run: composer install --prefer-dist --no-progress --no-interaction
@@ -94,6 +99,11 @@ jobs:
           php-version: '8.3'
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, redis, bcmath, sockets, gd
           tools: composer:v2
+
+      - name: Ensure Laravel cache and storage directories exist
+        run: |
+          mkdir -p backend/bootstrap/cache backend/storage/framework/cache/data backend/storage/framework/sessions backend/storage/framework/views backend/storage/logs
+          chmod -R 775 backend/bootstrap/cache backend/storage
 
       - name: Install Composer Dependencies
         working-directory: backend

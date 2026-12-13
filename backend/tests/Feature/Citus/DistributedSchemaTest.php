@@ -128,27 +128,23 @@ class DistributedSchemaTest extends TestCase
 
         foreach ($partkeyAssertions as [$table, $expectedPartkey]) {
             $rows = DB::select(
-                'SELECT partkey FROM pg_dist_partition WHERE logicalrelid = ?::regclass',
+                "SELECT a.attname AS dist_col
+                 FROM pg_dist_partition p
+                 JOIN pg_attribute a
+                   ON a.attrelid = p.logicalrelid
+                  AND a.attnum = (regexp_match(p.partkey, ':varattno\\s+(\\d+)'))[1]::int
+                 WHERE p.logicalrelid = ?::regclass",
                 [$table]
             );
-            $this->assertNotEmpty($rows, "Table {$table} must be distributed (present in pg_dist_partition).");
-            $actualPartkey = $rows[0]->partkey;
-            // partkey is stored as a text representation of Postgres var tree (VAR nodes)
-            // The distribution column appears as :varattno N where N is the column position.
-            // For subscribers table: col 1 in PK is tenant_id, but distribution is subscriber_id
-            // For invoices/payments: col 1 in PK is tenant_id = distribution key
-            // We verify the expected column appears in the partkey by checking the primary key columns
-            // matches the expected distribution key pattern.
-            $pk = $this->primaryKeyColumns($table);
-            $this->assertContains(
-                $expectedPartkey,
-                $pk,
-                "Table {$table} must have '{$expectedPartkey}' in its primary key (distribution key)"
+            $this->assertNotEmpty(
+                $rows,
+                "Table {$table} must be distributed and resolve a partition column in pg_dist_partition/pg_attribute."
             );
-            // Citus 12.1: distribution column must be first in PK for new tables,
-            // but existing tables may have different ordering. Verify the partkey
-            // indicates the distribution column (for subscribers: varattno points to column position)
-            // For this test, we verify the distribution key is present in PK.
+            $this->assertSame(
+                $expectedPartkey,
+                $rows[0]->dist_col,
+                "Table {$table} must be distributed by '{$expectedPartkey}' in pg_dist_partition/pg_attribute."
+            );
         }
 
         // Verify subscribers shard count = 128
