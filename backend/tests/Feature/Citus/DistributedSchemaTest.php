@@ -132,7 +132,7 @@ class DistributedSchemaTest extends TestCase
                  FROM pg_dist_partition p
                  JOIN pg_attribute a
                    ON a.attrelid = p.logicalrelid
-                  AND a.attnum = (regexp_match(p.partkey, ':varattno\\s+(\\d+)'))[1]::int
+                  AND (regexp_match(p.partkey, ':varattno\\s+(\\d+)'))[1]::int = a.attnum
                  WHERE p.logicalrelid = ?::regclass",
                 [$table]
             );

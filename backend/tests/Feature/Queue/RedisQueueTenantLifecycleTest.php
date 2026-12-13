@@ -30,10 +30,18 @@ final class RedisQueueTenantLifecycleTest extends TestCase
         try {
             $pong = Redis::connection('default')->ping();
             if ($pong !== true && $pong !== 'PONG' && $pong !== '+PONG') {
-                $this->markTestSkipped('Redis did not respond to PING.');
+                if (getenv('CI')) {
+                    $this->fail('Redis not reachable in CI environment.');
+                } else {
+                    $this->markTestSkipped('Redis did not respond to PING.');
+                }
             }
         } catch (\Throwable $e) {
-            $this->markTestSkipped('Redis not available for integration test: '.$e->getMessage());
+            if (getenv('CI')) {
+                $this->fail('Redis not available for integration test: '.$e->getMessage());
+            } else {
+                $this->markTestSkipped('Redis not available for integration test: '.$e->getMessage());
+            }
         }
 
         config(['queue.default' => 'redis']);

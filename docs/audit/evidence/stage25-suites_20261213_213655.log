@@ -1,0 +1,33 @@
+=== PHPUnit Unit suite ===
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+................................................................. 65 / 86 ( 75%)
+.....................                                             86 / 86 (100%)
+
+Time: 00:02.249, Memory: 56.50 MB
+
+OK, but there were issues!
+Tests: 86, Assertions: 325, PHPUnit Deprecations: 9.
+unit_exit=0
+
+=== PHPUnit Feature suite ===
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+...............................................................  63 / 347 ( 18%)
+............................................................... 126 / 347 ( 36%)
+............................................................... 189 / 347 ( 54%)
+............................................................... 252 / 347 ( 72%)
+............................................................... 315 / 347 ( 90%)
+................................                                347 / 347 (100%)
+
+Time: 01:01.750, Memory: 121.00 MB
+
+OK, but there were issues!
+Tests: 347, Assertions: 1650, PHPUnit Deprecations: 33.
+feature_exit=0
