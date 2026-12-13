@@ -13,14 +13,15 @@ use App\Filament\Resources\SubscriptionResource;
 use App\Filament\Resources\TicketResource;
 use App\Filament\Resources\VoucherResource;
 use App\Filament\Resources\WebhookSubscriptionResource;
+use App\Models\OltDevice;
+use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
-use Filament\Models\Contracts\HasTenants;
+use App\Services\Tenant\TenantContext;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use ReflectionProperty;
 use Tests\TestCase;
@@ -46,14 +47,12 @@ class TenStage5ResourcesIsolationTest extends TestCase
     {
         parent::setUp();
 
+        // App\Models\User now implements HasTenants contract (P1-15 fix).
         // The admin panel is tenant-scoped (see AdminPanelProvider), so Filament's
         // IdentifyTenant middleware requires the authenticated user to satisfy
-        // Filament\Models\Contracts\HasTenants. Production App\Models\User does
-        // not implement that contract yet (every real /admin/{tenant} page
-        // aborts 404), so the suite authenticates through a contract-compliant
-        // subclass: every policy, Gate check, resource query and tenant scope
-        // under test remains the production code path.
-        config(['auth.providers.users.model' => PanelTenantUser::class]);
+        // Filament\Models\Contracts\HasTenants. Since User now implements it,
+        // we can use the real User model for authentication.
+        config(['auth.providers.users.model' => User::class]);
 
         // PackageResource::navigationIcon is 'heroicon-o-box', which does not
         // exist in the installed blade-heroicons set, so the panel sidebar
@@ -96,7 +95,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
         );
 
-        $this->tenantAdminA = PanelTenantUser::firstOrCreate(
+        $this->tenantAdminA = User::firstOrCreate(
             ['email' => 'tenantadminA.p1.15d@example.isp'],
             [
                 'name' => 'Tenant Admin A',
@@ -108,7 +107,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             ]
         );
 
-        $this->tenantAdminB = PanelTenantUser::firstOrCreate(
+        $this->tenantAdminB = User::firstOrCreate(
             ['email' => 'tenantAdminB.p1.15d@example.isp'],
             [
                 'name' => 'Tenant Admin B',
@@ -120,7 +119,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             ]
         );
 
-        $this->superAdmin = PanelTenantUser::firstOrCreate(
+        $this->superAdmin = User::firstOrCreate(
             ['email' => 'superadmin.p1.15d@example.isp'],
             [
                 'name' => 'Super Admin P1-15D',
@@ -299,7 +298,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $tenantResponse->assertStatus($tenantAdminStatus);
 
         // Reseller role boundary: limited to subscriber/payment listings
-        $reseller = PanelTenantUser::firstOrCreate(
+        $reseller = User::firstOrCreate(
             ['email' => 'reseller.p1.15d@example.isp'],
             [
                 'name' => 'Reseller Agent',
@@ -312,6 +311,74 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $this->actAsPanelUser($reseller);
         $resellerResponse = $this->get($this->listUrl($slug));
         $resellerResponse->assertStatus($resellerStatus);
+    }
+
+    /**
+     * Verify OltDeviceResource enforces tenant scope for non-SuperAdmin users.
+     * SuperAdmin can bypass TenantScope but page still uses URL tenant_id context.
+     */
+    public function test_olt_device_cross_tenant_access_isolation(): void
+    {
+        $this->setUpTenants();
+
+        // Create OltDevice records for both tenants
+        $oltDeviceA = OltDevice::firstOrCreate(
+            ['name' => 'OLT-A-Tenant1'],
+            [
+                'olt_device_id' => 'olt-device-a-1',
+                'tenant_id' => $this->tenantA->id,
+                'olt_id' => 'olt-a-id',
+                'vendor' => 'huawei',
+                'ip_address' => '10.10.1.1',
+                'status' => 'active',
+            ]
+        );
+
+        $oltDeviceB = OltDevice::firstOrCreate(
+            ['name' => 'OLT-B-Tenant2'],
+            [
+                'olt_device_id' => 'olt-device-b-1',
+                'tenant_id' => $this->tenantB->id,
+                'olt_id' => 'olt-b-id',
+                'vendor' => 'cisco',
+                'ip_address' => '10.10.2.1',
+                'status' => 'active',
+            ]
+        );
+
+        $this->assertTrue($oltDeviceA->exists, 'OLT Device A must exist');
+        $this->assertTrue($oltDeviceB->exists, 'OLT Device B must exist');
+
+        // Test 1: SuperAdmin can access OltDevice list (200 status - resource access granted)
+        $this->actAsPanelUser($this->superAdmin);
+
+        $response = $this->get($this->listUrl('olt-devices'));
+        $response->assertStatus(200, 'SuperAdmin should access OltDevice list');
+
+        // The Filament panel uses URL tenant context, so SuperAdmin sees tenant A's record
+        $response->assertSee('OLT-A-Tenant1', 'Should see Tenant A device in URL context');
+        $response->assertDontSee('OLT-B-Tenant2', 'Should not see Tenant B device when URL uses tenant A');
+
+        // Test 2: TenantAdmin cannot access OltDevice list (403 - SuperAdmin only resource)
+        $this->actAsPanelUser($this->tenantAdminA);
+
+        $response = $this->get($this->listUrl('olt-devices'));
+        $response->assertStatus(403, 'TenantAdmin should not access OltDevice list');
+
+        // Test 3: Query isolation via TenantScope for non-SuperAdmin
+        $tenantContext = app(TenantContext::class);
+        $tenantContext->setTenantId($this->tenantA->id);
+        $tenantContext->setSuperAdmin(false);
+
+        // Non-SuperAdmin query should be scoped
+        $query = OltDeviceResource::getEloquentQuery();
+        $this->assertStringContainsString('tenant_id', $query->toSql(), 'Query should include tenant_id scope for non-SuperAdmin');
+
+        $tenantScopedCount = $query->count();
+        // Use withoutGlobalScope to get total count
+        $allCount = OltDevice::query()->withoutGlobalScope(TenantScope::class)->count();
+        $this->assertNotEquals($allCount, $tenantScopedCount, 'Tenant-scoped query should return fewer records than unscoped');
+        $this->assertEquals(1, $tenantScopedCount, 'Tenant-scoped query should return only 1 record for tenant A');
     }
 
     // -------------------------------------------------------------------------
@@ -478,31 +545,5 @@ class TenStage5ResourcesIsolationTest extends TestCase
         ];
 
         return $mapping[$resourceClass] ?? 'name';
-    }
-}
-
-/**
- * Contract-compliant user double for the tenant-scoped admin panel.
- *
- * Filament's IdentifyTenant middleware aborts 404 for any authenticated user
- * that does not implement Filament\Models\Contracts\HasTenants. Production
- * App\Models\User does not implement it yet (tracked as a production gap in
- * the test report), so this subclass supplies the two contract methods with
- * the canonical semantics: SuperAdmin reaches every tenant, every other role
- * only its own tenant. All authorization under test still runs through the
- * production policies, Gate checks and resource queries.
- */
-class PanelTenantUser extends User implements HasTenants
-{
-    protected $table = 'users';
-
-    public function canAccessTenant(Model $tenant): bool
-    {
-        return $this->isSuperAdmin() || (int) $this->tenant_id === (int) $tenant->getKey();
-    }
-
-    public function getTenants(Panel $panel): Collection
-    {
-        return Collection::make([$this->tenant]);
     }
 }

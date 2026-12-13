@@ -2,7 +2,7 @@ name: CI Quality and Test
 
 on:
   push:
-    branches: [main, master, 'release/**']
+    branches: [main, master, 'release/**', 'audit/**']
   pull_request:
     branches: [main, master]
   workflow_dispatch:

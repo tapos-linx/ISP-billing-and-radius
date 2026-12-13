@@ -60,7 +60,16 @@ class OltDeviceResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->withoutGlobalScope(TenantScope::class);
+        $query = parent::getEloquentQuery();
+
+        // SuperAdmin has global visibility; other roles are scoped to their tenant
+        if (auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN) {
+            // SuperAdmin: remove tenant scope for full access
+            return $query->withoutGlobalScope(TenantScope::class);
+        }
+
+        // Non-SuperAdmin: TenantScope is applied automatically
+        return $query;
     }
 
     public static function form(Form $form): Form
