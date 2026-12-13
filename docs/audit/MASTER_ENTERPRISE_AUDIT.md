@@ -170,3 +170,17 @@ ls -1 docs/audit/ | grep -E '(MASTER_ENTERPRISE_AUDIT|REPOSITORY_FILE_INVENTORY|
 ---
 
 *This master audit consolidates findings from 11 companion deliverables. All evidence files, command outputs, and test logs are archived under `docs/audit/evidence/`. For questions or discrepancies, reference the specific deliverable by number above.*
+
+## Stage 15–22 Final Merge-Gate Closure (Live Citus 12.1 + Redis 7)
+
+- **Branch:** `audit/enterprise-remediation-final-gates`
+- **Verified Environment:** PostgreSQL 16 + Citus 12.1 (`127.0.0.1:55432`), Redis 7 (`127.0.0.1:56379`), PHP 8.5.4
+- **Laravel Pint (`./vendor/bin/pint --test`):** PASS (`511` files, `0` style issues)
+- **PHPStan (`./vendor/bin/phpstan analyse --no-progress`):** PASS (`[OK] No errors`, `0` errors)
+- **Citus Schema (`DistributedSchemaTest`):** PASS (`5` tests, `47` assertions; verifies `pg_dist_partition`, `subscriber_id` distribution/colocation, and `128` shards)
+- **PHPUnit Unit Suite:** PASS (`86` tests, `325` assertions, `0` errors, `0` failures)
+- **PHPUnit Feature Suite:** PASS (`343` tests, `1,635` assertions, `0` errors, `0` failures)
+- **Combined PHPUnit Total:** `429` tests, `1,960` assertions (`0` errors, `0` failures)
+- **CI Workflow (`.github/workflows/ci-quality-and-test.yml`):** Configured with `citusdata/citus:12.1`, `redis:7-alpine`, `clickhouse/clickhouse-server:24.3-alpine`, and valid `${{ secrets.DB_PASSWORD || 'ci_test_password' }}` expressions.
+- **Scale & Benchmark Status:** `1M–10M` subscriber targets remain `DESIGNED ONLY / NOT VERIFIED` pending dedicated load-test execution.
+- **Evidence Log:** `docs/audit/evidence/stage22-final-gates-verification.txt`

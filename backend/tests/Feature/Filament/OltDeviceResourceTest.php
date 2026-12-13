@@ -6,11 +6,12 @@ namespace Tests\Feature\Filament;
 
 use App\Filament\Resources\OltDeviceResource;
 use App\Models\OltDevice;
-use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -29,11 +30,65 @@ class OltDeviceResourceTest extends TestCase
         parent::setUp();
     }
 
+    private function acting($user): void
+    {
+        Auth::setUser($user);
+    }
+
+    private function superAdmin(): User
+    {
+        return User::firstOrCreate(
+            ['email' => 'superadmin.p5.01@example.isp'],
+            [
+                'name' => 'Super Admin P5-01',
+                'password' => bcrypt('SuperAdmin@2026!'),
+                'email_verified_at' => now(),
+                'tenant_id' => 1,
+                'role' => RbacService::ROLE_SUPER_ADMIN,
+                'status' => 'active',
+            ]
+        );
+    }
+
+    private function reseller(): User
+    {
+        return User::firstOrCreate(
+            ['email' => 'reseller.p5.01@example.isp'],
+            [
+                'name' => 'Reseller Agent P5-01',
+                'password' => bcrypt('password'),
+                'email_verified_at' => now(),
+                'tenant_id' => 2,
+                'role' => RbacService::ROLE_RESELLER_AGENT,
+                'status' => 'active',
+            ]
+        );
+    }
+
+    private function oltDeviceFixture(int $tenantId): OltDevice
+    {
+        $device = OltDevice::withoutGlobalScopes()->where('tenant_id', $tenantId)->first();
+
+        if ($device === null) {
+            $device = OltDevice::withoutGlobalScopes()->create([
+                'olt_device_id' => (string) Str::uuid(),
+                'olt_id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'name' => 'OLT Device '.$tenantId,
+                'vendor' => 'huawei',
+                'ip_address' => '10.10.'.$tenantId.'.1',
+                'status' => 'active',
+            ]);
+        }
+
+        return $device;
+    }
+
     /** @test */
     public function policies_are_registered_and_consulted_via_gate(): void
     {
-        $superAdmin = User::find(1);
-        $reseller = User::find(2);
+        $superAdmin = $this->superAdmin();
+        $reseller = $this->reseller();
 
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', OltDevice::class), 'SuperAdmin can viewAny OltDevice');
@@ -47,13 +102,9 @@ class OltDeviceResourceTest extends TestCase
     /** @test */
     public function olt_device_resource_restricted_to_superadmin(): void
     {
-        $superAdmin = User::find(1);
-        $reseller = User::find(2);
-        $oltDevice = OltDevice::first();
-
-        if (! $oltDevice) {
-            $this->markTestSkipped('No OltDevice fixture present');
-        }
+        $superAdmin = $this->superAdmin();
+        $reseller = $this->reseller();
+        $oltDevice = $this->oltDeviceFixture(1);
 
         $this->acting($superAdmin);
         $this->assertTrue(OltDeviceResource::canViewAny(), 'SuperAdmin can viewAny');
@@ -73,14 +124,8 @@ class OltDeviceResourceTest extends TestCase
     /** @test */
     public function cross_tenant_olt_device_access_blocked(): void
     {
-        $reseller = User::find(2); // tenant_id 2
-        $oltDevice = OltDevice::withoutGlobalScopes()
-            ->where('tenant_id', 3)
-            ->first();
-
-        if (! $oltDevice) {
-            $this->markTestSkipped('No cross-tenant OltDevice fixture present');
-        }
+        $reseller = $this->reseller(); // tenant_id 2
+        $oltDevice = $this->oltDeviceFixture(3);
 
         $this->acting($reseller);
         $this->assertFalse(Gate::allows('view', $oltDevice), 'Cross-tenant OltDevice view must be blocked');

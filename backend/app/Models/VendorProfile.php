@@ -77,18 +77,20 @@ class VendorProfile extends Model
         $upKbps = $upBps / 1000;
 
         $attributes = [];
-        foreach ($replyAttrs as $attr) {
-            $value = $attr['value'] ?? '';
-            $value = str_replace(
-                ['{down_bps}', '{up_bps}', '{down_kbps}', '{up_kbps}', '{down_str}', '{up_str}', '{rate_limit}', '{pool}'],
-                [(string) $downBps, (string) $upBps, (string) $downKbps, (string) $upKbps, (string) $downStr, (string) $upStr, (string) $rateLimit, (string) $pool],
-                $value
-            );
-            $attributes[] = [
-                'attribute' => $attr['attribute'],
-                'op' => $attr['op'] ?? ':=',
-                'value' => $value,
-            ];
+        if ($replyAttrs) {
+            foreach ($replyAttrs as $attr) {
+                $value = $attr['value'] ?? '';
+                $value = str_replace(
+                    ['{down_bps}', '{up_bps}', '{down_kbps}', '{up_kbps}', '{down_str}', '{up_str}', '{rate_limit}', '{pool}'],
+                    [(string) $downBps, (string) $upBps, (string) $downKbps, (string) $upKbps, (string) $downStr, (string) $upStr, (string) $rateLimit, (string) $pool],
+                    $value
+                );
+                $attributes[] = [
+                    'attribute' => $attr['attribute'],
+                    'op' => $attr['op'] ?? ':=',
+                    'value' => $value,
+                ];
+            }
         }
 
         return $attributes;
@@ -111,18 +113,20 @@ class VendorProfile extends Model
         $upKbps = $upBps / 1000;
 
         $attributes = [];
-        foreach ($coaAttrs as $attr) {
-            $value = $attr['value'] ?? '';
-            $value = str_replace(
-                ['{down_bps}', '{up_bps}', '{down_kbps}', '{up_kbps}', '{down_str}', '{up_str}', '{rate_limit}'],
-                [(string) $downBps, (string) $upBps, (string) $downKbps, (string) $upKbps, (string) $downStr, (string) $upStr, (string) $rateLimit],
-                $value
-            );
-            $attributes[] = [
-                'attribute' => $attr['attribute'],
-                'op' => $attr['op'] ?? ':=',
-                'value' => $value,
-            ];
+        if ($coaAttrs) {
+            foreach ($coaAttrs as $attr) {
+                $value = $attr['value'] ?? '';
+                $value = str_replace(
+                    ['{down_bps}', '{up_bps}', '{down_kbps}', '{up_kbps}', '{down_str}', '{up_str}', '{rate_limit}'],
+                    [(string) $downBps, (string) $upBps, (string) $downKbps, (string) $upKbps, (string) $downStr, (string) $upStr, (string) $rateLimit],
+                    $value
+                );
+                $attributes[] = [
+                    'attribute' => $attr['attribute'],
+                    'op' => $attr['op'] ?? ':=',
+                    'value' => $value,
+                ];
+            }
         }
 
         return $attributes;
@@ -191,7 +195,7 @@ class VendorProfile extends Model
     /**
      * Scope for active profiles
      */
-    public function scopeActive($query): Builder
+    public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
     }

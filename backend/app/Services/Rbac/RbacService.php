@@ -109,13 +109,16 @@ class RbacService
      */
     public function can(User $user, string $permission, ?Model $resource = null): bool
     {
+        // Normalize role format: handle lowercase-hyphen roles (e.g. 'super-admin' -> 'SuperAdmin')
+        $normalizedUserRole = $this->normalizeRole($user->role);
+
         // 1. SuperAdmin has unrestricted global permissions
-        if ($user->role === self::ROLE_SUPER_ADMIN) {
+        if ($normalizedUserRole === self::ROLE_SUPER_ADMIN) {
             return true;
         }
 
         // 2. Validate role permission grant (map legacy Reseller role to ResellerAgent)
-        $normalizedRole = $user->role === self::ROLE_RESELLER ? self::ROLE_RESELLER_AGENT : $user->role;
+        $normalizedRole = $normalizedUserRole === self::ROLE_RESELLER ? self::ROLE_RESELLER_AGENT : $normalizedUserRole;
         $userPerms = self::ROLE_PERMISSIONS[$normalizedRole] ?? [];
         $hasPermission = in_array($permission, $userPerms, true)
             || $this->matchesWildcard($userPerms, $permission);
@@ -136,6 +139,26 @@ class RbacService
     }
 
     /**
+     * Normalize role string to match RbacService constants.
+     * Handles formats: 'super-admin', 'reseller-agent', etc. -> 'SuperAdmin', 'ResellerAgent'
+     */
+    private function normalizeRole(string $role): string
+    {
+        $normalized = strtolower($role);
+
+        $map = [
+            'super-admin' => self::ROLE_SUPER_ADMIN,
+            'tenant-admin' => self::ROLE_TENANT_ADMIN,
+            'reseller-agent' => self::ROLE_RESELLER_AGENT,
+            'noc-engineer' => self::ROLE_NOC_ENGINEER,
+            'billing-auditor' => self::ROLE_BILLING_AUDITOR,
+            'billing-clerk' => self::ROLE_BILLING_CLERK,
+        ];
+
+        return $map[$normalized] ?? $role;
+    }
+
+    /**
      * Check if user possesses any of the given roles.
      */
     public function hasRole(User $user, array|string $roles): bool
@@ -143,11 +166,14 @@ class RbacService
         $roleList = is_array($roles) ? $roles : explode(',', $roles);
         $roleList = array_map('trim', $roleList);
 
-        if ($user->role === self::ROLE_SUPER_ADMIN) {
+        // Normalize user role for comparison
+        $normalizedUserRole = $this->normalizeRole($user->role);
+
+        if ($normalizedUserRole === self::ROLE_SUPER_ADMIN) {
             return true;
         }
 
-        return in_array($user->role, $roleList, true);
+        return in_array($normalizedUserRole, $roleList, true);
     }
 
     private function matchesWildcard(array $userPerms, string $permission): bool

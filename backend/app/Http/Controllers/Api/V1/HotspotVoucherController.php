@@ -70,7 +70,7 @@ class HotspotVoucherController extends Controller
     {
         $validated = $request->validate([
             'batch_id' => 'required|string|max:32',
-            'profile_id' => 'required|integer|exists:hotspot_profiles,profile_id',
+            'profile_id' => 'required|uuid|exists:hotspot_profiles,profile_id',
             'count' => 'required|integer|min:1|max:1000',
             'custom_price' => 'nullable|numeric|min:0',
         ]);

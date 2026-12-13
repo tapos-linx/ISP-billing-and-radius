@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CgnatLogResource\Pages;
 
 use App\Filament\Resources\CgnatLogResource;
+use App\Models\CgnatBinding;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
-use Illuminate\Database\Eloquent\Model;
+use Livewire\Component;
 
 class EditCgnatLog extends EditRecord
 {
@@ -62,7 +63,7 @@ class EditCgnatLog extends EditRecord
         ];
     }
 
-    protected function handleRecordUpdated(Model $record, $livewire): void
+    protected function handleRecordUpdated(CgnatBinding $record, Component $livewire): void
     {
         Notification::make()
             ->title('CGNAT Binding Updated')

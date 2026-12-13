@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\VoucherResource\Pages;
 
 use App\Filament\Resources\VoucherResource;
+use App\Models\HotspotVoucher;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
@@ -81,12 +82,12 @@ class CreateVoucher extends CreateRecord
         ];
     }
 
-    protected function mutateCreatedRecord(record $record): void
+    protected function mutateCreatedRecord(HotspotVoucher $record): void
     {
         // Tenant ID is auto-resolved by the BelongsToTenant concern on the model
     }
 
-    protected function handleRecordCreated($record): void
+    protected function handleRecordCreated(HotspotVoucher $record): void
     {
         Notification::make()
             ->title('Voucher Created')

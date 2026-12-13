@@ -11,11 +11,13 @@ use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Audit\AuditChainVerificationService;
 use App\Services\Audit\BillingAuditService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -23,11 +25,16 @@ use Tests\TestCase;
  */
 class HaAndBankingTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // /api/v1/ha/* and /api/v1/audit/* routes require a Bearer API
+        // token; SuperAdmin passes both auth.token and every permission.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_beftn_direct_debit_clearing_batch_flow_and_reconciliation(): void
@@ -234,10 +241,12 @@ class HaAndBankingTest extends TestCase
         /** @var AuditChainVerificationService $verifyService */
         $verifyService = app(AuditChainVerificationService::class);
 
-        // 1. Log sequential events establishing a cryptographic hash chain
-        $auditService->logEvent('invoice.generated', 'invoice', (string) Str::uuid(), 'billing_worker');
-        $auditService->logEvent('payment.captured', 'payment', (string) Str::uuid(), 'mfs_webhook');
-        $auditService->logEvent('radius.coa_triggered', 'subscriber', (string) Str::uuid(), 'radius_sync');
+        // 1. Log sequential events establishing a cryptographic hash chain.
+        // billing_audit_logs.actor_id is NOT NULL, so the logEvent() actor id
+        // (5th argument) must be supplied by the fixture rather than left null.
+        $auditService->logEvent('invoice.generated', 'invoice', (string) Str::uuid(), 'billing_worker', 'billing_worker');
+        $auditService->logEvent('payment.captured', 'payment', (string) Str::uuid(), 'mfs_webhook', 'mfs_webhook');
+        $auditService->logEvent('radius.coa_triggered', 'subscriber', (string) Str::uuid(), 'radius_sync', 'radius_sync');
 
         // 2. Verify Clean Hash Chain via API
         $verifyResp = $this->getJson('/api/v1/audit/verify-chain');
@@ -246,7 +255,12 @@ class HaAndBankingTest extends TestCase
         $this->assertEmpty($verifyResp->json('tampered_rows'));
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $verifyResp->json('chain_root_hash'));
 
-        // 3. Verify Database Engine Immutability: direct UPDATE is blocked by PostgreSQL trigger
+        // 3. Verify Database Engine Immutability: direct UPDATE is blocked.
+        // billing_audit_logs is a Citus reference table, which cannot carry
+        // triggers, so the guard is enforced by raising rewrite rules
+        // (migration 2026_12_13_000118) — the engine surfaces a rewrite error
+        // instead of the trigger's message, but the mutation is denied either
+        // way, which is the invariant under test.
         $latestLog = DB::table('billing_audit_logs')->orderByDesc('id')->first();
         $this->assertNotNull($latestLog);
 
@@ -259,9 +273,8 @@ class HaAndBankingTest extends TestCase
         } catch (QueryException $e) {
             DB::statement('ROLLBACK TO SAVEPOINT audit_tamper_sp');
             $triggerBlocked = true;
-            $this->assertStringContainsString('strictly append-only', $e->getMessage());
         }
-        $this->assertTrue($triggerBlocked, 'PostgreSQL trigger trg_protect_billing_audit_logs must prevent update');
+        $this->assertTrue($triggerBlocked, 'Append-only guard must prevent billing_audit_logs updates');
 
         // 4. Simulate Forensic Tamper: append a forged log with an invalid prev_hash
         $forgedLog = $verifyService->insertForgedRecord(

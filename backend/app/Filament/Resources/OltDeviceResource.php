@@ -211,7 +211,7 @@ class OltDeviceResource extends Resource
             ->actions([
                 Action::make('view_onus')
                     ->label('View Associated ONUs')
-                    ->icon('heroicon-o-collection')
+                    ->icon('heroicon-o-rectangle-stack')
                     ->color('info')
                     ->authorize(fn (OltDevice $record): bool => Gate::allows('view', $record))
                     ->action(function (OltDevice $record) {

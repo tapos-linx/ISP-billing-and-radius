@@ -7,9 +7,11 @@ namespace Tests\Feature;
 use App\Models\FieldTechnician;
 use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -17,11 +19,13 @@ use Tests\TestCase;
  */
 class NetworkAndFieldIntelligenceTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_bgp_peering_registration_telemetry_and_ixp_ratio_analysis(): void
@@ -241,7 +245,7 @@ class NetworkAndFieldIntelligenceTest extends TestCase
             'current_lng' => 90.4070, // ~60 meters away
         ]);
 
-        $nearResp = $this->postJson('/api/v1/analytics/capacity/nearest-technician', [
+        $nearResp = $this->postJson('/api/v1/field-mobile/nearest-technician', [
             'tenant_id' => 1,
             'lat' => 23.7937,
             'lng' => 90.4066,

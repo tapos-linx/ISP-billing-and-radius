@@ -13,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 /**
  * Phase 7: Demo Seeder
@@ -82,9 +83,18 @@ class DemoSeeder extends Seeder
         );
 
         // --- 2 Mock NAS devices (MIKROTIK_MOCK=true compatible, RFC 5737 IPs) ---
-        // NAS 1 for SB Networks (RFC 5737 documentation range)
+        // `nasname` is the RADIUS client identifier and MUST hold the device IP
+        // address: ClientsConfGenerator renders it as the clients.conf ipaddr and
+        // validates it as an IP, rejecting 0.0.0.0/wildcards/invalid values
+        // fail-closed. `server` is the FreeRADIUS virtual-server label, not an
+        // address. An earlier revision stored a hostname in nasname and the IP in
+        // `server`, which made the rendered clients.conf unusable.
+        Nas::withoutGlobalScopes()
+            ->whereIn('nasname', ['mikrotik-demo-1', 'mikrotik-demo-2'])
+            ->delete();
+
         Nas::firstOrCreate(
-            ['nasname' => 'mikrotik-demo-1', 'tenant_id' => $tenant1->id],
+            ['nasname' => '203.0.113.10', 'tenant_id' => $tenant1->id],
             [
                 'shortname' => 'mikrotik-1',
                 'type' => 'mikrotik',
@@ -92,16 +102,15 @@ class DemoSeeder extends Seeder
                 'secret' => 'demo1234',
                 'coa_port' => 3799,
                 'description' => 'Mock MikroTik NAS device (RFC 5737)',
-                'server' => '203.0.113.10',
+                'server' => 'default',
                 'vendor' => 'mikrotik',
                 'vendor_type' => 'mikrotik',
                 'transport_protocol' => 'udp',
             ]
         );
 
-        // NAS 2 for Demo ISP (RFC 5737 documentation range)
         Nas::firstOrCreate(
-            ['nasname' => 'mikrotik-demo-2', 'tenant_id' => $tenant2->id],
+            ['nasname' => '203.0.113.11', 'tenant_id' => $tenant2->id],
             [
                 'shortname' => 'mikrotik-2',
                 'type' => 'mikrotik',
@@ -109,7 +118,7 @@ class DemoSeeder extends Seeder
                 'secret' => 'demo5678',
                 'coa_port' => 3799,
                 'description' => 'Mock MikroTik NAS device (RFC 5737)',
-                'server' => '203.0.113.11',
+                'server' => 'default',
                 'vendor' => 'mikrotik',
                 'vendor_type' => 'mikrotik',
                 'transport_protocol' => 'udp',
@@ -123,7 +132,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 1: Home 20M
         $sub1 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-001', 'tenant_id' => $tenant1->id, 'tariff_id' => $homePackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e98c', 'tenant_id' => $tenant1->id, 'tariff_id' => $homePackage->package_id],
             [
                 'username' => 'user001-sb',
                 'mac_address' => '00:11:22:33:44:55',
@@ -138,7 +147,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 2: Home 20M
         $sub2 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-002', 'tenant_id' => $tenant1->id, 'tariff_id' => $homePackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e98d', 'tenant_id' => $tenant1->id, 'tariff_id' => $homePackage->package_id],
             [
                 'username' => 'user002-sb',
                 'mac_address' => '00:11:22:33:44:56',
@@ -153,7 +162,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 3: Pro 50M
         $sub3 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-003', 'tenant_id' => $tenant1->id, 'tariff_id' => $proPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e98e', 'tenant_id' => $tenant1->id, 'tariff_id' => $proPackage->package_id],
             [
                 'username' => 'user003-sb',
                 'mac_address' => '00:11:22:33:44:57',
@@ -168,7 +177,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 4: Pro 50M
         $sub4 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-004', 'tenant_id' => $tenant1->id, 'tariff_id' => $proPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e98f', 'tenant_id' => $tenant1->id, 'tariff_id' => $proPackage->package_id],
             [
                 'username' => 'user004-sb',
                 'mac_address' => '00:11:22:33:44:58',
@@ -183,7 +192,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 5: Pro 50M
         $sub5 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-005', 'tenant_id' => $tenant1->id, 'tariff_id' => $proPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e990', 'tenant_id' => $tenant1->id, 'tariff_id' => $proPackage->package_id],
             [
                 'username' => 'user005-sb',
                 'mac_address' => '00:11:22:33:44:59',
@@ -201,7 +210,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 6: Corporate 100M
         $sub6 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-006', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e991', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
             [
                 'username' => 'user006-dp',
                 'mac_address' => '00:11:22:33:44:60',
@@ -216,7 +225,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 7: Corporate 100M
         $sub7 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-007', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e992', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
             [
                 'username' => 'user007-dp',
                 'mac_address' => '00:11:22:33:44:61',
@@ -231,7 +240,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 8: Corporate 100M
         $sub8 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-008', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e993', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
             [
                 'username' => 'user008-dp',
                 'mac_address' => '00:11:22:33:44:62',
@@ -246,7 +255,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 9: Corporate 100M
         $sub9 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-009', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e994', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
             [
                 'username' => 'user009-dp',
                 'mac_address' => '00:11:22:33:44:63',
@@ -261,7 +270,7 @@ class DemoSeeder extends Seeder
 
         // Subscriber 10: Corporate 100M
         $sub10 = Subscriber::firstOrCreate(
-            ['subscriber_id' => 'sub-010', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
+            ['subscriber_id' => '011ce400-e977-4add-8dea-5352af83e995', 'tenant_id' => $tenant2->id, 'tariff_id' => $corpPackage->package_id],
             [
                 'username' => 'user010-dp',
                 'mac_address' => '00:11:22:33:44:64',
@@ -301,7 +310,8 @@ class DemoSeeder extends Seeder
                 ['invoice_id' => $invoice->invoice_id, 'subscriber_id' => $sub->subscriber_id, 'invoice_id' => $invoice->invoice_id],
                 [
                     'amount_bdt' => 1500.00,
-                    'payment_method' => 'bank_transfer',
+                    'gateway' => 'bank_transfer',
+                    'trx_id' => 'trx_'.Str::random(16),
                     'status' => 'completed',
                     'paid_at' => now()->subDays(5),
                 ]

@@ -8,9 +8,12 @@ use App\Filament\Resources\TicketResource;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\Ticket;
+use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -39,6 +42,23 @@ class TicketResourceTest extends TestCase
     private function acting($user): void
     {
         Auth::setUser($user);
+    }
+
+    private function ticketFixture(): Ticket
+    {
+        return Ticket::firstOrCreate(
+            ['ticket_number' => 'T-000001'],
+            [
+                // subscribers is Citus-distributed by subscriber_id: the
+                // partition column must always be present on insert.
+                'subscriber_id' => (string) Str::uuid(),
+                'tenant_id' => 1,
+                'subject' => 'Fixture ticket',
+                'category' => 'general',
+                'priority' => 'medium',
+                'status' => 'open',
+            ]
+        );
     }
 
     private function superAdmin()
@@ -107,17 +127,18 @@ class TicketResourceTest extends TestCase
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
+        $ticket = $this->ticketFixture();
 
         $this->acting($superAdmin);
         $this->assertTrue(TicketResource::canViewAny(), 'TicketResource canViewAny must be SuperAdmin-only');
         $this->assertTrue(TicketResource::canCreate(), 'TicketResource create must be SuperAdmin-only');
-        $this->assertTrue(TicketResource::canEdit(Ticket::first()), 'TicketResource edit must be SuperAdmin-only');
+        $this->assertTrue(TicketResource::canEdit($ticket), 'TicketResource edit must be SuperAdmin-only');
         $this->assertTrue(TicketResource::canDeleteAny(), 'TicketResource deleteAny must be SuperAdmin-only');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(TicketResource::canViewAny(), 'TicketResource viewAny must be SuperAdmin-only');
         $this->assertFalse(TicketResource::canCreate(), 'TicketResource create must be SuperAdmin-only');
-        $this->assertFalse(TicketResource::canEdit(Ticket::first()), 'TicketResource edit must be SuperAdmin-only');
+        $this->assertFalse(TicketResource::canEdit($ticket), 'TicketResource edit must be SuperAdmin-only');
         $this->assertFalse(TicketResource::canDeleteAny(), 'TicketResource deleteAny must be SuperAdmin-only');
     }
 
@@ -136,25 +157,26 @@ class TicketResourceTest extends TestCase
             ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
         );
 
-        // Create subscribers for each tenant
+        // Create subscribers for each tenant. subscribers is Citus-distributed by
+        // subscriber_id, so the partition column must be supplied on insert.
         $subscriber1 = Subscriber::firstOrCreate(
             ['username' => 'sbuser1', 'tenant_id' => $tenant1->id],
-            ['name' => 'SB User 1', 'email' => 'sbuser1@sbnetworks.example', 'tenant_id' => $tenant1->id]
+            ['subscriber_id' => (string) Str::uuid(), 'status' => 'active']
         );
         $subscriber2 = Subscriber::firstOrCreate(
             ['username' => 'demouser1', 'tenant_id' => $tenant2->id],
-            ['name' => 'Demo User 1', 'email' => 'demouser1@demoisp.example', 'tenant_id' => $tenant2->id]
+            ['subscriber_id' => (string) Str::uuid(), 'status' => 'active']
         );
 
         // Create tickets for different tenants
         Ticket::firstOrCreate(
-            ['ticket_number' => 'T-001', 'subscriber_id' => $subscriber1->id, 'tenant_id' => $tenant1->id, 'subject' => 'Billing issue', 'category' => 'billing', 'priority' => 'high', 'status' => 'open'],
-            ['ticket_number' => 'T-001', 'subscriber_id' => $subscriber1->id, 'tenant_id' => $tenant1->id, 'subject' => 'Billing issue', 'category' => 'billing', 'priority' => 'high', 'status' => 'open']
+            ['ticket_number' => 'T-001', 'subscriber_id' => $subscriber1->subscriber_id, 'tenant_id' => $tenant1->id, 'subject' => 'Billing issue', 'category' => 'billing', 'priority' => 'high', 'status' => 'open'],
+            ['ticket_number' => 'T-001', 'subscriber_id' => $subscriber1->subscriber_id, 'tenant_id' => $tenant1->id, 'subject' => 'Billing issue', 'category' => 'billing', 'priority' => 'high', 'status' => 'open']
         );
 
         Ticket::firstOrCreate(
-            ['ticket_number' => 'T-002', 'subscriber_id' => $subscriber2->id, 'tenant_id' => $tenant2->id, 'subject' => 'Service outage', 'category' => 'technical', 'priority' => 'critical', 'status' => 'open'],
-            ['ticket_number' => 'T-002', 'subscriber_id' => $subscriber2->id, 'tenant_id' => $tenant2->id, 'subject' => 'Service outage', 'category' => 'technical', 'priority' => 'critical', 'status' => 'open']
+            ['ticket_number' => 'T-002', 'subscriber_id' => $subscriber2->subscriber_id, 'tenant_id' => $tenant2->id, 'subject' => 'Service outage', 'category' => 'technical', 'priority' => 'critical', 'status' => 'open'],
+            ['ticket_number' => 'T-002', 'subscriber_id' => $subscriber2->subscriber_id, 'tenant_id' => $tenant2->id, 'subject' => 'Service outage', 'category' => 'technical', 'priority' => 'critical', 'status' => 'open']
         );
 
         // SuperAdmin sees all tickets (no tenant filter beyond whereHas)
@@ -164,7 +186,7 @@ class TicketResourceTest extends TestCase
 
         // TenantAdmin only sees tickets for their tenant via the table filter
         $this->acting($tenantAdmin);
-        $tenantTickets = Ticket::whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))->all();
+        $tenantTickets = Ticket::whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))->get();
         $this->assertEquals(1, $tenantTickets->count(), 'TenantAdmin should only see tickets for their tenant');
         $this->assertEquals('T-002', $tenantTickets->first()->ticket_number, 'TenantAdmin should see only the demo ticket');
     }
@@ -172,11 +194,12 @@ class TicketResourceTest extends TestCase
     public function test_unauthorized_access_blocked(): void
     {
         $reseller = $this->reseller();
+        $ticket = $this->ticketFixture();
 
         $this->acting($reseller);
         $this->assertFalse(TicketResource::canViewAny(), 'Reseller cannot view tickets');
         $this->assertFalse(TicketResource::canCreate(), 'Reseller cannot create tickets');
-        $this->assertFalse(TicketResource::canEdit(Ticket::first()), 'Reseller cannot edit tickets');
+        $this->assertFalse(TicketResource::canEdit($ticket), 'Reseller cannot edit tickets');
         $this->assertFalse(TicketResource::canDeleteAny(), 'Reseller cannot delete tickets');
     }
 }

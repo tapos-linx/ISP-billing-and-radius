@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ResellerResource\Pages;
+use App\Models\Tenant;
 use App\Models\User;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -157,8 +158,12 @@ class ResellerResource extends Resource
                 Tables\Filters\SelectFilter::make('tenant_id')
                     ->label('Tenant')
                     ->options(
-                        User::whereNotNull('tenant_id')
-                            ->pluck('tenant.name', 'tenant_id')
+                        // pluck() cannot traverse a relation without a join:
+                        // build the tenant options directly from the tenants table.
+                        Tenant::query()
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all()
                     ),
             ])
             ->actions([
@@ -174,7 +179,7 @@ class ResellerResource extends Resource
                     ->label('Delete')
                     ->icon('heroicon-o-trash')
                     ->color('danger')
-                    ->confirm()
+                    ->requiresConfirmation()
                     ->action(function (User $record): void {
                         $record->delete();
 

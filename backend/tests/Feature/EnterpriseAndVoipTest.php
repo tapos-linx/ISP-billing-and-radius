@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\CreditNote;
+use App\Models\DialPlanRate;
 use App\Models\EnterpriseCircuit;
 use App\Models\Invoice;
 use App\Models\LedgerEntry;
 use App\Models\Subscriber;
 use App\Models\Tariff;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -20,11 +23,18 @@ use Tests\TestCase;
  */
 class EnterpriseAndVoipTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // /api/v1/enterprise/*, /api/v1/wholesale/* and /api/v1/voip/trunks
+        // require a Bearer API token; SuperAdmin passes both auth.token and
+        // every permission middleware. Sample/CDR upload routes are public
+        // gateway callbacks and simply ignore the header.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_enterprise_circuit_registration_and_automated_sla_breach_penalty(): void
@@ -193,6 +203,24 @@ class EnterpriseAndVoipTest extends TestCase
 
     public function test_sip_trunk_and_voip_cdr_longest_prefix_rating(): void
     {
+        // 0. Dial-plan rates this test rates against (rolled back by DatabaseTransactions).
+        DialPlanRate::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'destination_prefix' => '+8801',
+            'destination_name' => 'Bangladesh Mobile',
+            'rate_per_minute_bdt' => 0.60,
+            'pulse_seconds' => 60,
+            'is_active' => true,
+        ]);
+        DialPlanRate::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'destination_prefix' => '+1',
+            'destination_name' => 'USA / NANP',
+            'rate_per_minute_bdt' => 1.50,
+            'pulse_seconds' => 60,
+            'is_active' => true,
+        ]);
+
         // 1. Register Interconnect SIP Trunk
         $trunkResp = $this->postJson('/api/v1/voip/trunks', [
             'tenant_id' => 1,

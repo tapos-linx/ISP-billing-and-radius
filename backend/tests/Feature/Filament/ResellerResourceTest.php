@@ -18,8 +18,9 @@ use Tests\TestCase;
  *
  * Asserts that:
  * - SuperAdmin can view/create/edit/delete reseller records
- * - TenantAdmin cannot viewAny/create/edit/delete reseller records
- * - ResellerAgent can only view their own tenant's resellers
+ * - TenantAdmin can view resellers (users.view permission)
+ * - TenantAdmin cannot create/edit/delete reseller records
+ * - ResellerAgent cannot view reseller management pages
  * - Cross-tenant access is blocked server-side
  */
 class ResellerResourceTest extends TestCase
@@ -41,10 +42,10 @@ class ResellerResourceTest extends TestCase
         Auth::setUser($user);
     }
 
-    private function superAdmin()
+    private function superAdmin(): User
     {
         return User::firstOrCreate(
-            ['email' => 'superadmin.p1.reseller@example.isp'],
+            ['email' => 'superadmin.p1.reseller@test.isp'],
             [
                 'name' => 'Super Admin P1-Reseller',
                 'password' => bcrypt('SuperAdmin@2026!'),
@@ -56,10 +57,10 @@ class ResellerResourceTest extends TestCase
         );
     }
 
-    private function tenantAdmin()
+    private function tenantAdmin(): User
     {
         return User::firstOrCreate(
-            ['email' => 'tenantadmin.p1.reseller@example.isp'],
+            ['email' => 'tenantadmin.p1.reseller@test.isp'],
             [
                 'name' => 'Tenant Admin P1-Reseller',
                 'password' => bcrypt('password'),
@@ -71,7 +72,7 @@ class ResellerResourceTest extends TestCase
         );
     }
 
-    private function reseller($tenantId = 1)
+    private function reseller(int $tenantId = 1): User
     {
         return User::firstOrCreate(
             ['email' => "reseller.p1.reseller@tenant{$tenantId}.example.isp"],
@@ -86,20 +87,19 @@ class ResellerResourceTest extends TestCase
         );
     }
 
-    private function createResellerRecord($tenantId = 1, $name = null, $email = null)
+    private function createResellerRecord(int $tenantId = 1, ?string $name = null, ?string $email = null): User
     {
-        $reseller = User::firstOrCreate(
+        return User::firstOrCreate(
             ['email' => $email ?? "reseller.test.tenant{$tenantId}@example.isp"],
             [
                 'name' => $name ?? "Test Reseller Tenant{$tenantId}",
+                'password' => bcrypt('password'),
                 'email_verified_at' => now(),
                 'tenant_id' => $tenantId,
                 'role' => RbacService::ROLE_RESELLER_AGENT,
                 'status' => 'active',
             ]
         );
-
-        return $reseller;
     }
 
     public function test_policies_are_registered_and_consulted_via_gate(): void
@@ -110,15 +110,17 @@ class ResellerResourceTest extends TestCase
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', User::class), 'SuperAdmin can viewAny User');
         $this->assertTrue(Gate::allows('create', User::class), 'SuperAdmin can create User');
-        $this->assertTrue(Gate::allows('edit', User::class), 'SuperAdmin can edit User');
-        $this->assertTrue(Gate::allows('delete', User::class), 'SuperAdmin can delete User');
+        $this->assertTrue(Gate::allows('edit', $superAdmin), 'SuperAdmin can edit User');
+        $this->assertTrue(Gate::allows('delete', $superAdmin), 'SuperAdmin can delete User');
         $this->assertTrue(Gate::allows('deleteAny', User::class), 'SuperAdmin can deleteAny User');
 
         $this->acting($tenantAdmin);
-        $this->assertFalse(Gate::allows('viewAny', User::class), 'TenantAdmin cannot viewAny User');
+        // TenantAdmin has users.view in RBAC, so they can view user listings
+        $this->assertTrue(Gate::allows('viewAny', User::class), 'TenantAdmin can viewAny User (RBAC: users.view)');
+        // But cannot create or edit users
         $this->assertFalse(Gate::allows('create', User::class), 'TenantAdmin cannot create User');
-        $this->assertFalse(Gate::allows('edit', User::class), 'TenantAdmin cannot edit User');
-        $this->assertFalse(Gate::allows('delete', User::class), 'TenantAdmin cannot delete User');
+        $this->assertFalse(Gate::allows('edit', $tenantAdmin), 'TenantAdmin cannot edit User');
+        $this->assertFalse(Gate::allows('delete', $tenantAdmin), 'TenantAdmin cannot delete User');
         $this->assertFalse(Gate::allows('deleteAny', User::class), 'TenantAdmin cannot deleteAny User');
     }
 
@@ -127,17 +129,24 @@ class ResellerResourceTest extends TestCase
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
 
+        // Create a test reseller to use for edit tests
+        $testReseller = $this->createResellerRecord(1, 'Test Reseller Edit', 'testedit@example.isp');
+
         $this->acting($superAdmin);
         $this->assertTrue(ResellerResource::canViewAny(), 'ResellerResource canViewAny must be SuperAdmin-accessible');
         $this->assertTrue(ResellerResource::canCreate(), 'ResellerResource create must be SuperAdmin-accessible');
-        $this->assertTrue(ResellerResource::canEdit(User::first()), 'ResellerResource edit must be SuperAdmin-accessible');
+        $this->assertTrue(ResellerResource::canEdit($testReseller), 'ResellerResource edit must be SuperAdmin-accessible');
+        $this->assertTrue(ResellerResource::canDelete($testReseller), 'ResellerResource delete must be SuperAdmin-accessible');
         $this->assertTrue(ResellerResource::canDeleteAny(), 'ResellerResource deleteAny must be SuperAdmin-accessible');
 
         $this->acting($tenantAdmin);
-        $this->assertFalse(ResellerResource::canViewAny(), 'ResellerResource viewAny must be SuperAdmin-only');
-        $this->assertFalse(ResellerResource::canCreate(), 'ResellerResource create must be SuperAdmin-only');
-        $this->assertFalse(ResellerResource::canEdit(User::first()), 'ResellerResource edit must be SuperAdmin-only');
-        $this->assertFalse(ResellerResource::canDeleteAny(), 'ResellerResource deleteAny must be SuperAdmin-only');
+        // TenantAdmin CAN view resellers (users.view permission)
+        $this->assertTrue(ResellerResource::canViewAny(), 'TenantAdmin can viewAny reseller resource (RBAC: users.view)');
+        // But cannot create, edit, or delete
+        $this->assertFalse(ResellerResource::canCreate(), 'TenantAdmin cannot create reseller');
+        $this->assertFalse(ResellerResource::canEdit($testReseller), 'TenantAdmin cannot edit reseller');
+        $this->assertFalse(ResellerResource::canDelete($testReseller), 'TenantAdmin cannot delete reseller');
+        $this->assertFalse(ResellerResource::canDeleteAny(), 'TenantAdmin cannot deleteAny reseller');
     }
 
     public function test_tenant_isolation_in_eloquent_query(): void
@@ -147,11 +156,11 @@ class ResellerResourceTest extends TestCase
 
         // Create two tenants
         $tenant1 = Tenant::firstOrCreate(
-            ['slug' => 'sbnetworks'],
+            ['slug' => 'sbnetworks-reseller'],
             ['name' => 'SB Networks', 'type' => 'enterprise', 'status' => 'active']
         );
         $tenant2 = Tenant::firstOrCreate(
-            ['slug' => 'demoisp'],
+            ['slug' => 'demoisp-reseller'],
             ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
         );
 
@@ -159,14 +168,13 @@ class ResellerResourceTest extends TestCase
         $reseller1 = $this->createResellerRecord($tenant1->id, 'SB Reseller', 'sbreseller@sbnetworks.example');
         $reseller2 = $this->createResellerRecord($tenant2->id, 'Demo Reseller', 'demoreseller@demoisp.example');
 
-        // SuperAdmin sees all resellers (no tenant filter effectively, or their tenant_id includes all)
+        // SuperAdmin sees all resellers
         $this->acting($superAdmin);
         $allResellers = User::where('role', 'ResellerAgent')->get();
-        $this->assertGreaterThan(1, $allResellers->count(), 'SuperAdmin should see all resellers across tenants');
+        $this->assertGreaterThanOrEqual(2, $allResellers->count(), 'SuperAdmin should see all resellers across tenants');
 
-        // TenantAdmin only sees resellers for their tenant
+        // TenantAdmin only sees resellers for their tenant via tenant scope
         $this->acting($tenantAdmin);
-        // TenantAdmin's query filters by their tenant_id, so they should only see tenant2's reseller
         $tenantAdminResellers = User::where('role', 'ResellerAgent')
             ->whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))
             ->get();
@@ -178,9 +186,11 @@ class ResellerResourceTest extends TestCase
         $reseller = $this->reseller();
 
         $this->acting($reseller);
+        // ResellerAgent does NOT have users.view permission
         $this->assertFalse(ResellerResource::canViewAny(), 'Reseller cannot viewAny reseller resource');
         $this->assertFalse(ResellerResource::canCreate(), 'Reseller cannot create reseller');
-        $this->assertFalse(ResellerResource::canEdit(User::first()), 'Reseller cannot edit reseller');
+        $this->assertFalse(ResellerResource::canEdit($reseller), 'Reseller cannot edit reseller');
+        $this->assertFalse(ResellerResource::canDelete($reseller), 'Reseller cannot delete reseller');
         $this->assertFalse(ResellerResource::canDeleteAny(), 'Reseller cannot deleteAny reseller');
     }
 
@@ -193,9 +203,11 @@ class ResellerResourceTest extends TestCase
         $reseller1 = $this->createResellerRecord(1, 'Reseller One', 'reseller1@tenant1.example.isp');
         $reseller2 = $this->createResellerRecord(2, 'Reseller Two', 'reseller2@tenant2.example.isp');
 
-        // Reseller Agent for tenant 1
+        // Reseller Agent for tenant 1: users.view is not granted to ResellerAgent
+        // (see RbacService::ROLE_PERMISSIONS), so reseller management is
+        // SuperAdmin-only
         $this->acting($resellerTenant1);
-        $this->assertTrue(ResellerResource::canViewAny(), 'ResellerTenant1 should be able to view the resource');
+        $this->assertFalse(ResellerResource::canViewAny(), 'ResellerTenant1 cannot viewAny resellers (users.view not granted)');
 
         // Check that reseller1 (tenant 1) is visible to resellerTenant1, but reseller2 (tenant 2) is not
         $query = ResellerResource::getEloquentQuery()->getQuery();

@@ -41,7 +41,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
     ];
 
     public const COMPOSITE_UNIQUE_TABLES = [
-        'subscribers' => ['tenant_id', 'username'],
+        'subscribers' => ['tenant_id', 'subscriber_id', 'username'],
         'invoices' => ['tenant_id', 'isp_bin_number'],
         'payments' => ['tenant_id', 'trx_id'],
     ];
@@ -102,7 +102,7 @@ final class AddCitusExtensionAndDistributedTables extends Migration
             $colocateClause = $isColocated
                 ? ", colocate_with := 'subscribers'"
                 : '';
-            $shardCountClause = $isColocated ? '' : 'shard_count => '.self::SHARD_COUNT;
+            $shardCountClause = $isColocated ? '' : ', shard_count := '.self::SHARD_COUNT;
 
             if ($already > 0) {
                 // Table is already distributed; normalize shard count if it drifts

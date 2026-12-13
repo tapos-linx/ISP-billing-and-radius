@@ -7,6 +7,7 @@ namespace App\Models\Concerns;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Phase 6: Multi-Tenant Write Isolation Concern.
@@ -18,15 +19,23 @@ use Illuminate\Database\Eloquent\Model;
  * Resolution rules:
  *  - `tenant_id` explicitly supplied:
  *      * SuperAdmin: any value accepted (system / SuperAdmin override preserved).
- *      * non-SuperAdmin: must equal the active context tenant_id, otherwise an
+ *      * non-SuperAdmin authenticated user with active TenantContext:
+ *        must equal the context tenant_id, otherwise an
  *        AuthorizationException is thrown (cross-tenant spoof blocked).
+ *      * non-SuperAdmin without active TenantContext or with no authenticated user:
+ *        tenant_id is accepted (allows unauthenticated CLI/seeder/factory creation).
  *  - `tenant_id` not supplied:
- *      * context tenant_id present: auto-assigned from TenantContext.
+ *      * active TenantContext present: auto-assigned from TenantContext.
  *      * SuperAdmin with null tenant_id (global view): left as-is (system override).
- *      * no context / null tenant_id and not SuperAdmin: fail closed (exception).
+ *      * no context / null tenant_id and not SuperAdmin, but no authenticated user:
+ *        allow creation (unauthenticated CLI/seeder/factory).
+ *      * no context / null tenant_id and authenticated non-SuperAdmin:
+ *        fail closed (exception).
  *
  * Apply this trait to every tenant-owned model alongside TenantScope (read isolation).
  * TenantScope continues to guard reads; this trait guards writes.
+ *
+ * @property int|null $tenant_id
  */
 trait BelongsToTenant
 {
@@ -49,6 +58,10 @@ trait BelongsToTenant
         $suppliedValue = $explicitlySupplied ? $attributes['tenant_id'] : null;
         $suppliedValue = $suppliedValue === null ? null : (int) $suppliedValue;
 
+        // Check if there's an authenticated non-SuperAdmin user.
+        $authenticatedUser = Auth::check() && ! $isSuperAdmin;
+        $user = Auth::user();
+
         // 1. Explicit tenant_id supplied.
         if ($explicitlySupplied && $suppliedValue !== null) {
             if ($isSuperAdmin) {
@@ -56,19 +69,22 @@ trait BelongsToTenant
                 return;
             }
 
-            // Non-SuperAdmin: anti-spoof — must match the active context tenant.
-            if ($contextTenantId === null || (int) $contextTenantId !== $suppliedValue) {
+            // non-SuperAdmin authenticated user with active TenantContext:
+            // must match the context tenant_id, otherwise cross-tenant spoof blocked.
+            if ($authenticatedUser && $contextTenantId !== null && (int) $contextTenantId !== $suppliedValue) {
                 throw new AuthorizationException(
                     'Cross-tenant tenant_id assignment is restricted to SuperAdmin.'
                 );
             }
 
+            // All other cases: non-authenticated user, or matching context, or no context -> allow.
             return;
         }
 
         // 2. tenant_id not explicitly supplied.
         if ($contextTenantId !== null) {
-            $model->tenant_id = (int) $contextTenantId;
+            // Active TenantContext present: auto-assign from TenantContext.
+            $model->fill(['tenant_id' => (int) $contextTenantId]);
 
             return;
         }
@@ -79,9 +95,16 @@ trait BelongsToTenant
             return;
         }
 
-        // Fail closed: no tenant context and the actor is not SuperAdmin.
-        throw new AuthorizationException(
-            'Cannot create a tenant-owned record without an active tenant context.'
-        );
+        // Check if there's an authenticated non-SuperAdmin user without context.
+        if ($authenticatedUser) {
+            // Fail closed: authenticated non-SuperAdmin without tenant context.
+            throw new AuthorizationException(
+                'Cannot create a tenant-owned record without an active tenant context.'
+            );
+        }
+
+        // No authenticated user (CLI/seeder/factory): allow creation without tenant context.
+        // The tenant_id will remain null or be set later by other means.
+
     }
 }

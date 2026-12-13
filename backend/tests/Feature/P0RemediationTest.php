@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Models\Invoice;
 use App\Models\Olt;
 use App\Models\Subscriber;
+use App\Models\User;
+use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -75,6 +77,11 @@ class P0RemediationTest extends TestCase
 
     public function test_creating_blocks_cross_tenant_tenant_id_spoofing_by_non_superadmin(): void
     {
+        // An authenticated non-SuperAdmin actor, exactly as every real HTTP
+        // request carries one (AuthenticateApiToken sets Auth::setUser() and
+        // pins the tenant via TenantContext::setFromUser()).
+        $this->actingAs($this->tenantTwoActor());
+
         $this->tenantContext->setTenantId(2);
         $this->tenantContext->setSuperAdmin(false);
 
@@ -107,6 +114,10 @@ class P0RemediationTest extends TestCase
 
     public function test_creating_fails_closed_without_tenant_context_for_non_superadmin(): void
     {
+        // Authenticated non-SuperAdmin with no resolvable tenant: must fail
+        // closed rather than silently writing an unscoped row.
+        $this->actingAs($this->tenantTwoActor());
+
         $this->tenantContext->setTenantId(null);
         $this->tenantContext->setSuperAdmin(false);
 
@@ -141,9 +152,7 @@ class P0RemediationTest extends TestCase
 
     public function test_tenant2_cannot_void_tenant3_invoice_via_billing_lifecycle(): void
     {
-        $tenant3Invoice = Invoice::withoutGlobalScopes()
-            ->where('tenant_id', 3)
-            ->firstOrFail();
+        $tenant3Invoice = $this->seedTenant3Invoice();
 
         $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_TENANT_2)
             ->postJson("/api/v1/billing/invoices/{$tenant3Invoice->invoice_id}/void", [
@@ -177,9 +186,7 @@ class P0RemediationTest extends TestCase
 
     public function test_portal_status_does_not_leak_tenant3_subscriber_to_tenant2(): void
     {
-        $tenant3Subscriber = Subscriber::withoutGlobalScopes()
-            ->where('tenant_id', 3)
-            ->firstOrFail();
+        $tenant3Subscriber = $this->seedTenant3Subscriber();
 
         $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_TENANT_2)
             ->getJson('/api/v1/portal/status', ['query' => ['subscriber_id' => $tenant3Subscriber->subscriber_id]]);
@@ -192,6 +199,49 @@ class P0RemediationTest extends TestCase
     }
 
     /**
+     * Provision the Tenant-3 subscriber these cross-tenant tests target.
+     *
+     * The shared test database no longer carries a permanent tenant-3 row, so
+     * each test seeds its own inside the DatabaseTransactions wrapper; the
+     * explicit tenant_id stays reachable because the SuperAdmin context is
+     * pinned for the fixture write only.
+     */
+    private function seedTenant3Subscriber(): Subscriber
+    {
+        $this->tenantContext->setTenantId(3);
+        $this->tenantContext->setSuperAdmin(true);
+
+        return Subscriber::withoutGlobalScopes()->create([
+            'subscriber_id' => (string) Str::uuid(),
+            'tenant_id' => 3,
+            'username' => 'p0_tenant3_sub_'.Str::random(6),
+            'status' => 'active',
+        ]);
+    }
+
+    /**
+     * Provision the Tenant-3 invoice these cross-tenant tests target.
+     */
+    private function seedTenant3Invoice(): Invoice
+    {
+        $this->tenantContext->setTenantId(3);
+        $this->tenantContext->setSuperAdmin(true);
+
+        return Invoice::withoutGlobalScopes()->create([
+            'invoice_id' => (string) Str::uuid(),
+            'tenant_id' => 3,
+            'subscriber_id' => (string) Str::uuid(),
+            'amount_bdt' => 500.00,
+            'subtotal_bdt' => 476.19,
+            'vat_rate_percent' => 5.00,
+            'vat_amount_bdt' => 23.81,
+            'total_bdt' => 500.00,
+            'status' => 'unpaid',
+            'due_date' => now()->addDays(7),
+        ]);
+    }
+
+    /**
      * Assert that a status code is NOT in the given array.
      */
     private function assertNotIn(array $needles, int $haystack, string $message = ''): void
@@ -199,6 +249,29 @@ class P0RemediationTest extends TestCase
         $this->assertFalse(
             in_array($haystack, $needles, true),
             $message
+        );
+    }
+
+    /**
+     * A persisted, non-SuperAdmin tenant-2 actor.
+     *
+     * BelongsToTenant::resolveTenantId() only applies its spoof and
+     * fail-closed guards when Auth::check() is true for a non-SuperAdmin,
+     * which mirrors the production request path. The actor is created with
+     * firstOrCreate so repeated runs against the persistent test database
+     * stay idempotent.
+     */
+    private function tenantTwoActor(): User
+    {
+        return User::firstOrCreate(
+            ['email' => 'p0-remediation.tenant2@example.isp'],
+            [
+                'name' => 'P0-02 Tenant 2 Actor',
+                'password' => bcrypt('password'),
+                'tenant_id' => 2,
+                'role' => RbacService::ROLE_RESELLER_AGENT,
+                'status' => 'active',
+            ]
         );
     }
 }

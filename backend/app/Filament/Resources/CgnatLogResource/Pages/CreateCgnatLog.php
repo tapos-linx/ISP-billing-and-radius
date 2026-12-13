@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CgnatLogResource\Pages;
 
 use App\Filament\Resources\CgnatLogResource;
+use App\Models\CgnatBinding;
 use App\Services\Tenant\TenantContext;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Section;
@@ -59,7 +60,7 @@ class CreateCgnatLog extends CreateRecord
         ];
     }
 
-    protected function mutateCreatedRecord(record $record): void
+    protected function mutateCreatedRecord(CgnatBinding $record): void
     {
         $record->tenant_id = app(TenantContext::class)->getTenantId() ?? 1;
 
@@ -69,7 +70,7 @@ class CreateCgnatLog extends CreateRecord
         }
     }
 
-    protected function handleRecordCreated($record): void
+    protected function handleRecordCreated(CgnatBinding $record): void
     {
         Notification::make()
             ->title('CGNAT Binding Created')

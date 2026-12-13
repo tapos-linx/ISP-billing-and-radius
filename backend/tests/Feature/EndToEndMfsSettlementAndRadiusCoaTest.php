@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use App\Services\Auth\TotpService;
 use App\Services\Radius\RadiusCoaService;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\DB;
@@ -253,7 +255,10 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
         // -------------------------------------------------------------
         // Step 8: Verify Redis Fast-Path Cache Warmed
         // -------------------------------------------------------------
-        $fastPathCached = Redis::get("radius:auth:{$this->username}");
+        // Production warms the tenant-prefixed key (cross-tenant collision
+        // guard in RadiusSyncService::refreshFastPathCache); the settlement
+        // payload pins tenant 1.
+        $fastPathCached = Redis::get("radius:auth:1:{$this->username}");
         $this->assertNotNull($fastPathCached);
         $cacheData = json_decode((string) $fastPathCached, true);
         $this->assertSame('pppoe_active_pool', $cacheData['Framed-Pool']);
@@ -275,6 +280,19 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
     {
         $this->withoutMiddleware(ValidateCsrfToken::class);
 
+        // Web routes live behind the web auth guard (P1-02); authenticate a
+        // subscriber-facing user with an enrolled TOTP secret, mirroring
+        // tests/Feature/SelfCare/TwoFactorTest.php.
+        $user = User::firstOrCreate(
+            ['email' => 'selfcare.e2e@example.isp'],
+            ['name' => 'Self Care E2E', 'password' => bcrypt('password'), 'tenant_id' => 1, 'role' => 'ResellerAgent', 'status' => 'active'],
+        );
+        $user->two_factor_secret = TotpService::generateSecret();
+        $user->save();
+        $validTotpCode = TotpService::generate($user->fresh()->two_factor_secret);
+
+        $this->actingAs($user);
+
         // 1. Test GET /self-care JSON representation
         $response = $this->getJson("/self-care?subscriber_id={$this->subscriberId}");
         $response->assertStatus(200);
@@ -291,9 +309,9 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
         $payRes->assertJsonPath('gateway', 'bkash');
         $this->assertStringContainsString('https://checkout.sandbox.bkash.com', (string) $payRes->json('checkout_url'));
 
-        // 3. Test POST /two-factor-challenge
+        // 3. Test POST /two-factor-challenge (real TOTP code, never a hardcoded one)
         $twoFaRes = $this->postJson('/two-factor-challenge', [
-            'code' => '123456',
+            'code' => $validTotpCode,
         ]);
         $twoFaRes->assertStatus(200);
         $twoFaRes->assertJsonPath('status', 'authenticated');

@@ -6,6 +6,7 @@ namespace Tests\Feature\Radius;
 
 use App\Models\Nas;
 use App\Services\Radius\RadiusSyncService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -21,6 +22,8 @@ use Tests\TestCase;
  */
 class RadcheckPasswordHashingTest extends TestCase
 {
+    use DatabaseTransactions;
+
     public function test_sync_subscriber_writes_hashed_ssha_password_not_plaintext(): void
     {
         $subId = (string) Str::uuid();
@@ -84,6 +87,10 @@ class RadcheckPasswordHashingTest extends TestCase
 
     public function test_nas_hides_secret_and_api_password_when_serialized(): void
     {
+        // nas_nasname_unique: clear any row a previous non-transactional run of
+        // this test left behind before inserting the fixture.
+        DB::table('nas')->where('nasname', '10.250.99.99')->delete();
+
         DB::table('nas')->insert([
             'nasname' => '10.250.99.99',
             'shortname' => 'nas-secret-test',

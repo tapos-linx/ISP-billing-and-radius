@@ -72,7 +72,11 @@ class CashdeskService
             }
 
             /** @var Invoice $invoice */
+            // invoices is Citus-distributed by tenant_id: a FOR UPDATE lock must
+            // constrain the distribution column, otherwise Citus rejects the
+            // distributed locking query. The shift already pins the tenant.
             $invoice = Invoice::withoutGlobalScopes()
+                ->where('tenant_id', $shift->tenant_id)
                 ->where('subscriber_id', $subscriberId)
                 ->where('invoice_id', $invoiceId)
                 ->lockForUpdate()

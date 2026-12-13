@@ -7,10 +7,12 @@ namespace Tests\Feature;
 use App\Models\FieldTechnician;
 use App\Models\NetworkAlarm;
 use App\Models\Subscriber;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -18,11 +20,16 @@ use Tests\TestCase;
  */
 class FieldOpsAndCpeTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // /api/v1/cpe/* and /api/v1/field-ops/* routes require a Bearer API
+        // token; SuperAdmin passes both auth.token and every permission.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_genieacs_tr069_reboot_and_wifi_and_pppoe_provisioning(): void

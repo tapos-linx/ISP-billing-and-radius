@@ -103,7 +103,7 @@ class VoucherResource extends Resource
                                 ->label('Profile')
                                 ->relationship('profile', 'name')
                                 ->searchable()
-                                ->pretainer()
+                                ->preload()
                                 ->required(),
 
                             TextInput::make('price_bdt')
@@ -256,8 +256,7 @@ class VoucherResource extends Resource
 
                             Notification::make()
                                 ->title('Bulk Activated')
-                                ->value(count($records))
-                                ->bulk()
+                                ->body('Activated '.count($records).' vouchers.')
                                 ->success()
                                 ->send();
                         })
@@ -284,6 +283,6 @@ class VoucherResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', auth()->user()?->tenant_id ?? null);
+        return parent::getEloquentQuery()->where('tenant_id', auth()->user()->tenant_id ?? null);
     }
 }

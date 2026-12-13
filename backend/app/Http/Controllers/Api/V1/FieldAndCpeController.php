@@ -13,8 +13,10 @@ use App\Services\Monitoring\AlarmSuppressionService;
 use App\Services\Monitoring\OpticalAlarmService;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -35,7 +37,7 @@ class FieldAndCpeController extends Controller
     /**
      * Scope a builder to the active tenant unless SuperAdmin has global view.
      */
-    protected function tenantScope($builder)
+    protected function tenantScope(Builder $builder): Builder
     {
         $context = $this->tenantContext;
 

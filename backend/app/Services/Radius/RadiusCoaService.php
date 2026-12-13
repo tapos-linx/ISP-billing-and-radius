@@ -75,10 +75,19 @@ class RadiusCoaService
     /**
      * @return array{0: string, 1: string, 2: int}
      */
-    private function resolveDefaultNas(): array
+    private function resolveDefaultNAS(): array
     {
         $nas = DB::table('nas')->first();
         $nasIp = $nas ? (string) $nas->nasname : '127.0.0.1';
+
+        // MIKROTIK_MOCK_MODE short-circuits before the P0-04 fail-closed check:
+        // the CoA transport is a stub in mock mode, so a missing NAS secret is
+        // not an operational credential exposure (see sendRadclient's gate).
+        if (config('mikrotik.mock', true)) {
+            $coaPort = $nas && isset($nas->coa_port) ? (int) $nas->coa_port : self::DEFAULT_COA_PORT;
+
+            return [$nasIp, 'mock_mode_no_radius_secret', $coaPort];
+        }
 
         $secret = '';
         if (file_exists('/run/secrets/radius_secret')) {
@@ -419,6 +428,16 @@ class RadiusCoaService
     ): bool {
         $target = "{$nasIp}:{$coaPort}";
         $radclientBin = config('radius.radclient_bin', 'radclient');
+
+        // MIKROTIK_MOCK_MODE (and test/e2e environments without a live
+        // RADIUS server): simulate the radclient transport instead of
+        // executing the external binary. Executing it in mock mode aborts
+        // the enclosing DB transaction when the binary is unavailable.
+        if (config('mikrotik.mock', true)) {
+            $this->getMetrics()->recordCoaLatency(0.0, $packetType, true);
+
+            return true;
+        }
 
         $timeout = $policy ? $policy->getTimeout('coa') : 2;
         $retries = $policy ? $policy->getRetries('coa') : 1;

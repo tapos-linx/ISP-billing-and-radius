@@ -30,29 +30,36 @@ class TenantResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
+    private static function isSuperAdmin(): bool
+    {
+        $rbac = new RbacService;
+
+        return $rbac->hasRole(auth()->user(), RbacService::ROLE_SUPER_ADMIN);
+    }
+
     public static function canViewAny(): bool
     {
-        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
+        return self::isSuperAdmin();
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
+        return self::isSuperAdmin();
     }
 
     public static function canEdit(Model $record): bool
     {
-        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
+        return self::isSuperAdmin();
     }
 
     public static function canDelete(Model $record): bool
     {
-        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
+        return self::isSuperAdmin();
     }
 
     public static function canDeleteAny(): bool
     {
-        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
+        return self::isSuperAdmin();
     }
 
     public static function form(Form $form): Form

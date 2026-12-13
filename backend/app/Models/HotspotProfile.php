@@ -23,6 +23,10 @@ class HotspotProfile extends Model
 
     protected $primaryKey = 'profile_id';
 
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
     public $timestamps = false;
 
     protected $fillable = [

@@ -16,10 +16,11 @@ return new class extends Migration
         // 1. Subscribers table - Citus 128-shard distributed table (matching infra schema)
         if (! Schema::hasTable('subscribers')) {
             Schema::create('subscribers', function (Blueprint $table) {
-                $table->uuid('subscriber_id')->primary();
+                $table->string('subscriber_id')->primary();
                 $table->unsignedInteger('tenant_id')->default(1)->index();
                 $table->unsignedInteger('tariff_id')->nullable()->index();
-                $table->string('username', 64)->unique();
+                $table->string('username', 64);
+                $table->unique(['subscriber_id', 'username']);
                 $table->string('mac_address', 17)->nullable()->index();
                 $table->unsignedInteger('vlan_id')->nullable();
                 $table->string('bandwidth_profile', 64)->nullable();

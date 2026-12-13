@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        if (! Schema::hasTable('payments')) {
+            return;
+        }
+
+        // 1. Populate payment_id with UUIDs for existing records that have null payment_id
+        DB::statement('
+            UPDATE payments
+            SET payment_id = gen_random_uuid()::uuid
+            WHERE payment_id IS NULL
+        ');
+
+        // 2. Make payment_id not nullable
+        Schema::table('payments', function (Blueprint $table): void {
+            $table->uuid('payment_id')->nullable(false)->change();
+        });
+
+        // 3. Drop the existing primary key (id) and make payment_id the primary key
+        // First drop the primary key constraint on id
+        $rows = DB::select("
+            SELECT constraint_name FROM information_schema.table_constraints
+            WHERE table_schema = current_schema()
+              AND table_name = 'payments'
+              AND constraint_type = 'PRIMARY KEY'
+            LIMIT 1
+        ");
+        if (count($rows) > 0) {
+            DB::statement('ALTER TABLE payments DROP CONSTRAINT '.$rows[0]->constraint_name);
+        }
+
+        // 4. Drop the id column (no longer needed as primary key)
+        if (Schema::hasColumn('payments', 'id')) {
+            Schema::table('payments', function (Blueprint $table): void {
+                $table->dropColumn('id');
+            });
+        }
+
+        // 5. Add composite primary key (tenant_id, payment_id) for Citus
+        Schema::table('payments', function (Blueprint $table): void {
+            $table->primary(['tenant_id', 'payment_id']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        if (! Schema::hasTable('payments')) {
+            return;
+        }
+
+        // Restore id column as primary key
+        Schema::table('payments', function (Blueprint $table): void {
+            $table->dropPrimary();
+            $table->id()->first();
+        });
+
+        // Make payment_id nullable again
+        Schema::table('payments', function (Blueprint $table): void {
+            $table->uuid('payment_id')->nullable()->change();
+        });
+    }
+};

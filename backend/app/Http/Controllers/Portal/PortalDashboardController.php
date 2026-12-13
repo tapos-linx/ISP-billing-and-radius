@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Services\SelfCare\SubscriberUsageService;
 use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -26,8 +27,14 @@ class PortalDashboardController extends Controller
     /**
      * Scope a subscribers-table query to the active tenant unless SuperAdmin
      * has a global (tenantId === null) context.
+     *
+     * The tenant boundary comes from the request-scoped TenantContext, which the
+     * auth.token.optional middleware on this route binds whenever the caller
+     * presents a Bearer token. An authenticated tenant actor is therefore
+     * confined to their own tenant's subscribers; a caller with no token is the
+     * public self-care portal path, which serves the requested subscriber.
      */
-    protected function tenantScope($builder)
+    protected function tenantScope(QueryBuilder $builder): QueryBuilder
     {
         $context = $this->tenantContext;
 

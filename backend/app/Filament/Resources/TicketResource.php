@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\TicketResource\Pages;
 use App\Models\Ticket;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
@@ -113,14 +114,14 @@ class TicketResource extends Resource
                                 ->searchable()
                                 ->preload(),
 
-                            TextInput::make('sla_due_at')
+                            DateTimePicker::make('sla_due_at')
                                 ->label('SLA Due At')
-                                ->datetime('Y-m-d H:i')
+                                ->native(false)
                                 ->placeholder('SLA deadline'),
 
-                            TextInput::make('resolved_at')
+                            DateTimePicker::make('resolved_at')
                                 ->label('Resolved At')
-                                ->datetime('Y-m-d H:i')
+                                ->native(false)
                                 ->placeholder('Resolution time'),
                         ]),
                     ]),

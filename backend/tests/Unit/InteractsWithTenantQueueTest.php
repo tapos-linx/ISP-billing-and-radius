@@ -7,16 +7,25 @@ namespace Tests\Unit;
 use App\Jobs\ExpireOverdueSubscribersJob;
 use App\Jobs\SendTransactionalNotificationJob;
 use App\Services\Tenant\TenantContext;
+use App\Traits\InteractsWithTenant;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
 use Tests\TestCase;
 
 /**
  * P0-04, P0-05, P0-06: Queue Tenant Isolation lifecycle test.
  *
  * Verifies tenant context binding and cleanup for queue jobs.
- * Tests the withTenantContext middleware pattern and TenantContext reset behavior.
+ * Tests real Laravel queue dispatch with try/finally TenantContext cleanup.
  */
 class InteractsWithTenantQueueTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -47,8 +56,8 @@ class InteractsWithTenantQueueTest extends TestCase
         });
 
         // Context should be reset after callback
-        $this->assertNull($this->tenantContext->getTenantId());
-        $this->assertFalse($this->tenantContext->isSuperAdmin());
+        $this->assertNull($this->tenantContext->getTenantId(), 'Context should be reset after callback');
+        $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin should be reset after callback');
     }
 
     /** @test */
@@ -130,5 +139,93 @@ class InteractsWithTenantQueueTest extends TestCase
 
         // The unserialized job should have the exact same tenantId
         $this->assertEquals($tenantId, $unserialized->tenantId, 'Serialized/unserialized job should restore exact tenantId');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Real queue dispatch through the tenant-binding middleware */
+    /* ------------------------------------------------------------------ */
+
+    /** @test */
+    public function real_queue_dispatch_binds_tenant_context_and_cleans_it_up(): void
+    {
+        ProbeTenantJob::$observed = null;
+
+        // The sync connection (phpunit.xml) runs the job inside the request, so
+        // this exercises the real dispatch path: BindTenantContextMiddleware ->
+        // handle() -> the middleware's finally cleanup.
+        ProbeTenantJob::dispatch(tenantId: 4242, shouldThrow: false);
+
+        $this->assertNotNull(ProbeTenantJob::$observed, 'Job handle() should have executed');
+        $this->assertSame(4242, ProbeTenantJob::$observed['tenantId']);
+        $this->assertFalse(ProbeTenantJob::$observed['isSuperAdmin']);
+
+        // try/finally cleanup: context is reset after dispatch completes.
+        $this->assertNull($this->tenantContext->getTenantId(), 'TenantContext must be reset after queue dispatch');
+        $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin flag must be reset after queue dispatch');
+    }
+
+    /** @test */
+    public function real_queue_dispatch_cleans_tenant_context_after_exception(): void
+    {
+        ProbeTenantJob::$observed = null;
+
+        $threw = false;
+        try {
+            ProbeTenantJob::dispatch(tenantId: 777, shouldThrow: true);
+        } catch (\RuntimeException $e) {
+            $threw = true;
+        }
+
+        $this->assertTrue($threw, 'Job exception must propagate out of the queue dispatch');
+
+        // try/finally must still clean up when the job body raised.
+        $this->assertNotNull(ProbeTenantJob::$observed, 'Job handle() should have run before throwing');
+        $this->assertSame(777, ProbeTenantJob::$observed['tenantId']);
+        $this->assertNull($this->tenantContext->getTenantId(), 'TenantContext must be reset even when the job throws');
+        $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin flag must be reset even when the job throws');
+    }
+
+    /** @test */
+    public function real_queue_dispatch_rejects_non_positive_tenant_id(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        ProbeTenantJob::dispatch(tenantId: 0, shouldThrow: false);
+    }
+}
+
+/**
+ * Minimal queue job used to observe the real dispatch path through
+ * BindTenantContextMiddleware.
+ */
+final class ProbeTenantJob implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use InteractsWithTenant;
+    use Queueable;
+    use SerializesModels;
+
+    /** @var array<string, mixed>|null */
+    public static ?array $observed = null;
+
+    public function __construct(
+        public int $tenantId,
+        public bool $shouldThrow
+    ) {}
+
+    public function handle(): void
+    {
+        /** @var TenantContext $context */
+        $context = app(TenantContext::class);
+
+        self::$observed = [
+            'tenantId' => $context->getTenantId(),
+            'isSuperAdmin' => $context->isSuperAdmin(),
+        ];
+
+        if ($this->shouldThrow) {
+            throw new \RuntimeException('ProbeTenantJob intentional failure');
+        }
     }
 }

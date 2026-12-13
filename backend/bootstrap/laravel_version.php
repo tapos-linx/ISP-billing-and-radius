@@ -1,1 +1,4 @@
-<?php define("LARAVEL_VERSION", "11.57.1");
+<?php
+
+declare(strict_types=1);
+define('LARAVEL_VERSION', '11.57.1');

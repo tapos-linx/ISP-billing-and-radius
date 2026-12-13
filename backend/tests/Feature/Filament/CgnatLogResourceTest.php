@@ -8,10 +8,12 @@ use App\Filament\Resources\CgnatLogResource;
 use App\Models\CgnatBinding;
 use App\Models\Subscriber;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -27,22 +29,27 @@ class CgnatLogResourceTest extends TestCase
 {
     use DatabaseTransactions;
 
+    protected TenantContext $tenantContext;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->tenantContext = app(TenantContext::class);
+        $this->tenantContext->reset();
     }
 
     protected function tearDown(): void
     {
+        $this->tenantContext->reset();
         parent::tearDown();
     }
 
-    private function acting($user): void
+    private function acting(User $user): void
     {
         Auth::setUser($user);
     }
 
-    private function superAdmin()
+    private function superAdmin(): User
     {
         return User::firstOrCreate(
             ['email' => 'superadmin.p1.11@example.isp'],
@@ -57,7 +64,7 @@ class CgnatLogResourceTest extends TestCase
         );
     }
 
-    private function tenantAdmin()
+    private function tenantAdmin(): User
     {
         return User::firstOrCreate(
             ['email' => 'tenantadmin.p1.11@example.isp'],
@@ -72,7 +79,7 @@ class CgnatLogResourceTest extends TestCase
         );
     }
 
-    private function reseller()
+    private function reseller(): User
     {
         return User::firstOrCreate(
             ['email' => 'reseller.p1.11@example.isp'],
@@ -87,39 +94,50 @@ class CgnatLogResourceTest extends TestCase
         );
     }
 
-    public function test_policies_are_registered_and_consulted_via_gate(): void
+    public function test_cgnat_log_resource_restricted_to_superadmin(): void
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
 
-        $this->acting($superAdmin);
-        $this->assertTrue(Gate::allows('viewAny', CgnatBinding::class), 'SuperAdmin can viewAny CgnatBinding');
-        $this->assertTrue(Gate::allows('create', CgnatBinding::class), 'SuperAdmin can create CgnatBinding');
-        $this->assertTrue(Gate::allows('edit', CgnatBinding::class), 'SuperAdmin can edit CgnatBinding');
-        $this->assertTrue(Gate::allows('delete', CgnatBinding::class), 'SuperAdmin can delete CgnatBinding');
+        // Create a tenant and subscriber for testing
+        $tenant = Tenant::firstOrCreate(
+            ['slug' => 'test-tenant-cgnat-resource'],
+            ['name' => 'Test Tenant CGNAT Resource', 'type' => 'residential', 'status' => 'active']
+        );
+        $subscriber = Subscriber::firstOrCreate(
+            ['username' => 'cgnattestuser3'],
+            [
+                'subscriber_id' => (string) Str::uuid(),
+                'tenant_id' => $tenant->id,
+                'name' => 'CGNAT Test User 3',
+                'email' => 'cgnattest3@example.com',
+                'status' => 'active',
+            ]
+        );
 
-        $this->acting($tenantAdmin);
-        $this->assertFalse(Gate::allows('viewAny', CgnatBinding::class), 'TenantAdmin cannot viewAny CgnatBinding');
-        $this->assertFalse(Gate::allows('create', CgnatBinding::class), 'TenantAdmin cannot create CgnatBinding');
-        $this->assertFalse(Gate::allows('edit', CgnatBinding::class), 'TenantAdmin cannot edit CgnatBinding');
-        $this->assertFalse(Gate::allows('delete', CgnatBinding::class), 'TenantAdmin cannot delete CgnatBinding');
-    }
-
-    public function test_resource_restricted_to_superadmin(): void
-    {
-        $superAdmin = $this->superAdmin();
-        $tenantAdmin = $this->tenantAdmin();
+        $binding = CgnatBinding::firstOrCreate(
+            ['binding_id' => (string) Str::uuid()],
+            [
+                'tenant_id' => $tenant->id,
+                'subscriber_id' => $subscriber->subscriber_id,
+                'private_ip' => '10.0.0.100',
+                'public_ip' => '203.0.113.100',
+                'port_start' => 50000,
+                'port_end' => 60000,
+                'allocated_at' => now(),
+            ]
+        );
 
         $this->acting($superAdmin);
         $this->assertTrue(CgnatLogResource::canViewAny(), 'CgnatLogResource canViewAny must be SuperAdmin-only');
         $this->assertTrue(CgnatLogResource::canCreate(), 'CgnatLogResource create must be SuperAdmin-only');
-        $this->assertTrue(CgnatLogResource::canEdit(CgnatBinding::first()), 'CgnatLogResource edit must be SuperAdmin-only');
+        $this->assertTrue(CgnatLogResource::canEdit($binding), 'CgnatLogResource edit must be SuperAdmin-only');
         $this->assertTrue(CgnatLogResource::canDeleteAny(), 'CgnatLogResource deleteAny must be SuperAdmin-only');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(CgnatLogResource::canViewAny(), 'CgnatLogResource viewAny must be SuperAdmin-only');
         $this->assertFalse(CgnatLogResource::canCreate(), 'CgnatLogResource create must be SuperAdmin-only');
-        $this->assertFalse(CgnatLogResource::canEdit(CgnatBinding::first()), 'CgnatLogResource edit must be SuperAdmin-only');
+        $this->assertFalse(CgnatLogResource::canEdit($binding), 'CgnatLogResource edit must be SuperAdmin-only');
         $this->assertFalse(CgnatLogResource::canDeleteAny(), 'CgnatLogResource deleteAny must be SuperAdmin-only');
     }
 
@@ -138,25 +156,48 @@ class CgnatLogResourceTest extends TestCase
             ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
         );
 
-        // Create subscribers for each tenant
+        // Create subscribers for each tenant.
+        // subscribers.subscriber_id is a NOT NULL UUID primary key that the
+        // model does not auto-generate (Subscriber uses subscribed UUID keys,
+        // not an incrementing id), so the fixture must supply a valid UUID.
+        $subscriberId1 = (string) Str::uuid();
+        $subscriberId2 = (string) Str::uuid();
         $subscriber1 = Subscriber::firstOrCreate(
             ['username' => 'sbuser1', 'tenant_id' => $tenant1->id],
-            ['name' => 'SB User 1', 'email' => 'sbuser1@sbnetworks.example', 'tenant_id' => $tenant1->id]
+            ['subscriber_id' => $subscriberId1, 'name' => 'SB User 1', 'email' => 'sbuser1@sbnetworks.example', 'tenant_id' => $tenant1->id]
         );
+        $subscriberId1 = $subscriber1->subscriber_id;
         $subscriber2 = Subscriber::firstOrCreate(
             ['username' => 'demouser1', 'tenant_id' => $tenant2->id],
-            ['name' => 'Demo User 1', 'email' => 'demouser1@demoisp.example', 'tenant_id' => $tenant2->id]
+            ['subscriber_id' => $subscriberId2, 'name' => 'Demo User 1', 'email' => 'demouser1@demoisp.example', 'tenant_id' => $tenant2->id]
         );
+        $subscriberId2 = $subscriber2->subscriber_id;
 
         // Create CgnatBindings for different tenants
         CgnatBinding::firstOrCreate(
-            ['tenant_id' => $tenant1->id, 'subscriber_id' => $subscriber1->id, 'private_ip' => '10.0.0.1', 'public_ip' => '203.0.113.1', 'port_start' => 10000, 'port_end' => 20000, 'allocated_at' => now()],
-            ['tenant_id' => $tenant1->id, 'subscriber_id' => $subscriber1->id, 'private_ip' => '10.0.0.1', 'public_ip' => '203.0.113.1', 'port_start' => 10000, 'port_end' => 20000, 'allocated_at' => now()]
+            ['binding_id' => (string) Str::uuid()],
+            [
+                'tenant_id' => $tenant1->id,
+                'subscriber_id' => $subscriberId1,
+                'private_ip' => '10.0.0.1',
+                'public_ip' => '203.0.113.1',
+                'port_start' => 10000,
+                'port_end' => 20000,
+                'allocated_at' => now(),
+            ]
         );
 
         CgnatBinding::firstOrCreate(
-            ['tenant_id' => $tenant2->id, 'subscriber_id' => $subscriber2->id, 'private_ip' => '10.0.0.2', 'public_ip' => '203.0.113.2', 'port_start' => 30000, 'port_end' => 40000, 'allocated_at' => now()],
-            ['tenant_id' => $tenant2->id, 'subscriber_id' => $subscriber2->id, 'private_ip' => '10.0.0.2', 'public_ip' => '203.0.113.2', 'port_start' => 30000, 'port_end' => 40000, 'allocated_at' => now()]
+            ['binding_id' => (string) Str::uuid()],
+            [
+                'tenant_id' => $tenant2->id,
+                'subscriber_id' => $subscriberId2,
+                'private_ip' => '10.0.0.2',
+                'public_ip' => '203.0.113.2',
+                'port_start' => 30000,
+                'port_end' => 40000,
+                'allocated_at' => now(),
+            ]
         );
 
         // SuperAdmin sees all CgnatBindings (no tenant filter beyond whereHas)
@@ -166,7 +207,7 @@ class CgnatLogResourceTest extends TestCase
 
         // TenantAdmin only sees CgnatBindings for their tenant
         $this->acting($tenantAdmin);
-        $tenantBindings = CgnatBinding::whereHas('subscriber', fn ($q) => $q->where('tenant_id', $tenant2->id))->all();
+        $tenantBindings = CgnatBinding::whereHas('subscriber', fn ($q) => $q->where('tenant_id', $tenant2->id))->get();
         $this->assertEquals(1, $tenantBindings->count(), 'TenantAdmin should only see CgnatBindings for their tenant');
     }
 
@@ -174,10 +215,39 @@ class CgnatLogResourceTest extends TestCase
     {
         $reseller = $this->reseller();
 
+        // Create a tenant and subscriber for testing
+        $tenant = Tenant::firstOrCreate(
+            ['slug' => 'test-tenant-cgnat-unauth'],
+            ['name' => 'Test Tenant CGNAT Unauth', 'type' => 'residential', 'status' => 'active']
+        );
+        $subscriber = Subscriber::firstOrCreate(
+            ['username' => 'cgnattestuser4'],
+            [
+                'subscriber_id' => (string) Str::uuid(),
+                'tenant_id' => $tenant->id,
+                'name' => 'CGNAT Test User 4',
+                'email' => 'cgnattest4@example.com',
+                'status' => 'active',
+            ]
+        );
+
+        $binding = CgnatBinding::firstOrCreate(
+            ['binding_id' => (string) Str::uuid()],
+            [
+                'tenant_id' => $tenant->id,
+                'subscriber_id' => $subscriber->subscriber_id,
+                'private_ip' => '10.0.0.101',
+                'public_ip' => '203.0.113.101',
+                'port_start' => 51000,
+                'port_end' => 61000,
+                'allocated_at' => now(),
+            ]
+        );
+
         $this->acting($reseller);
         $this->assertFalse(CgnatLogResource::canViewAny(), 'Reseller cannot view CgnatLog resource');
         $this->assertFalse(CgnatLogResource::canCreate(), 'Reseller cannot create CgnatLog');
-        $this->assertFalse(CgnatLogResource::canEdit(CgnatBinding::first()), 'Reseller cannot edit CgnatLog');
+        $this->assertFalse(CgnatLogResource::canEdit($binding), 'Reseller cannot edit CgnatLog');
         $this->assertFalse(CgnatLogResource::canDeleteAny(), 'Reseller cannot delete CgnatLog');
     }
 }

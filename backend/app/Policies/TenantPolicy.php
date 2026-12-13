@@ -16,33 +16,38 @@ use App\Services\Rbac\RbacService;
  */
 class TenantPolicy
 {
+    private function rbac(): RbacService
+    {
+        return app(RbacService::class);
+    }
+
     public function viewAny(User $user): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
     public function create(User $user): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
     public function view(User $user, Tenant $record): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
     public function update(User $user, Tenant $record): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
     public function delete(User $user, Tenant $record): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 }

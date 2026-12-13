@@ -13,6 +13,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Livewire\Component;
 
 class EditVoucher extends EditRecord
 {
@@ -79,7 +80,7 @@ class EditVoucher extends EditRecord
         ];
     }
 
-    protected function handleRecordUpdated(HotspotVoucher $record, $livewire): void
+    protected function handleRecordUpdated(HotspotVoucher $record, Component $livewire): void
     {
         Notification::make()
             ->title('Voucher Updated')

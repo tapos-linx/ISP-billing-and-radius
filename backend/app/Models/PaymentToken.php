@@ -6,12 +6,30 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * P0-8: Tokenized Saved Payment Method Model
+ *
+ * @property string $token_id
+ * @property int $tenant_id
+ * @property string $subscriber_id
+ * @property string $gateway
+ * @property string $customer_token
+ * @property string $payment_method_token
+ * @property string $card_brand
+ * @property string $card_last4
+ * @property int $exp_month
+ * @property int $exp_year
+ * @property bool $is_default
+ * @property string $status
+ * @property int $retry_count
+ * @property Carbon|null $last_retry_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  */
 class PaymentToken extends Model
 {

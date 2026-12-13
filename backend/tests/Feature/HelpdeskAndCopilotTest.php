@@ -7,9 +7,12 @@ namespace Tests\Feature;
 use App\Models\Onu;
 use App\Models\Subscriber;
 use App\Models\Ticket;
+use App\Models\User;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -17,6 +20,17 @@ use Tests\TestCase;
  */
 class HelpdeskAndCopilotTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // /api/v1/helpdesk/* and /api/v1/ai/* routes require a Bearer API
+        // token; SuperAdmin passes both auth.token and every permission.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
+    }
+
     public function test_helpdesk_ticket_lifecycle_and_sla_timers(): void
     {
         $subId = (string) Str::uuid();
@@ -141,6 +155,17 @@ class HelpdeskAndCopilotTest extends TestCase
 
     public function test_noc_console_dashboard_and_resource_endpoints(): void
     {
+        // /noc/* are web routes behind the session `auth` middleware, so they
+        // need a web-authenticated operator instead of a Bearer API token.
+        $this->actingAs(User::create([
+            'name' => 'NOC Operator',
+            'email' => 'noc_operator_'.time().'@example.test',
+            'password' => 'OperatorPass2026!',
+            'role' => RbacService::ROLE_SUPER_ADMIN,
+            'status' => 'active',
+            'tenant_id' => 1,
+        ]));
+
         // 1. Dashboard JSON
         $dashResponse = $this->getJson('/noc/dashboard');
         $dashResponse->assertStatus(200)

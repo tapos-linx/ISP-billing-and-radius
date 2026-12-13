@@ -60,7 +60,7 @@ class SubscriptionResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', auth()->user()?->tenant_id ?? null);
+        return parent::getEloquentQuery()->where('tenant_id', auth()->user()->tenant_id ?? null);
     }
 
     public static function form(Form $form): Form
@@ -216,7 +216,7 @@ class SubscriptionResource extends Resource
                     ->authorize(fn (Subscriber $record): bool => Gate::allows('suspend', $record))
                     ->action(function (Subscriber $record) {
                         $record->status = 'suspended';
-                        $record->suspended_at = now();
+                        $record->suspended_at = now()->toDateTimeString();
                         $record->save();
 
                         Notification::make()
@@ -259,7 +259,7 @@ class SubscriptionResource extends Resource
                         ->action(function ($records) {
                             foreach ($records as $record) {
                                 $record->status = 'suspended';
-                                $record->suspended_at = now();
+                                $record->suspended_at = now()->toDateTimeString();
                                 $record->save();
                             }
                         })

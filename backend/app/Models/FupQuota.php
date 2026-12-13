@@ -6,12 +6,15 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * P1-1: Fair Usage Policy (FUP) Quota & Throttling Model
+ *
+ * @property Carbon|null $throttled_at
  */
 class FupQuota extends Model
 {

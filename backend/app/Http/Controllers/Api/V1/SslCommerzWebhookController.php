@@ -33,7 +33,7 @@ class SslCommerzWebhookController extends Controller
         $sslcommerzSecret = (string) config('services.sslcommerz.webhook_secret', '');
 
         // P0-05: Mandatory verify_sign signature verification — fail closed on unsigned IPNs.
-        if ($verifySign === null || $verifySign === '') {
+        if (empty($verifySign)) {
             Log::warning('SSLCOMMERZ IPN rejected: missing verify_sign', ['tran_id' => $tranId]);
 
             return response()->json([

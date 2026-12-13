@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\ClickHouse\ClickHouseService;
+use App\Services\Rbac\RbacService;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -11,8 +14,24 @@ use Tests\TestCase;
  */
 class ClickHouseIpdrTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // /api/v1/ipdr/* routes require a Bearer API token with reports.audit.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
+    }
+
     public function test_clickhouse_status_endpoint(): void
     {
+        // No live ClickHouse server in this environment: swap in a healthy stub.
+        $this->mock(ClickHouseService::class, function ($mock): void {
+            $mock->shouldReceive('ping')->andReturnTrue();
+            $mock->shouldReceive('getBaseUrl')->andReturn('http://clickhouse.stub.test');
+        });
+
         $response = $this->getJson('/api/v1/ipdr/status');
 
         $response->assertStatus(200)
@@ -22,6 +41,14 @@ class ClickHouseIpdrTest extends TestCase
 
     public function test_can_ingest_btrc_ipdr_batch(): void
     {
+        // Same approach as the other two tests in this suite: there is no live
+        // ClickHouse cluster in the test environment, so the ingest seam is
+        // stubbed and the endpoint contract (accepted payload shape, 202
+        // accepted, batch count) is what gets asserted.
+        $this->mock(ClickHouseService::class, function ($mock): void {
+            $mock->shouldReceive('insertIpdrBatch')->andReturnTrue();
+        });
+
         $payload = [
             'records' => [
                 [
@@ -60,6 +87,22 @@ class ClickHouseIpdrTest extends TestCase
 
     public function test_sub_second_forensic_search_by_framed_ip(): void
     {
+        // No live ClickHouse server in this environment: stub ingest + search.
+        $this->mock(ClickHouseService::class, function ($mock): void {
+            $mock->shouldReceive('insertIpdrBatch')->andReturnTrue();
+            $mock->shouldReceive('searchIpdr')->andReturn([
+                'data' => [[
+                    'username' => 'forensic_target_sub',
+                    'framed_ip' => '100.64.99.100',
+                    'public_nat_ip' => '103.145.118.50',
+                    'public_port_start' => 5000,
+                    'public_port_end' => 5999,
+                ]],
+                'rows' => 1,
+                'statistics' => ['elapsed' => 0.042, 'rows_read' => 12],
+            ]);
+        });
+
         // First ingest record
         $this->postJson('/api/v1/ipdr/ingest', [
             'records' => [

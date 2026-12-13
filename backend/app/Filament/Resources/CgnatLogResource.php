@@ -6,6 +6,8 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\CgnatLogResource\Pages;
 use App\Models\CgnatBinding;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -23,7 +25,7 @@ class CgnatLogResource extends Resource
 {
     protected static ?string $model = CgnatBinding::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-globe';
+    protected static ?string $navigationIcon = 'heroicon-o-server';
 
     protected static ?string $navigationGroup = 'Configuration';
 
@@ -56,7 +58,7 @@ class CgnatLogResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', auth()->user()?->tenant_id ?? null);
+        return parent::getEloquentQuery()->where('tenant_id', auth()->user()->tenant_id ?? null);
     }
 
     public static function form(Form $form): Form
@@ -98,9 +100,8 @@ class CgnatLogResource extends Resource
                             ->minValue(1)
                             ->maxValue(65535),
 
-                        TextInput::make('allocated_at')
-                            ->label('Allocated At')
-                            ->dateTimePicker(),
+                        DateTimePicker::make('allocated_at')
+                            ->label('Allocated At'),
                     ]),
             ]);
     }
@@ -164,8 +165,7 @@ class CgnatLogResource extends Resource
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('tenant_id')
-                    ->label('Tenant ID')
-                    ->numeric(),
+                    ->label('Tenant ID'),
                 Tables\Filters\SelectFilter::make('public_ip'),
                 Tables\Filters\SelectFilter::make('port_start'),
             ])
@@ -174,53 +174,48 @@ class CgnatLogResource extends Resource
                     ->label('Details')
                     ->icon('heroicon-o-eye')
                     ->modalButton('Details')
-                    ->modal([
-                        'title' => 'CGNAT Binding Details',
-                        'closable' => true,
-                        'maxWidth' => 'lg',
-                    ])
-                    ->schema([
-                        Form::make()
+                    ->modalHeading('CGNAT Binding Details')
+                    ->modalCloseButton(true)
+                    ->closeModalByClickingAway()
+                    ->closeModalByEscaping()
+                    ->modalWidth('lg')
+                    ->form([
+                        Section::make('Binding Details')
                             ->schema([
-                                Section::make('Binding Details')
-                                    ->schema([
-                                        TextInput::make('tenant_id')
-                                            ->label('Tenant ID')
-                                            ->numeric()
-                                            ->disabled(),
+                                TextInput::make('tenant_id')
+                                    ->label('Tenant ID')
+                                    ->numeric()
+                                    ->disabled(),
 
-                                        TextInput::make('subscriber_id')
-                                            ->label('Subscriber ID')
-                                            ->required()
-                                            ->maxLength(36),
+                                TextInput::make('subscriber_id')
+                                    ->label('Subscriber ID')
+                                    ->required()
+                                    ->maxLength(36),
 
-                                        TextInput::make('private_ip')
-                                            ->label('Private IP')
-                                            ->maxLength(45),
+                                TextInput::make('private_ip')
+                                    ->label('Private IP')
+                                    ->maxLength(45),
 
-                                        TextInput::make('public_ip')
-                                            ->label('Public IP')
-                                            ->maxLength(45),
+                                TextInput::make('public_ip')
+                                    ->label('Public IP')
+                                    ->maxLength(45),
 
-                                        TextInput::make('port_start')
-                                            ->label('Port Start')
-                                            ->numeric(),
+                                TextInput::make('port_start')
+                                    ->label('Port Start')
+                                    ->numeric(),
 
-                                        TextInput::make('port_end')
-                                            ->label('Port End')
-                                            ->numeric(),
+                                TextInput::make('port_end')
+                                    ->label('Port End')
+                                    ->numeric(),
 
-                                        TextInput::make('allocated_at')
-                                            ->label('Allocated At')
-                                            ->dateTimePicker(),
+                                DateTimePicker::make('allocated_at')
+                                    ->label('Allocated At'),
 
-                                        TextInput::make('released_at')
-                                            ->label('Released At')
-                                            ->dateTimePicker(),
-                                    ]),
+                                DateTimePicker::make('released_at')
+                                    ->label('Released At'),
                             ]),
                     ])
-                    ->canView(fn (CgnatBinding $record): bool => Gate::allows('view', $record)),
+                    ->visible(fn (CgnatBinding $record): bool => Gate::allows('view', $record)),
 
                 Action::make('release')
                     ->label('Release Binding')
@@ -230,7 +225,7 @@ class CgnatLogResource extends Resource
                         if ($record->released_at !== null) {
                             Notification::make()
                                 ->title('Already Released')
-                                ->body('This binding has already been released on '.$record->released_at?->toDateTimeString())
+                                ->body('This binding has already been released on '.$record->released_at->toDateTimeString())
                                 ->warning()
                                 ->send();
 

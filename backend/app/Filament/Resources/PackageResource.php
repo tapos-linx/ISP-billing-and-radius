@@ -23,7 +23,7 @@ class PackageResource extends Resource
 {
     protected static ?string $model = Package::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-box';
+    protected static ?string $navigationIcon = 'heroicon-o-cube';
 
     protected static ?string $navigationGroup = 'Configuration';
 
@@ -56,7 +56,7 @@ class PackageResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', auth()->user()?->tenant_id ?? null);
+        return parent::getEloquentQuery()->where('tenant_id', auth()->user()->tenant_id ?? null);
     }
 
     public static function form(Form $form): Form
@@ -162,7 +162,7 @@ class PackageResource extends Resource
                 Action::make('view')
                     ->label('View')
                     ->icon('heroicon-o-eye')
-                    ->url(fn (Package $record): string => $this->getResource()::getUrl('view', ['record' => $record->package_id])),
+                    ->url(fn (Package $record): string => static::getUrl('view', ['record' => $record->package_id])),
 
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),

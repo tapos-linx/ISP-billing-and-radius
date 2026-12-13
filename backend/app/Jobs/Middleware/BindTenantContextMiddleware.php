@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Jobs\Middleware;
 
 use App\Services\Tenant\TenantContext;
-use Illuminate\Queue\Jobs\Job;
 use InvalidArgumentException;
 
 /**
@@ -13,6 +12,12 @@ use InvalidArgumentException;
  *
  * Validates $job->tenantId (must be positive int), binds TenantContext,
  * runs the job, and in finally ALWAYS clears/resets TenantContext.
+ *
+ * Laravel invokes queue job middleware with the job instance itself
+ * (Illuminate\Queue\CallQueuedHandler::dispatchThroughMiddleware() sends the
+ * command through the pipeline), so the first argument is the job object, not
+ * an Illuminate\Contracts\Queue\Job. Typing it as a Queue Job makes every job
+ * that declares this middleware fail with a TypeError before its body runs.
  *
  * Usage in job handle():
  *   $this->withTenantContext(function () {
@@ -24,17 +29,19 @@ use InvalidArgumentException;
  */
 class BindTenantContextMiddleware
 {
-    public function __invoke(Job $job, \Closure $next): mixed
+    public function __invoke(mixed $job, \Closure $next): mixed
     {
         // Validate tenantId must be a positive integer
-        if (! isset($job->tenantId) || $job->tenantId <= 0) {
+        if (! is_object($job) || ! isset($job->tenantId) || (int) $job->tenantId <= 0) {
             throw new InvalidArgumentException(
                 'tenantId must be a positive integer'
             );
         }
 
+        $tenantId = (int) $job->tenantId;
+
         $ctx = app(TenantContext::class);
-        $ctx->setTenantId($job->tenantId);
+        $ctx->setTenantId($tenantId);
         $ctx->setSuperAdmin(false);
 
         try {

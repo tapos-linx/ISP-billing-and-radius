@@ -77,7 +77,9 @@ class GroupCNocPortalAndCopilotTest extends TestCase
         DB::table('radacct')->insert([
             'radacctid' => mt_rand(100000, 999999),
             'tenant_id' => 1,
+            'subscriber_id' => $subscriberId,
             'acctsessionid' => 'sess_'.Str::random(10),
+            'acctuniqueid' => Str::random(32),
             'username' => $username,
             'nasipaddress' => '10.0.0.1',
             'acctstarttime' => now()->startOfMonth()->addDays(2),

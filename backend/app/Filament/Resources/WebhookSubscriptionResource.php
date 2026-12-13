@@ -13,6 +13,7 @@ use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -57,7 +58,7 @@ class WebhookSubscriptionResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', auth()->user()?->tenant_id ?? null);
+        return parent::getEloquentQuery()->where('tenant_id', auth()->user()->tenant_id ?? null);
     }
 
     public static function form(Form $form): Form
@@ -107,13 +108,11 @@ class WebhookSubscriptionResource extends Resource
 
                     TextInput::make('created_at')
                         ->label('Created At')
-                        ->datetime('Y-m-d H:i:s')
                         ->disabled()
                         ->readonly(),
 
                     TextInput::make('updated_at')
                         ->label('Updated At')
-                        ->datetime('Y-m-d H:i:s')
                         ->disabled()
                         ->readonly(),
                 ]),
@@ -131,7 +130,7 @@ class WebhookSubscriptionResource extends Resource
 
                 TextColumn::make('target_url')
                     ->label('Target URL')
-                    ->url()
+                    ->url(fn (WebhookSubscription $record): string => $record->target_url)
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: false),
 
@@ -152,7 +151,7 @@ class WebhookSubscriptionResource extends Resource
 
                 TextColumn::make('events')
                     ->label('Events')
-                    ->arrayLimit(3)
+                    ->limit(3)
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
 
@@ -182,7 +181,7 @@ class WebhookSubscriptionResource extends Resource
             ->actions([
                 Action::make('test_webhook')
                     ->label('Test Webhook')
-                    ->icon('heroicon-o-zap')
+                    ->icon('heroicon-o-bolt')
                     ->color('primary')
                     ->authorize(fn (WebhookSubscription $record): bool => Gate::allows('update', $record))
                     ->action(function (WebhookSubscription $record): void {

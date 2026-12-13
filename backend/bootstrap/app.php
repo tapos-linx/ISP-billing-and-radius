@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\AuthenticateApiToken;
+use App\Http\Middleware\BindOptionalApiToken;
 use App\Http\Middleware\EnsureUserPermission;
 use App\Http\Middleware\EnsureUserRole;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'mfs.replay' => VerifyMfsReplayProtection::class,
             'auth.token' => AuthenticateApiToken::class,
+            'auth.token.optional' => BindOptionalApiToken::class,
             'role' => EnsureUserRole::class,
             'permission' => EnsureUserPermission::class,
         ]);

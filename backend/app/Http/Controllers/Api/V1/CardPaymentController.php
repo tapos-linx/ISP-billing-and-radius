@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Services\Payment\SslCommerzGateway;
 use App\Services\Payment\StripeGateway;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,8 +33,13 @@ class CardPaymentController extends Controller
 
     /**
      * Scope a builder to the active tenant unless SuperAdmin has global view.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $builder
+     * @return Builder<TModel>
      */
-    protected function tenantScope($builder)
+    protected function tenantScope(Builder $builder): Builder
     {
         $context = $this->tenantContext;
 

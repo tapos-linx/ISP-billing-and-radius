@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class RadacctPartitionMaintenanceTest extends TestCase
@@ -28,9 +29,13 @@ class RadacctPartitionMaintenanceTest extends TestCase
         // Ensure partition maintenance function runs
         DB::statement('SELECT * FROM manage_radacct_monthly_partitions(3, 24);');
 
-        // Insert into radacct with future timestamp
+        // Insert into radacct with future timestamp.
+        // radacct requires the NOT NULL subscriber_id and acctuniqueid columns
+        // (no DB defaults) in addition to the session identifiers.
         $inserted = DB::table('radacct')->insert([
+            'subscriber_id' => (string) Str::uuid(),
             'acctsessionid' => 'sess_'.bin2hex(random_bytes(6)),
+            'acctuniqueid' => 'uniq_'.bin2hex(random_bytes(6)),
             'username' => $username,
             'nasipaddress' => '127.0.0.1',
             'acctstarttime' => $futureTime,

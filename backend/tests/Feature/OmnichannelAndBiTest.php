@@ -9,10 +9,12 @@ use App\Models\LedgerEntry;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Models\User;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -20,11 +22,13 @@ use Tests\TestCase;
  */
 class OmnichannelAndBiTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_bank_statement_csv_reconciliation_and_ledger_settlement(): void

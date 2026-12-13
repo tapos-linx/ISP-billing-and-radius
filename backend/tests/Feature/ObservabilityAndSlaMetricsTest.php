@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Services\Metrics\PrometheusMetricsService;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
 
 /**
@@ -95,6 +96,15 @@ class ObservabilityAndSlaMetricsTest extends TestCase
 
     public function test_probe_aaa_artisan_command_executes(): void
     {
+        // The probe shells out to radtest/radclient against a live FreeRADIUS
+        // instance. That is an environment precondition, not app behaviour: an
+        // unreachable AAA server must FAIL, never report a fabricated success.
+        // Fake the process seam so the command's own logic (accepted probe ->
+        // metric recorded -> SUCCESS exit code) is what gets asserted here. The
+        // '*' pattern is used because Symfony quotes every argv element in the
+        // rendered command line, which prefix patterns do not match.
+        Process::fake(['*' => Process::result('Received Access-Accept')]);
+
         $exitCode = Artisan::call('metrics:probe-aaa', [
             '--iterations' => 1,
             '--host' => 'freeradius_aaa',
@@ -105,5 +115,19 @@ class ObservabilityAndSlaMetricsTest extends TestCase
         ]);
 
         $this->assertEquals(0, $exitCode);
+        $this->assertStringContainsString('Access-Accept', Artisan::output());
+
+        // A refused (but reachable) probe must be reported as failed, so the
+        // exit code can never be confused with a live server being assumed.
+        Process::fake(['*' => Process::result('Access-Reject')]);
+
+        $rejectedExit = Artisan::call('metrics:probe-aaa', [
+            '--iterations' => 1,
+            '--host' => 'freeradius_aaa',
+            '--username' => 'e2e_live_user',
+            '--password' => 'E2eLivePass@2026',
+        ]);
+
+        $this->assertEquals(1, $rejectedExit);
     }
 }

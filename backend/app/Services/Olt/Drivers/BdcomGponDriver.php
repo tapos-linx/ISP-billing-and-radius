@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Log;
  * network.dry_run / MIKROTIK_MOCK_MODE (default true), so the driver is
  * safe to run in test/CI against zero live devices.
  *
+ * @return array{success: bool, onu_index: int, pon_port: string, serial_number: string, vlan_id: int, status: string} The ONU provisioning result.
+ * @return array{rx_power_dbm: float, tx_power_dbm: float, distance_m: int, status: string} The optical diagnostics result.
+ *
  * @see App\Services\Olt\OltManagerService for registration.
  * @see App\Services\Olt\OltDriverInterface for the implemented contract.
  */
@@ -52,32 +55,29 @@ class BdcomGponDriver implements OltDriverInterface
 
     public function provisionOnu(Olt $olt, Onu $onu): array
     {
-        if (! Config::get('network.dry_run', true)) {
-            Log::warning('[BDCOM GPON] Dry-run disabled: refusing to provision live BDCOM OLT '.$olt->ip_address);
+        $success = false;
+        $onuIndex = null;
+        $status = 'blocked_live_access';
 
-            return [
-                'success' => false,
-                'onu_index' => null,
-                'pon_port' => $onu->pon_port,
-                'serial_number' => $onu->serial_number,
-                'vlan_id' => $onu->vlan_id,
-                'status' => 'blocked_live_access',
-            ];
+        if (Config::get('network.dry_run', true)) {
+            Log::info(sprintf('[BDCOM GPON] Provisioning ONU %s on OLT %s PON %s VLAN %d',
+                $onu->serial_number, $olt->name, $onu->pon_port, $onu->vlan_id
+            ));
+
+            $onuIndex = $onu->onu_index ?: 1;
+            $success = true;
+            $status = 'provisioned';
+        } else {
+            Log::warning('[BDCOM GPON] Dry-run disabled: refusing to provision live BDCOM OLT '.$olt->ip_address);
         }
 
-        Log::info(sprintf('[BDCOM GPON] Provisioning ONU %s on OLT %s PON %s VLAN %d',
-            $onu->serial_number, $olt->name, $onu->pon_port, $onu->vlan_id
-        ));
-
-        $onuIndex = $onu->onu_index ?: 1;
-
         return [
-            'success' => true,
+            'success' => $success,
             'onu_index' => $onuIndex,
             'pon_port' => $onu->pon_port,
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
-            'status' => 'provisioned',
+            'status' => $status,
         ];
     }
 
@@ -104,22 +104,25 @@ class BdcomGponDriver implements OltDriverInterface
 
     public function readOpticalDiagnostics(Olt $olt, Onu $onu): array
     {
-        if (! Config::get('network.dry_run', true)) {
-            Log::warning('[BDCOM GPON] Dry-run disabled: refusing to read live BDCOM OLT '.$olt->ip_address);
+        $rxPower = null;
+        $txPower = null;
+        $distance = null;
+        $status = 'blocked_live_access';
 
-            return [
-                'rx_power_dbm' => null,
-                'tx_power_dbm' => null,
-                'distance_m' => null,
-                'status' => 'blocked_live_access',
-            ];
+        if (Config::get('network.dry_run', true)) {
+            $rxPower = -20.10;
+            $txPower = 2.05;
+            $distance = 820;
+            $status = 'normal';
+        } else {
+            Log::warning('[BDCOM GPON] Dry-run disabled: refusing to read live BDCOM OLT '.$olt->ip_address);
         }
 
         return [
-            'rx_power_dbm' => -20.10,
-            'tx_power_dbm' => 2.05,
-            'distance_m' => 820,
-            'status' => 'normal',
+            'rx_power_dbm' => $rxPower,
+            'tx_power_dbm' => $txPower,
+            'distance_m' => $distance,
+            'status' => $status,
         ];
     }
 }

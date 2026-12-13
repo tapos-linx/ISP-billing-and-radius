@@ -6,6 +6,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Validator;
 
 class MfsWebhookRequest extends FormRequest
 {
@@ -28,9 +29,9 @@ class MfsWebhookRequest extends FormRequest
      * Additional validation after basic rules pass.
      * Validates that invoice_id belongs to subscriber_id.
      */
-    public function withValidator($validator): void
+    public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
+        $validator->after(function (Validator $validator) {
             $invoiceId = $this->input('invoice_id');
             $subscriberId = $this->input('subscriber_id');
 

@@ -17,6 +17,8 @@ use App\Models\Ticket;
 use App\Models\VoipCdr;
 use App\Services\Radius\AnycastRadiusTopologyService;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +43,7 @@ class NocConsoleController extends Controller
      * Apply tenant scoping to a builder unless the active context is a
      * SuperAdmin with global (tenantId === null) visibility.
      */
-    protected function tenantScope($builder)
+    protected function tenantScope(EloquentBuilder|QueryBuilder $builder): EloquentBuilder|QueryBuilder
     {
         $context = $this->tenantContext;
 

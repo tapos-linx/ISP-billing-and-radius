@@ -71,7 +71,7 @@ class ApiTokenHashingTest extends TestCase
             'password' => Hash::make('password'),
             'role' => 'SuperAdmin',
             'status' => 'active',
-            'tenant_id' => null,
+            'tenant_id' => 1,
         ]);
         $user->api_token = $plaintext;
         $user->save();
@@ -144,7 +144,7 @@ class ApiTokenHashingTest extends TestCase
             'password' => Hash::make('password'),
             'role' => 'SuperAdmin',
             'status' => 'active',
-            'tenant_id' => null,
+            'tenant_id' => 1,
         ]);
         $actor->api_token = $plaintext;
         $actor->save();

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\Rbac\RbacService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -13,25 +16,31 @@ use Tests\TestCase;
  */
 class HotspotVoucherTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
+    private string $profileId;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        // Ensure default profile exists
-        if (! DB::table('hotspot_profiles')->where('profile_id', 1)->exists()) {
-            DB::table('hotspot_profiles')->insert([
-                'profile_id' => 1,
-                'tenant_id' => 1,
-                'name' => '1-Hour Express Pass',
-                'validity_seconds' => 3600,
-                'data_limit_bytes' => 1073741824,
-                'rate_limit_down_kbps' => 10240,
-                'rate_limit_up_kbps' => 10240,
-                'price_bdt' => 20.00,
-                'simultaneous_use' => 1,
-                'created_at' => now(),
-            ]);
-        }
+        // Ensure default profile exists (UUID primary key per hotspot schema)
+        $this->profileId = (string) Str::uuid();
+        DB::table('hotspot_profiles')->insert([
+            'profile_id' => $this->profileId,
+            'tenant_id' => 1,
+            'name' => '1-Hour Express Pass',
+            'validity_seconds' => 3600,
+            'data_limit_bytes' => 1073741824,
+            'rate_limit_down_kbps' => 10240,
+            'rate_limit_up_kbps' => 10240,
+            'price_bdt' => 20.00,
+            'simultaneous_use' => 1,
+            'created_at' => now(),
+        ]);
+
+        // /hotspot/vouchers/generate is behind auth.token + permission:subscribers.create
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_hotspot_profiles_can_be_retrieved(): void
@@ -49,7 +58,7 @@ class HotspotVoucherTest extends TestCase
         $batchId = 'TEST_BATCH_'.time();
         $payload = [
             'batch_id' => $batchId,
-            'profile_id' => 1,
+            'profile_id' => $this->profileId,
             'count' => 5,
             'custom_price' => 25.00,
         ];
@@ -77,7 +86,7 @@ class HotspotVoucherTest extends TestCase
         $batchId = 'TEST_AUTH_'.time();
         $genResponse = $this->postJson('/api/v1/hotspot/vouchers/generate', [
             'batch_id' => $batchId,
-            'profile_id' => 1,
+            'profile_id' => $this->profileId,
             'count' => 1,
         ]);
 
@@ -115,7 +124,7 @@ class HotspotVoucherTest extends TestCase
         $batchId = 'TEST_POS_'.time();
         $genResponse = $this->postJson('/api/v1/hotspot/vouchers/generate', [
             'batch_id' => $batchId,
-            'profile_id' => 1,
+            'profile_id' => $this->profileId,
             'count' => 1,
         ]);
 
@@ -138,7 +147,7 @@ class HotspotVoucherTest extends TestCase
         $batchId = 'TEST_CONSUME_'.time();
         $genResponse = $this->postJson('/api/v1/hotspot/vouchers/generate', [
             'batch_id' => $batchId,
-            'profile_id' => 1,
+            'profile_id' => $this->profileId,
             'count' => 1,
         ]);
 

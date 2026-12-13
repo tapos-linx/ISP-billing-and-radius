@@ -58,8 +58,13 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/gemini/audit-tracker', [AuditTrackerController::class, 'api'])->middleware('throttle:public-api');
     }
 
-    // Fiber Prism Subscriber Portal Live Telemetry
-    Route::get('/portal/status', [PortalDashboardController::class, 'status'])->middleware('throttle:public-api');
+    // Fiber Prism Subscriber Portal Live Telemetry.
+    // Public by design (a subscriber looks up their own status), but a caller
+    // that presents a Bearer token is bound to that actor's tenant before any
+    // subscriber row is read, so an authenticated tenant actor cannot reach
+    // another tenant's subscriber by guessing a subscriber_id.
+    Route::get('/portal/status', [PortalDashboardController::class, 'status'])
+        ->middleware(['auth.token.optional', 'throttle:public-api']);
 
     // Phase 4: Prometheus SLA Scrape Endpoint
     Route::get('/metrics', [MetricsController::class, 'metrics'])->middleware('throttle:public-api');

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Subscriber;
+use App\Models\TimeOfDayProfile;
 use App\Services\Radius\MultiVendorVsaService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -16,6 +19,17 @@ use Tests\TestCase;
  */
 class TrafficAndAaaEngineeringTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // /api/v1/traffic/* routes require a Bearer API token; SuperAdmin
+        // passes both auth.token and every permission middleware.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
+    }
+
     public function test_fup_quota_check_throttle_and_topup(): void
     {
         $subId = (string) Str::uuid();
@@ -33,6 +47,10 @@ class TrafficAndAaaEngineeringTest extends TestCase
         // Insert radacct usage exceeding 500GB (e.g., 550 GB = 590,558,003,200 bytes)
         DB::table('radacct')->insert([
             'tenant_id' => 1,
+            // radacct is Citus-distributed by subscriber_id; the distribution
+            // column must be present in the INSERT statement.
+            'subscriber_id' => $subId,
+            'acctuniqueid' => Str::random(32),
             'acctsessionid' => 'SESS-FUP-'.time(),
             'username' => $username,
             'nasipaddress' => '10.200.0.1',
@@ -80,6 +98,19 @@ class TrafficAndAaaEngineeringTest extends TestCase
 
     public function test_time_of_day_boost_evaluation(): void
     {
+        // Active off-peak night profile: matches the 03:30 evaluation window.
+        TimeOfDayProfile::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'name' => 'Night Owl 40M',
+            'start_time' => '00:00:00',
+            'end_time' => '06:00:00',
+            'days_of_week' => 'all',
+            'boost_factor' => 2.0,
+            'boost_rate_limit' => '40M/40M',
+            'contention_ratio' => '1:2',
+            'is_active' => true,
+        ]);
+
         $subId = (string) Str::uuid();
 
         $subscriber = Subscriber::withoutGlobalScopes()->create([
@@ -193,13 +224,13 @@ class TrafficAndAaaEngineeringTest extends TestCase
         ];
 
         // 1. Ingest
-        $ingestResp = $this->postJson('/api/v1/traffic/netflow/ingest', ['flows' => $flows]);
+        $ingestResp = $this->postJson('/api/v1/netflow/ingest', ['flows' => $flows]);
         $ingestResp->assertStatus(201)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('ingested_flows', 3);
 
         // 2. Query breakdown
-        $breakdownResp = $this->getJson("/api/v1/traffic/netflow/breakdown?subscriber_id={$subId}");
+        $breakdownResp = $this->getJson("/api/v1/netflow/breakdown?subscriber_id={$subId}");
         $breakdownResp->assertStatus(200)
             ->assertJsonPath('status', 'success');
         $this->assertGreaterThan(0, $breakdownResp->json('data.total_bytes'));

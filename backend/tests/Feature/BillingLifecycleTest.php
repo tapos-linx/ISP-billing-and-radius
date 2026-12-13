@@ -7,9 +7,11 @@ namespace Tests\Feature;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Subscriber;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -17,9 +19,15 @@ use Tests\TestCase;
  */
 class BillingLifecycleTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        // /api/v1/billing/* routes require a Bearer API token; SuperAdmin
+        // passes both auth.token and every permission middleware.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
 
         // Ensure test tariffs exist
         if (true) {

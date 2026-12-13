@@ -6,12 +6,16 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * P1-12: Digital eKYC / eCAF (Electronic Customer Application Form) Model
+ *
+ * @property Carbon|null $btrc_verified_at
+ * @property Carbon|null $dob
  */
 class EcafSubmission extends Model
 {

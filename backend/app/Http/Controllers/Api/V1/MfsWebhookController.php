@@ -16,6 +16,7 @@ use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
@@ -42,14 +43,14 @@ final class MfsWebhookController extends Controller
         private readonly TenantContext $tenantContext
     ) {}
 
-    public function handleBkash(MfsWebhookRequest $request): JsonResponse
+    public function handleBkash(Request $request): JsonResponse
     {
         $secrets = $this->resolveWebhookSecrets('bkash');
 
         return $this->processWebhook($request, 'bkash', $secrets);
     }
 
-    public function handleNagad(MfsWebhookRequest $request): JsonResponse
+    public function handleNagad(Request $request): JsonResponse
     {
         $secrets = $this->resolveWebhookSecrets('nagad');
 
@@ -109,7 +110,7 @@ final class MfsWebhookController extends Controller
         return $val ?? '';
     }
 
-    private function processWebhook(MfsWebhookRequest $request, string $gateway, array $secrets): JsonResponse
+    private function processWebhook(Request $request, string $gateway, array $secrets): JsonResponse
     {
         $startTime = microtime(true);
         $signature = (string) ($request->header('X-Webhook-Signature') ?: $request->header('X-MFS-Signature', ''));
@@ -136,7 +137,16 @@ final class MfsWebhookController extends Controller
             return response()->json(['error' => 'Invalid HMAC-SHA256 signature'], 401);
         }
 
-        $data = $request->validated();
+        // Authentication first, then authorization and validation. Running the
+        // FormRequest before the HMAC check would let an unauthenticated caller
+        // enumerate invoice/subscriber bindings through the validation error and
+        // burn database work, so the identical rule set is validated here, after
+        // the signature is proven.
+        $formRequest = MfsWebhookRequest::createFrom($request);
+        $formRequest->setContainer(app())->setRedirector(app('redirect'));
+        $formRequest->validateResolved();
+
+        $data = $formRequest->validated();
 
         // Redis SETNX transaction idempotency guard
         $lockKey = "webhook:{$gateway}:{$data['trx_id']}";
@@ -318,7 +328,7 @@ final class MfsWebhookController extends Controller
                 ->where('attribute', 'SSHA-Password')
                 ->value('value');
 
-            if ($hashedPassword === '' || $hashedPassword === null) {
+            if ($hashedPassword === '') {
                 Log::error('MFS Webhook: SSHA-Password missing for subscriber', [
                     'subscriber_id' => $subscriber->subscriber_id,
                     'tenant_id' => $tenantId,

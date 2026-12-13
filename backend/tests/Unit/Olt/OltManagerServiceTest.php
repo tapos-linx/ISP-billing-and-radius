@@ -31,7 +31,7 @@ class OltManagerServiceTest extends TestCase
         DB::table('olts')->delete();
 
         $this->olt = new Olt([
-            'olt_id' => 'olt_mgr_1',
+            'olt_id' => '00000000-0000-4000-8000-000000000001',
             'tenant_id' => 1,
             'name' => 'Mgr OLT',
             'vendor' => 'huawei',

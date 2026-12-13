@@ -109,7 +109,7 @@ class SubscriberController extends Controller
                 'username' => $data['username'],
                 'attribute' => 'SSHA-Password',
                 'op' => ':=',
-                'value' => static::hashPassword($data['password']),
+                'value' => self::hashPassword($data['password']),
             ]);
 
             return $sub;

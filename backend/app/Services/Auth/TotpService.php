@@ -41,7 +41,7 @@ class TotpService
 
     public static function verify(string $secret, string $code, int $window = self::WINDOW): bool
     {
-        if (! is_string($code) || ! preg_match('/^[0-9]{'.self::OTP_LENGTH.'}$/', $code)) {
+        if (! preg_match('/^[0-9]{'.self::OTP_LENGTH.'}$/', $code)) {
             return false;
         }
 

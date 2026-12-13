@@ -7,9 +7,11 @@ namespace Tests\Feature;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Mobile\MobilePushService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -17,6 +19,7 @@ use Tests\TestCase;
  */
 class MobileSelfCareAndPushTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected Subscriber $subscriber;
@@ -26,6 +29,7 @@ class MobileSelfCareAndPushTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
 
         $tenantId = 1;
 
@@ -168,7 +172,7 @@ class MobileSelfCareAndPushTest extends TestCase
         $this->assertEquals(1, $dispatchResult['dispatched_count']);
 
         // 3. Query notification history
-        $notifResponse = $this->getJson("/api/v1/mobile/notifications?subscriber_id={$this->subscriber->subscriber_id}");
+        $notifResponse = $this->getJson("/api/v1/mobile/notifications?subscriber_id={$this->subscriber->subscriber_id}", ['X-Tenant-ID' => '1']);
         $notifResponse->assertStatus(200);
         $this->assertGreaterThanOrEqual(1, $notifResponse->json('count'));
         $this->assertEquals('billing', $notifResponse->json('data.0.channel'));

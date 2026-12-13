@@ -77,7 +77,7 @@ class PaymentResource extends Resource
 
                             Select::make('tenant_id')
                                 ->label('Tenant')
-                                ->options(Tenant::all()->pluck('name', 'id'))
+                                ->options(Tenant::pluck('name', 'id'))
                                 ->searchable()
                                 ->preload()
                                 ->required(),

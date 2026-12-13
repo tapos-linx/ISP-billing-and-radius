@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\Helpdesk\TicketService;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,7 +31,7 @@ class HelpdeskController extends Controller
     /**
      * Scope a builder to the active tenant unless SuperAdmin has global view.
      */
-    protected function tenantScope($builder)
+    protected function tenantScope(Builder $builder): Builder
     {
         $context = $this->tenantContext;
 
@@ -123,6 +124,7 @@ class HelpdeskController extends Controller
             'is_internal' => 'nullable|boolean',
         ]);
 
+        /** @var Ticket $ticket */
         $ticket = $this->tenantScope(
             Ticket::withoutGlobalScopes()->where('ticket_id', $id)
         )->firstOrFail();
@@ -145,6 +147,7 @@ class HelpdeskController extends Controller
             'notes' => 'required|string',
         ]);
 
+        /** @var Ticket $ticket */
         $ticket = $this->tenantScope(
             Ticket::withoutGlobalScopes()->where('ticket_id', $id)
         )->firstOrFail();

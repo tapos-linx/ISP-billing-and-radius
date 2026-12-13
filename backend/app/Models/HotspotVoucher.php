@@ -6,12 +6,17 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * Release 2.0 (Epic 1): Wi-Fi Hotspot Sharded Voucher Model
+ *
+ * @property 'created'|'expired'|'redeemed'|'used'|'active'|'ACTIVE'|'DEPLETED' $status
+ * @property Carbon|null $first_login_at
+ * @property Carbon|null $expires_at
  */
 class HotspotVoucher extends Model
 {
@@ -54,7 +59,6 @@ class HotspotVoucher extends Model
     {
         return [
             'tenant_id' => 'integer',
-            'profile_id' => 'integer',
             'time_limit_seconds' => 'integer',
             'data_limit_bytes' => 'integer',
             'used_time_seconds' => 'integer',
@@ -66,6 +70,7 @@ class HotspotVoucher extends Model
             'expires_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
+            'status' => 'string',
         ];
     }
 
