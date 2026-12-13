@@ -1,5 +1,5 @@
 === Stage 24 Final Merge-Gate Verification (Live Citus 12.1 + Redis 7) ===
-2026-12-13T14:29:17Z
+2026-12-13T14:35:14Z
 
 --- 1. Pint ---
 
@@ -25,7 +25,7 @@ Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
 
 .....                                                               5 / 5 (100%)
 
-Time: 00:00.691, Memory: 44.50 MB
+Time: 00:00.662, Memory: 44.50 MB
 
 OK (5 tests, 59 assertions)
 
@@ -37,7 +37,7 @@ Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
 
 ...                                                                 3 / 3 (100%)
 
-Time: 00:12.057, Memory: 56.50 MB
+Time: 00:11.502, Memory: 56.50 MB
 
 OK (3 tests, 12 assertions)
 
@@ -50,7 +50,7 @@ Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
 ................................................................. 65 / 86 ( 75%)
 .....................                                             86 / 86 (100%)
 
-Time: 00:02.308, Memory: 56.50 MB
+Time: 00:02.268, Memory: 56.50 MB
 
 OK, but there were issues!
 Tests: 86, Assertions: 325, PHPUnit Deprecations: 9.
@@ -68,7 +68,7 @@ Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
 ............................................................... 315 / 347 ( 90%)
 ................................                                347 / 347 (100%)
 
-Time: 01:01.356, Memory: 121.00 MB
+Time: 01:01.508, Memory: 121.00 MB
 
 OK, but there were issues!
 Tests: 347, Assertions: 1650, PHPUnit Deprecations: 33.
