@@ -15,6 +15,10 @@ env:
   # Required secrets - configure in GitHub repository settings:
   # DB_PASSWORD, RADIUS_SECRET, REDIS_PASSWORD, CLICKHOUSE_PASSWORD
   # BKASH_SECRET, NAGAD_SECRET, SSLCOMMERZ_SECRET
+  APP_ENV: testing
+  APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  RADIUS_SECRET: ci_test_radius_secret_2026_not_for_prod
+  MFS_WEBHOOK_HMAC_KEY: ci_test_mfs_hmac_key_2026_not_for_prod
 
 jobs:
   # ====================================================================
@@ -65,6 +69,15 @@ jobs:
           docker compose -f docker-compose.yml config --quiet
           docker compose -f infra/docker-compose.yml config --quiet
           docker compose -f infra/monitoring/docker-compose.monitoring.yml config --quiet
+
+      - name: Ensure Laravel cache and storage directories exist
+        run: |
+          mkdir -p backend/bootstrap/cache
+          mkdir -p backend/storage/framework/cache/data
+          mkdir -p backend/storage/framework/sessions
+          mkdir -p backend/storage/framework/views
+          mkdir -p backend/storage/logs
+          chmod -R 775 backend/bootstrap/cache backend/storage
 
       - name: Install Composer Dependencies
         working-directory: backend
@@ -201,6 +214,15 @@ jobs:
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, redis, bcmath
           coverage: pcov
           tools: composer:v2
+
+      - name: Ensure Laravel cache and storage directories exist
+        run: |
+          mkdir -p backend/bootstrap/cache
+          mkdir -p backend/storage/framework/cache/data
+          mkdir -p backend/storage/framework/sessions
+          mkdir -p backend/storage/framework/views
+          mkdir -p backend/storage/logs
+          chmod -R 775 backend/bootstrap/cache backend/storage
 
       - name: Install Dependencies
         working-directory: backend
@@ -404,5 +426,4 @@ jobs:
         if: always()
         run: |
           docker compose -f infra/monitoring/docker-compose.monitoring.yml down --remove-orphans || true
-          docker compose -f infra/docker-compose.yml down --remove-orphans || true 
- 
+          docker compose -f infra/docker-compose.yml down --remove-orphans || true

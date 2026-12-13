@@ -11,6 +11,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  APP_ENV: testing
+  APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  RADIUS_SECRET: ci_test_radius_secret_2026_not_for_prod
+  MFS_WEBHOOK_HMAC_KEY: ci_test_mfs_hmac_key_2026_not_for_prod
+
 jobs:
   # ====================================================================
   # 1. Code Quality & Static Analysis Job
