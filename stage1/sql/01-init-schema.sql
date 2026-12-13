@@ -5,6 +5,7 @@
 -- ====================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. radcheck: User Authentication Credentials
 CREATE TABLE IF NOT EXISTS radcheck (
