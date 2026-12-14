@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Tests\Unit\Olt;
 
 use App\Services\Olt\Drivers\CdataGponDriver;
-use Tests\Unit\Olt\OltDriverTestCase;
+use App\Services\Olt\OltDriverInterface;
 
 class CdataGponDriverTest extends OltDriverTestCase
 {
     public function test_discover_unconfigured_onus_returns_simulated_list_without_live_call(): void
     {
-        $driver = new CdataGponDriver();
+        $driver = new CdataGponDriver;
 
         $onus = $driver->discoverUnconfiguredOnus($this->olt('cdata'));
 
@@ -23,7 +23,7 @@ class CdataGponDriverTest extends OltDriverTestCase
 
     public function test_provision_onu_returns_simulated_result(): void
     {
-        $driver = new CdataGponDriver();
+        $driver = new CdataGponDriver;
 
         $result = $driver->provisionOnu($this->olt('cdata'), $this->onu(['pon_port' => 'EPON0/1']));
 
@@ -34,7 +34,7 @@ class CdataGponDriverTest extends OltDriverTestCase
 
     public function test_deprovision_onu_returns_simulated_result(): void
     {
-        $driver = new CdataGponDriver();
+        $driver = new CdataGponDriver;
 
         $result = $driver->deprovisionOnu($this->olt('cdata'), $this->onu());
 
@@ -44,7 +44,7 @@ class CdataGponDriverTest extends OltDriverTestCase
 
     public function test_read_optical_diagnostics_returns_simulated_values(): void
     {
-        $driver = new CdataGponDriver();
+        $driver = new CdataGponDriver;
 
         $diag = $driver->readOpticalDiagnostics($this->olt('cdata'), $this->onu());
 
@@ -55,6 +55,6 @@ class CdataGponDriverTest extends OltDriverTestCase
 
     public function test_driver_implements_olt_driver_interface(): void
     {
-        $this->assertInstanceOf(\App\Services\Olt\OltDriverInterface::class, new CdataGponDriver());
+        $this->assertInstanceOf(OltDriverInterface::class, new CdataGponDriver);
     }
 }

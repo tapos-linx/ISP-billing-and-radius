@@ -43,15 +43,12 @@ class InvoicePolicy
 
     public function delete(User $user, Invoice $record): bool
     {
-        if ($user->role === RbacService::ROLE_SUPER_ADMIN) {
-            return true;
-        }
-
-        return $this->rbac()->can($user, 'invoices.settle', $record);
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN)
+            || $this->rbac()->can($user, 'invoices.settle', $record);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->role === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbac()->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 }

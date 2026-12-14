@@ -1,0 +1,41 @@
+=== STAGE 11 CI VERIFICATION GATE RESULTS ===
+Date: Sat Dec 12 2026
+
+--- PHP Syntax Check (php -l) ---
+No syntax errors detected in routes/api.php
+No syntax errors detected in routes/console.php
+No syntax errors detected in routes/web.php
+PHP syntax check complete
+
+--- Code Style: Pint ---
+PINT TEST FAILURE - files need formatting:
+44 files need formatting with various fixers (no_extra_blank_lines, no_unused_imports, new_with_parentheses, fully_qualified_strict_types, concat_space, etc.)
+Full list saved in tool output above.
+
+--- Static Analysis: PHPStan ---
+Found 161 errors across multiple files:
+- Return type nullability issues in database migrations
+- Closure unused use in migrations
+- Boolean expression always true in migrations
+- Full report: 161 errors found
+
+--- PHPUnit Test Suite: Unit ---
+Tests: 77, Assertions: 289, Errors: 4, Failures: 1
+72 tests passing, 4 errors, 1 failure
+
+--- PHPUnit Test Suite: Feature ---
+Could not complete - trait conflict in IngestAccountingBatchToClickHouseJob.php:
+"App\Jobs\IngestAccountingBatchToClickHouseJob and App\Traits\InteractsWithTenant define the same property ($tenantId) in the composition"
+
+--- Service Availability ---
+PostgreSQL: not running in this shell (pg_isready not available)
+Redis: not running in this shell (redis-cli not available)
+DB/Redis required for full phpunit test suite execution
+
+--- Test File Count ---
+Feature tests: 44 test files (295 test methods)
+Unit tests: 4 test files (77 test methods)
+Total: 48 test files, 372 test methods (of 375 listed by --list-tests)
+
+--- Discrepancy Note ---
+Task references 138 vs 150 test count discrepancy. Actual count: 372 test methods across 48 test files. The difference from 375 may be due to 3 tests not matching the listing pattern or being excluded. The trait conflict in IngestAccountingBatchToClickHouseJob.php must be resolved before full test suite execution.

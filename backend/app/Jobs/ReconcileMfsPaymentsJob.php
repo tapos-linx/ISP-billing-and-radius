@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Log;
  */
 final class ReconcileMfsPaymentsJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     public function __construct(
         public int $tenantId

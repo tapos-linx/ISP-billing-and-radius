@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Phase 6: Multi-Tenant Scoped Subscriber Model
  *
+ * @property int $tenant_id
  * @property Carbon|null $expires_at
  * @property Carbon|null $grace_until
  * @property Carbon|null $vacation_until
@@ -22,8 +23,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Subscriber extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'subscribers';
 
@@ -75,6 +76,11 @@ class Subscriber extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
+    }
+
+    public function tariff(): BelongsTo
+    {
+        return $this->belongsTo(Tariff::class, 'tariff_id', 'tariff_id');
     }
 
     public function invoices(): HasMany

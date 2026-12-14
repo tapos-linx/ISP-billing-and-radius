@@ -1,0 +1,51 @@
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+...FE                                                               5 / 5 (100%)
+
+Time: 00:01.850, Memory: 46.50 MB
+
+There was 1 error:
+
+1) Tests\Feature\Citus\DistributedSchemaTest::test_citus_distribution_when_pgsql_available
+Illuminate\Database\QueryException: SQLSTATE[42P01]: Undefined table: 7 ERROR:  relation "subscribers" does not exist
+CONTEXT:  unnamed portal parameter $1 = '...' (Connection: pgsql, SQL: SELECT a.attname AS dist_col
+                 FROM pg_dist_partition p
+                 JOIN pg_attribute a
+                   ON a.attrelid = p.logicalrelid
+                  AND (regexp_match(p.partkey, ':varattno\s+(\d+)'))[1]::int = a.attnum
+                 WHERE p.logicalrelid = subscribers::regclass)
+
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:825
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:779
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:398
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/DatabaseManager.php:495
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Support/Facades/Facade.php:361
+/root/projects/ISP-billing-and-radius/backend/tests/Feature/Citus/DistributedSchemaTest.php:130
+
+Caused by
+PDOException: SQLSTATE[42P01]: Undefined table: 7 ERROR:  relation "subscribers" does not exist
+CONTEXT:  unnamed portal parameter $1 = '...'
+
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:412
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:812
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:779
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/Connection.php:398
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Database/DatabaseManager.php:495
+/root/projects/ISP-billing-and-radius/backend/vendor/laravel/framework/src/Illuminate/Support/Facades/Facade.php:361
+/root/projects/ISP-billing-and-radius/backend/tests/Feature/Citus/DistributedSchemaTest.php:130
+
+--
+
+There was 1 failure:
+
+1) Tests\Feature\Citus\DistributedSchemaTest::test_radcheck_and_radreply_have_tenant_id
+Composite PK on radcheck must include tenant_id.
+Failed asserting that an array contains 'tenant_id'.
+
+/root/projects/ISP-billing-and-radius/backend/tests/Feature/Citus/DistributedSchemaTest.php:101
+
+ERRORS!
+Tests: 5, Assertions: 30, Errors: 1, Failures: 1.

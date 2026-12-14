@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,11 +14,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * P1-7 & P1-8: Network Alarm and Root Cause Suppression Model
+ *
+ * @property Carbon|null $cleared_at
  */
 class NetworkAlarm extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'network_alarms';
 

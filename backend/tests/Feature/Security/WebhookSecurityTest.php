@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Security;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,77 @@ class WebhookSecurityTest extends TestCase
         Redis::flushdb();
     }
 
+    /**
+     * The gateway HMAC key the application actually verifies against.
+     *
+     * Resolved from the application configuration (services.bkash.webhook_secret,
+     * itself sourced from MFS_WEBHOOK_HMAC_KEY) instead of a hardcoded literal,
+     * so the signature tests sign with the same key the controller checks.
+     */
+    private function bkashSecret(): string
+    {
+        return (string) config('services.bkash.webhook_secret');
+    }
+
+    private function sslcommerzSecret(): string
+    {
+        return (string) config('services.sslcommerz.webhook_secret');
+    }
+
+    /**
+     * A persisted invoice/subscriber pair for the fixed fixture UUIDs used by
+     * this suite, so a signed request can pass the invoice→subscriber binding
+     * validation that runs after the HMAC check.
+     */
+    private function seedInvoiceSubscriberBinding(): array
+    {
+        $invoiceId = '00000000-0000-0000-0000-000000000000';
+        $subscriberId = '11111111-1111-1111-1111-111111111111';
+
+        // invoices is a Citus distributed table: updateOrInsert() would plan a
+        // recursive distributed modification with ctid, which Citus refuses.
+        // Select first, then insert or update the located row.
+        $subscriber = DB::table('subscribers')->where('subscriber_id', $subscriberId)->first();
+        if ($subscriber === null) {
+            DB::table('subscribers')->insert([
+                'subscriber_id' => $subscriberId,
+                'tenant_id' => 1,
+                'username' => 'webhook_sec_sub',
+                'status' => 'expired',
+                'created_at' => now(),
+            ]);
+        }
+
+        $invoice = DB::table('invoices')->where('invoice_id', $invoiceId)->first();
+        if ($invoice === null) {
+            DB::table('invoices')->insert([
+                'invoice_id' => $invoiceId,
+                'subscriber_id' => $subscriberId,
+                'tenant_id' => 1,
+                'amount_bdt' => 100.00,
+                'subtotal_bdt' => 100.00,
+                'vat_rate_percent' => 5.00,
+                'vat_amount_bdt' => 5.00,
+                'total_bdt' => 105.00,
+                'status' => 'unpaid',
+                'due_date' => now()->addDays(7),
+                'created_at' => now(),
+            ]);
+        }
+
+        return ['invoice_id' => $invoiceId, 'subscriber_id' => $subscriberId];
+    }
+
+    private function webhookHeaders(string $signature, ?string $nonce = null): array
+    {
+        return [
+            'Content-Type' => 'application/json',
+            'X-Webhook-Timestamp' => (string) time(),
+            'X-Webhook-Nonce' => $nonce ?? ('nonce_'.bin2hex(random_bytes(8))),
+            'X-Webhook-Signature' => $signature,
+        ];
+    }
+
     public function test_bkash_webhook_rejects_invalid_hmac_signature(): void
     {
         $payload = [
@@ -27,15 +99,11 @@ class WebhookSecurityTest extends TestCase
             'amount_bdt' => 100.00,
         ];
 
-        $content = json_encode($payload);
         $invalidSignature = 'invalid_signature_'.Str::random(16);
 
-        $response = $this->withHeaders([
-            'Content-Type' => 'application/json',
-            'X-Webhook-Timestamp' => (string) time(),
-            'X-Webhook-Nonce' => 'nonce_'.Str::random(16),
-            'X-Webhook-Signature' => $invalidSignature,
-        ])->postJson('/api/v1/webhooks/bkash', $payload);
+        $response = $this->withHeaders(
+            $this->webhookHeaders($invalidSignature)
+        )->postJson('/api/v1/webhooks/bkash', $payload);
 
         $response->assertStatus(401);
         $response->assertJson(['error' => 'Invalid HMAC-SHA256 signature']);
@@ -43,8 +111,8 @@ class WebhookSecurityTest extends TestCase
 
     public function test_bkash_webhook_accepts_valid_hmac_signature(): void
     {
-        // This test assumes the secret is 'sandbox_bkash_secret_2026' (dev default)
-        $secret = 'sandbox_bkash_secret_2026';
+        $this->seedInvoiceSubscriberBinding();
+
         $payload = [
             'trx_id' => 'BKASH_VALID_'.Str::random(8),
             'invoice_id' => '00000000-0000-0000-0000-000000000000',
@@ -52,15 +120,11 @@ class WebhookSecurityTest extends TestCase
             'amount_bdt' => 100.00,
         ];
 
-        $content = json_encode($payload);
-        $validSignature = hash_hmac('sha256', $content, $secret);
+        $validSignature = hash_hmac('sha256', json_encode($payload), $this->bkashSecret());
 
-        $response = $this->withHeaders([
-            'Content-Type' => 'application/json',
-            'X-Webhook-Timestamp' => (string) time(),
-            'X-Webhook-Nonce' => 'nonce_'.Str::random(16),
-            'X-Webhook-Signature' => $validSignature,
-        ])->postJson('/api/v1/webhooks/bkash', $payload);
+        $response = $this->withHeaders(
+            $this->webhookHeaders($validSignature)
+        )->postJson('/api/v1/webhooks/bkash', $payload);
 
         // Should not return 401 (invalid signature)
         $this->assertNotEquals(401, $response->status());
@@ -68,7 +132,8 @@ class WebhookSecurityTest extends TestCase
 
     public function test_bkash_webhook_duplicate_transaction_idempotency(): void
     {
-        $secret = 'sandbox_bkash_secret_2026';
+        $this->seedInvoiceSubscriberBinding();
+
         $trxId = 'BKASH_DEDUP_'.Str::random(8);
         $payload = [
             'trx_id' => $trxId,
@@ -77,24 +142,17 @@ class WebhookSecurityTest extends TestCase
             'amount_bdt' => 100.00,
         ];
 
-        $content = json_encode($payload);
-        $validSignature = hash_hmac('sha256', $content, $secret);
+        $validSignature = hash_hmac('sha256', json_encode($payload), $this->bkashSecret());
 
         // First request
-        $response1 = $this->withHeaders([
-            'Content-Type' => 'application/json',
-            'X-Webhook-Timestamp' => (string) time(),
-            'X-Webhook-Nonce' => 'nonce_'.Str::random(16),
-            'X-Webhook-Signature' => $validSignature,
-        ])->postJson('/api/v1/webhooks/bkash', $payload);
+        $response1 = $this->withHeaders(
+            $this->webhookHeaders($validSignature)
+        )->postJson('/api/v1/webhooks/bkash', $payload);
 
         // Second request with same trx_id
-        $response2 = $this->withHeaders([
-            'Content-Type' => 'application/json',
-            'X-Webhook-Timestamp' => (string) time(),
-            'X-Webhook-Nonce' => 'nonce_'.Str::random(16),
-            'X-Webhook-Signature' => $validSignature,
-        ])->postJson('/api/v1/webhooks/bkash', $payload);
+        $response2 = $this->withHeaders(
+            $this->webhookHeaders($validSignature)
+        )->postJson('/api/v1/webhooks/bkash', $payload);
 
         // Second request should be rejected as duplicate (409)
         $this->assertEquals(409, $response2->status());
@@ -126,6 +184,8 @@ class WebhookSecurityTest extends TestCase
 
     public function test_sslcommerz_ipn_idempotency_via_redis_lock(): void
     {
+        $this->seedInvoiceSubscriberBinding();
+
         $tranId = 'SSL_DEDUP_'.Str::random(8);
         $payload = [
             'tran_id' => $tranId,
@@ -136,11 +196,31 @@ class WebhookSecurityTest extends TestCase
             'value_b' => '11111111-1111-1111-1111-111111111111', // subscriber_id
         ];
 
-        // First request
-        $response1 = $this->postJson('/api/v1/webhooks/sslcommerz/ipn', $payload);
+        // verify_sign covers the payload minus itself, mirroring
+        // SslCommerzWebhookController::payloadForSignature().
+        $signedPayload = $payload;
+        unset($signedPayload['verify_sign']);
+        $payload['verify_sign'] = hash_hmac(
+            'sha256',
+            json_encode($signedPayload, JSON_THROW_ON_ERROR),
+            $this->sslcommerzSecret()
+        );
 
-        // Second request with same tran_id (should be deduplicated)
-        $response2 = $this->postJson('/api/v1/webhooks/sslcommerz/ipn', $payload);
+        $headers = [
+            'X-Webhook-Timestamp' => (string) time(),
+            'X-Webhook-Nonce' => 'nonce_'.bin2hex(random_bytes(8)),
+        ];
+
+        // First request: acquires the idempotency lock and settles.
+        $response1 = $this->withHeaders($headers)->postJson('/api/v1/webhooks/sslcommerz/ipn', $payload);
+
+        // Second request reuses the same tran_id but takes a fresh nonce, so
+        // the replay middleware does not fire first and the 409 comes from the
+        // transaction idempotency lock, which is what this test covers.
+        $replayHeaders = array_merge($headers, [
+            'X-Webhook-Nonce' => 'nonce_'.bin2hex(random_bytes(8)),
+        ]);
+        $response2 = $this->withHeaders($replayHeaders)->postJson('/api/v1/webhooks/sslcommerz/ipn', $payload);
 
         // Should detect duplicate
         $this->assertEquals(409, $response2->status());

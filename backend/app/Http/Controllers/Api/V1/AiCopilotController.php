@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Onu;
 use App\Models\Subscriber;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,7 +33,7 @@ final class AiCopilotController extends Controller
     /**
      * Scope a builder to the active tenant unless SuperAdmin has global view.
      */
-    protected function tenantScope($builder)
+    protected function tenantScope(Builder $builder): Builder
     {
         $context = $this->tenantContext;
 
@@ -61,6 +62,7 @@ final class AiCopilotController extends Controller
 
         // 1. Gather Live Subscriber Profile — tenant-scoped so a non-SuperAdmin
         //    cannot diagnose another tenant's subscriber.
+        /** @var Subscriber|null $subscriber */
         $subscriber = $this->tenantScope(
             Subscriber::withoutGlobalScopes()->where('username', $username)
         )->first();
@@ -100,6 +102,7 @@ final class AiCopilotController extends Controller
             ->toArray();
 
         // 5. Fetch GPON / OLT Optical Telemetry — tenant-scoped.
+        /** @var Onu|null $onu */
         $onu = $subscriber ? $this->tenantScope(
             Onu::withoutGlobalScopes()->where('subscriber_id', $subscriber->subscriber_id)
         )->first() : null;

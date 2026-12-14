@@ -90,8 +90,41 @@ class SslCommerzIpnSecurityTest extends TestCase
 
     public function test_rejects_replayed_nonce_returns_409(): void
     {
-        $payload = $this->basePayload('SSL_REPLAY_'.Str::random(8));
-        $payload['verify_sign'] = $this->sign($payload);
+        // Same fixture shape as test_valid_ipn_with_signature_and_nonce_is_accepted:
+        // the controller resolves the tenant from value_a/value_b before it can
+        // answer 200, so the first request needs a real invoice/subscriber pair.
+        $subscriberId = (string) Str::uuid();
+        $invoiceId = (string) Str::uuid();
+        $tranId = 'SSL_REPLAY_'.Str::random(8);
+
+        DB::table('subscribers')->insert([
+            'subscriber_id' => $subscriberId,
+            'tenant_id' => 1,
+            'username' => 'ssl_replay_sub_'.Str::random(6),
+            'status' => 'expired',
+            'dunning_state' => 'expired',
+            'expires_at' => now()->subDays(2),
+            'created_at' => now(),
+        ]);
+        DB::table('invoices')->insert([
+            'invoice_id' => $invoiceId,
+            'subscriber_id' => $subscriberId,
+            'tenant_id' => 1,
+            'total_bdt' => 1050.00,
+            'amount_bdt' => 1050.00,
+            'status' => 'unpaid',
+            'due_date' => now(),
+            'created_at' => now(),
+        ]);
+
+        $payload = array_merge($this->basePayload($tranId), [
+            'verify_sign' => $this->sign(array_merge($this->basePayload($tranId), [
+                'value_a' => $subscriberId,
+                'value_b' => $invoiceId,
+            ])),
+            'value_a' => $subscriberId,
+            'value_b' => $invoiceId,
+        ]);
         $headers = $this->validHeaders();
 
         // First use of the nonce is accepted (signature valid).

@@ -7,14 +7,16 @@ namespace App\Models;
 use App\Services\Rbac\RbacService;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
+use Filament\Models\Contracts\HasTenants;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 
-class User extends Authenticatable implements FilamentUser
+class User extends Authenticatable implements FilamentUser, HasTenants
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
@@ -39,8 +41,6 @@ class User extends Authenticatable implements FilamentUser
      * API tokens are never stored plaintext. The token is HMAC-SHA256
      * keyed by the application key so a single lookup by the derived hash
      * is possible while verification stays constant-time (hash_equals).
-     *
-     * @param string|null $value
      */
     public function setApiTokenAttribute(?string $value): void
     {
@@ -79,6 +79,31 @@ class User extends Authenticatable implements FilamentUser
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
+    }
+
+    /**
+     * Filament tenant contract: the tenant-scoped admin panel resolves
+     * /admin/{tenant}/{slug} through this method, so a user that does not
+     * implement it aborts 404 on every real panel page.
+     *
+     * A SuperAdmin can reach every tenant (platform-wide operator); every other
+     * role is confined to the tenant its own tenant_id points at.
+     */
+    public function canAccessTenant(Model $tenant): bool
+    {
+        return $this->isSuperAdmin() || (int) $this->tenant_id === (int) $tenant->getKey();
+    }
+
+    /**
+     * Tenants this user may switch into through the panel tenant switcher.
+     */
+    public function getTenants(Panel $panel): Collection
+    {
+        if ($this->isSuperAdmin()) {
+            return Tenant::query()->orderBy('id')->get();
+        }
+
+        return $this->tenant ? Collection::make([$this->tenant]) : Collection::make();
     }
 
     public function isSuperAdmin(): bool
@@ -154,9 +179,6 @@ class User extends Authenticatable implements FilamentUser
 
     /**
      * Compute the at-rest HMAC-SHA256 hash of a plaintext API token.
-     *
-     * @param string $token
-     * @return string
      */
     public static function hashApiToken(string $token): string
     {
@@ -165,9 +187,6 @@ class User extends Authenticatable implements FilamentUser
 
     /**
      * Verify a plaintext API token against the stored hash in constant time.
-     *
-     * @param string|null $token
-     * @return bool
      */
     public function verifyApiToken(?string $token): bool
     {

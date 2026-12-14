@@ -6,6 +6,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\Widgets\AiCopilotDrawerWidget;
 use App\Filament\Widgets\NocTelemetryStripWidget;
+use App\Models\Tenant;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -31,7 +32,8 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-            ->brandName('SB Networks BD')
+            ->brandName(config('app.name', 'ISP Billing'))
+            ->tenant(Tenant::class)
             ->brandLogo(asset('images/sb-networks-logo.svg'))
             ->brandLogoHeight('2.75rem')
             ->favicon(asset('images/sb-networks-favicon.svg'))
@@ -73,7 +75,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
-                fn () => '<link rel="stylesheet" href="' . asset('css/sb-noc-theme.css?v=20261205') . '">'
+                fn () => '<link rel="stylesheet" href="'.asset('css/sb-noc-theme.css?v=20261205').'">'
             );
     }
 }

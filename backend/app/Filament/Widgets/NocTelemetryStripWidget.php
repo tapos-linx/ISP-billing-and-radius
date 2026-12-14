@@ -54,14 +54,12 @@ class NocTelemetryStripWidget extends BaseWidget
             Stat::make('Active PPPoE Sessions', (string) $activeSessions)
                 ->description('<span class="noc-beacon noc-beacon-cyan"></span>Live AAA Citus sessions')
                 ->descriptionIcon('heroicon-m-signal')
-                ->color('cyan')
-                ->iconColor('cyan'),
+                ->color('cyan'),
 
             Stat::make('RADIUS Auth Latency', $radiusLatency)
                 ->description('<span class="noc-beacon noc-beacon-emerald"></span>Edge SLA <10ms verified')
                 ->descriptionIcon('heroicon-m-bolt')
-                ->color('emerald')
-                ->iconColor('emerald'),
+                ->color('emerald'),
 
             Stat::make('Critical ONT / LOS Alerts', (string) $criticalOnts)
                 ->description(
@@ -70,8 +68,7 @@ class NocTelemetryStripWidget extends BaseWidget
                         : '<span class="noc-beacon noc-beacon-emerald"></span>All Optical Rx Normal'
                 )
                 ->descriptionIcon('heroicon-m-exclamation-triangle')
-                ->color($criticalOnts > 0 ? 'danger' : 'emerald')
-                ->iconColor($criticalOnts > 0 ? 'danger' : 'emerald'),
+                ->color($criticalOnts > 0 ? 'danger' : 'emerald'),
 
             Stat::make('Critical Queue Depth', (string) $criticalQueueDepth)
                 ->description(
@@ -80,8 +77,7 @@ class NocTelemetryStripWidget extends BaseWidget
                         : '<span class="noc-beacon noc-beacon-gold"></span>Horizon queues:critical'
                 )
                 ->descriptionIcon('heroicon-m-queue-list')
-                ->color($criticalQueueDepth > 5 ? 'rose' : 'amber')
-                ->iconColor($criticalQueueDepth > 5 ? 'rose' : 'amber'),
+                ->color($criticalQueueDepth > 5 ? 'rose' : 'amber'),
         ];
     }
 }

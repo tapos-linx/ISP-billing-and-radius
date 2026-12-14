@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Validator;
 
 class MfsWebhookRequest extends FormRequest
 {
@@ -21,5 +23,31 @@ class MfsWebhookRequest extends FormRequest
             'subscriber_id' => ['required', 'uuid'],
             'amount_bdt' => ['required', 'numeric', 'min:1'],
         ];
+    }
+
+    /**
+     * Additional validation after basic rules pass.
+     * Validates that invoice_id belongs to subscriber_id.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            $invoiceId = $this->input('invoice_id');
+            $subscriberId = $this->input('subscriber_id');
+
+            if ($invoiceId && $subscriberId) {
+                $exists = DB::table('invoices')
+                    ->where('invoice_id', $invoiceId)
+                    ->where('subscriber_id', $subscriberId)
+                    ->exists();
+
+                if (! $exists) {
+                    $validator->errors()->add(
+                        'invoice_id',
+                        'Invoice does not belong to the specified subscriber.'
+                    );
+                }
+            }
+        });
     }
 }

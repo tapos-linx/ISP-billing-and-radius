@@ -76,6 +76,12 @@ class CoaFallbackAndCircuitBreakerTest extends TestCase
             '*' => Process::result(output: '', errorOutput: 'radclient: no response from server', exitCode: 1),
         ]);
 
+        // The CoA transport returns early when MIKROTIK_MOCK is on, so the UDP
+        // PoD step never fails and the vendor fallback is never reached. Restore
+        // the real transport path for this scenario; the config container is reset
+        // in tearDown().
+        config(['mikrotik.mock' => false]);
+
         $nasIp = '10.255.10.55';
         Nas::query()->where('nasname', $nasIp)->delete();
         $nas = Nas::query()->create([
@@ -121,5 +127,10 @@ class CoaFallbackAndCircuitBreakerTest extends TestCase
         $this->assertSame(1, app(NasCircuitBreaker::class)->getFailureCount($nasIp));
 
         Nas::query()->where('nasname', $nasIp)->delete();
+
+        // Close the container mock inside the test that created it so PHPUnit's
+        // handler/expectation leak detection does not flag this scenario.
+        $this->app->forgetInstance(RouterDriverFactory::class);
+        Mockery::close();
     }
 }

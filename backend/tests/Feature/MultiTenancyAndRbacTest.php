@@ -8,6 +8,8 @@ use App\Models\Invoice;
 use App\Models\IpPool;
 use App\Models\Subscriber;
 use App\Models\Tenant;
+use App\Models\User;
+use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -23,6 +25,18 @@ use Tests\TestCase;
  */
 class MultiTenancyAndRbacTest extends TestCase
 {
+    /**
+     * Fixed Bearer API tokens of the actor fixtures (reseller/billing tokens
+     * match the carrier demo token convention). The auth.token middleware
+     * resolves users by the HMAC hash stored on users.api_token, so the
+     * fixtures below must assign each token through the model mutator.
+     */
+    private const TOKEN_SUPERADMIN = 'token_superadmin_carrier_2026';
+
+    private const TOKEN_RESELLER_UTTARA = 'token_reseller_uttara_2026';
+
+    private const TOKEN_BILLING_CLERK = 'token_billing_carrier_2026';
+
     private TenantContext $tenantContext;
 
     protected function setUp(): void
@@ -43,7 +57,7 @@ class MultiTenancyAndRbacTest extends TestCase
 
     public function test_superadmin_can_view_all_tenants(): void
     {
-        $response = $this->withHeader('Authorization', 'Bearer token_superadmin_carrier_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_SUPERADMIN)
             ->getJson('/api/v1/tenants');
 
         $response->assertStatus(200);
@@ -54,7 +68,7 @@ class MultiTenancyAndRbacTest extends TestCase
     public function test_reseller_is_blocked_from_superadmin_endpoints(): void
     {
         // Reseller Uttara attempts to access /api/v1/tenants
-        $response = $this->withHeader('Authorization', 'Bearer token_reseller_uttara_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_RESELLER_UTTARA)
             ->getJson('/api/v1/tenants');
 
         $response->assertStatus(403);
@@ -66,7 +80,7 @@ class MultiTenancyAndRbacTest extends TestCase
     public function test_reseller_sees_only_own_tenant_subscribers(): void
     {
         // Reseller Uttara (tenant_id = 2) lists subscribers
-        $response = $this->withHeader('Authorization', 'Bearer token_reseller_uttara_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_RESELLER_UTTARA)
             ->getJson('/api/v1/subscribers');
 
         $response->assertStatus(200);
@@ -81,7 +95,7 @@ class MultiTenancyAndRbacTest extends TestCase
     public function test_reseller_sees_only_own_allocated_ip_pools(): void
     {
         // Reseller Uttara lists IP pools
-        $response = $this->withHeader('Authorization', 'Bearer token_reseller_uttara_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_RESELLER_UTTARA)
             ->getJson('/api/v1/ip-pools');
 
         $response->assertStatus(200);
@@ -102,7 +116,7 @@ class MultiTenancyAndRbacTest extends TestCase
             ->firstOrFail();
 
         // Reseller Uttara (tenant 2) tries to fetch Dhanmondi subscriber by UUID
-        $response = $this->withHeader('Authorization', 'Bearer token_reseller_uttara_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_RESELLER_UTTARA)
             ->getJson("/api/v1/subscribers/{$dhanmondiSub->subscriber_id}");
 
         $this->assertTrue(
@@ -119,7 +133,7 @@ class MultiTenancyAndRbacTest extends TestCase
             ->firstOrFail();
 
         // Reseller Uttara (tenant 2) tries to fetch Dhanmondi invoice by UUID
-        $response = $this->withHeader('Authorization', 'Bearer token_reseller_uttara_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_RESELLER_UTTARA)
             ->getJson("/api/v1/invoices/{$dhanmondiInv->invoice_id}");
 
         $this->assertTrue(
@@ -132,7 +146,7 @@ class MultiTenancyAndRbacTest extends TestCase
     {
         $newUsername = 'uttara_sub_'.Str::random(6);
 
-        $response = $this->withHeader('Authorization', 'Bearer token_reseller_uttara_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_RESELLER_UTTARA)
             ->postJson('/api/v1/subscribers', [
                 'username' => $newUsername,
                 'password' => 'SecretPass2026!',
@@ -152,7 +166,7 @@ class MultiTenancyAndRbacTest extends TestCase
     public function test_billing_clerk_cannot_create_subscriber(): void
     {
         // BillingClerk has permissions for invoices/payments, but NOT subscribers.create
-        $response = $this->withHeader('Authorization', 'Bearer token_billing_carrier_2026')
+        $response = $this->withHeader('Authorization', 'Bearer '.self::TOKEN_BILLING_CLERK)
             ->postJson('/api/v1/subscribers', [
                 'username' => 'unauthorized_sub_'.Str::random(4),
                 'password' => 'Pass123456',
@@ -189,6 +203,39 @@ class MultiTenancyAndRbacTest extends TestCase
 
     private function seedMultiTenantFixtures(): void
     {
+        // Tenants 2 (Uttara) and 3 (Dhanmondi). Tenant 1 (carrier-hq) already
+        // exists in the shared schema; the SuperAdmin listing test asserts at
+        // least three tenants are visible.
+        Tenant::firstOrCreate(
+            ['slug' => 'uttara'],
+            ['name' => 'Uttara Reseller Tenant', 'type' => 'reseller', 'status' => 'active']
+        );
+        Tenant::firstOrCreate(
+            ['slug' => 'dhanmondi'],
+            ['name' => 'Dhanmondi Reseller Tenant', 'type' => 'reseller', 'status' => 'active']
+        );
+
+        // API actors for the auth.token middleware (api_token is hashed at
+        // rest through the model mutator, never mass-assignable).
+        $this->seedApiUser(self::TOKEN_SUPERADMIN, RbacService::ROLE_SUPER_ADMIN, 1, 'Carrier SuperAdmin');
+        $this->seedApiUser(self::TOKEN_RESELLER_UTTARA, RbacService::ROLE_RESELLER_AGENT, 2, 'Uttara Reseller');
+        $this->seedApiUser(self::TOKEN_BILLING_CLERK, RbacService::ROLE_BILLING_CLERK, 1, 'Carrier Billing Clerk');
+
+        // Seed subscriber in Tenant 1 (carrier-hq) so the SuperAdmin scope
+        // comparison in test_eloquent_global_tenant_scope_direct_queries sees
+        // records beyond tenant 2.
+        if (! Subscriber::withoutGlobalScopes()->where('subscriber_id', '11111111-1111-1111-1111-111111111111')->exists()) {
+            Subscriber::withoutGlobalScopes()->create([
+                'subscriber_id' => '11111111-1111-1111-1111-111111111111',
+                'tenant_id' => 1,
+                'tariff_id' => 1,
+                'username' => 'carrier_hq_pilot_sub',
+                'bandwidth_profile' => '50M/50M',
+                'status' => 'active',
+                'expires_at' => now()->addDays(30),
+            ]);
+        }
+
         // Seed subscriber in Tenant 2 (Uttara)
         if (! Subscriber::withoutGlobalScopes()->where('subscriber_id', '22222222-2222-2222-2222-222222222222')->exists()) {
             Subscriber::withoutGlobalScopes()->create([
@@ -202,13 +249,17 @@ class MultiTenancyAndRbacTest extends TestCase
             ]);
         }
 
-        // Seed invoice in Tenant 2
+        // Seed invoice in Tenant 2 (total_bdt/subtotal_bdt/vat fields are NOT NULL on the invoices table)
         if (! Invoice::withoutGlobalScopes()->where('invoice_id', '22222222-fa00-2222-2222-222222222222')->where('subscriber_id', '22222222-2222-2222-2222-222222222222')->exists()) {
             Invoice::withoutGlobalScopes()->create([
                 'invoice_id' => '22222222-fa00-2222-2222-222222222222',
                 'subscriber_id' => '22222222-2222-2222-2222-222222222222',
                 'tenant_id' => 2,
                 'amount_bdt' => 800.00,
+                'subtotal_bdt' => 800.00,
+                'vat_rate_percent' => 5.00,
+                'vat_amount_bdt' => 0.00,
+                'total_bdt' => 800.00,
                 'status' => 'paid',
                 'due_date' => now()->addDays(5),
             ]);
@@ -234,9 +285,42 @@ class MultiTenancyAndRbacTest extends TestCase
                 'subscriber_id' => '33333333-3333-3333-3333-333333333333',
                 'tenant_id' => 3,
                 'amount_bdt' => 1200.00,
+                'subtotal_bdt' => 1200.00,
+                'vat_rate_percent' => 5.00,
+                'vat_amount_bdt' => 0.00,
+                'total_bdt' => 1200.00,
                 'status' => 'unpaid',
                 'due_date' => now()->addDays(7),
             ]);
         }
+
+        // Seed the IP pool allocated to Tenant 2 (Uttara). The reseller IP
+        // pool listing must only ever expose this tenant-scoped pool.
+        if (! IpPool::withoutGlobalScopes()->where('tenant_id', 2)->where('pool_name', 'uttara_north_pool')->exists()) {
+            IpPool::withoutGlobalScopes()->create([
+                'tenant_id' => 2,
+                'pool_name' => 'uttara_north_pool',
+                'subnet_cidr' => '103.28.16.0/24',
+            ]);
+        }
+    }
+
+    private function seedApiUser(string $token, string $role, int $tenantId, string $name): void
+    {
+        if (User::withoutGlobalScopes()->where('api_token', User::hashApiToken($token))->exists()) {
+            return;
+        }
+
+        $user = User::create([
+            'name' => $name,
+            'email' => Str::slug($name).'.'.Str::lower(Str::random(6)).'@example.isp',
+            'password' => 'ApiActor2026!',
+            'role' => $role,
+            'status' => 'active',
+            'tenant_id' => $tenantId,
+        ]);
+
+        $user->api_token = $token;
+        $user->save();
     }
 }

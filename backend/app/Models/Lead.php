@@ -16,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 class Lead extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'leads';
 

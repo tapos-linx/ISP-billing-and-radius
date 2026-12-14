@@ -15,8 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class BgpPeer extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'bgp_peers';
 

@@ -1,0 +1,473 @@
+time="2026-12-12T02:35:22+06:00" level=warning msg="/root/projects/ISP-billing-and-radius/compose.demo.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion"
+name: isp-billing-and-radius
+services:
+  freeradius_1:
+    restart: always
+    container_name: isp_freeradius_1
+    command:
+      - |
+        apk add --no-cache libpq >/dev/null 2>&1 || true
+        export PATH=/opt/sbin:/opt/bin:$$PATH
+        if [ -f /run/secrets/radius_secret ]; then
+          RADIUS_SEC=$$(cat /run/secrets/radius_secret | tr -d '\r\n')
+        elif [ -n "$${RADIUS_SECRET}" ]; then
+          RADIUS_SEC="$${RADIUS_SECRET}"
+        else
+          echo 'FATAL: RADIUS secret missing. Failing closed.' >&2; exit 1
+        fi
+
+        if [ -f /run/secrets/db_password ]; then
+          DB_PASS=$$(cat /run/secrets/db_password | tr -d '\r\n')
+        elif [ -n "$${POSTGRES_PASSWORD}" ]; then
+          DB_PASS="$${POSTGRES_PASSWORD}"
+        else
+          echo 'FATAL: PostgreSQL password missing. Failing closed.' >&2; exit 1
+        fi
+
+        sed "s|\$${RADIUS_SECRET}|$$RADIUS_SEC|g" /tmp/custom_raddb/clients.conf > /opt/etc/raddb/clients.conf
+        sed -i 's/\r$$//' /opt/etc/raddb/clients.conf
+        sed "s|\$${DB_PASSWORD}|$$DB_PASS|g" /tmp/custom_raddb/sql > /opt/etc/raddb/mods-available/sql
+        sed -i 's/\r$$//' /opt/etc/raddb/mods-available/sql
+        ln -sf /opt/etc/raddb/mods-available/sql /opt/etc/raddb/mods-enabled/sql
+        ln -sf /opt/etc/raddb/sites-available/coa /opt/etc/raddb/sites-enabled/coa
+        until nc -z -w3 postgres 5432; do sleep 1; done
+        exec radiusd -f -l stdout
+    entrypoint:
+      - /bin/sh
+      - -c
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      POSTGRES_PASSWORD: ""
+      RADIUS_SECRET: ""
+    image: freeradius/freeradius-server:3.2.3-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: radius_secret
+        target: /run/secrets/radius_secret
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/freeradius/clients.conf
+        target: /tmp/custom_raddb/clients.conf
+        read_only: true
+        bind: {}
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/freeradius/mods-available/sql
+        target: /tmp/custom_raddb/sql
+        read_only: true
+        bind: {}
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+        required: true
+      redis_master:
+        condition: service_healthy
+        required: true
+  freeradius_2:
+    restart: always
+    container_name: isp_freeradius_2
+    command:
+      - |
+        apk add --no-cache libpq >/dev/null 2>&1 || true
+        export PATH=/opt/sbin:/opt/bin:$$PATH
+        if [ -f /run/secrets/radius_secret ]; then
+          RADIUS_SEC=$$(cat /run/secrets/radius_secret | tr -d '\r\n')
+        elif [ -n "$${RADIUS_SECRET}" ]; then
+          RADIUS_SEC="$${RADIUS_SECRET}"
+        else
+          echo 'FATAL: RADIUS secret missing. Failing closed.' >&2; exit 1
+        fi
+
+        if [ -f /run/secrets/db_password ]; then
+          DB_PASS=$$(cat /run/secrets/db_password | tr -d '\r\n')
+        elif [ -n "$${POSTGRES_PASSWORD}" ]; then
+          DB_PASS="$${POSTGRES_PASSWORD}"
+        else
+          echo 'FATAL: PostgreSQL password missing. Failing closed.' >&2; exit 1
+        fi
+
+        sed "s|\$${RADIUS_SECRET}|$$RADIUS_SEC|g" /tmp/custom_raddb/clients.conf > /opt/etc/raddb/clients.conf
+        sed -i 's/\r$$//' /opt/etc/raddb/clients.conf
+        sed "s|\$${DB_PASSWORD}|$$DB_PASS|g" /tmp/custom_raddb/sql > /opt/etc/raddb/mods-available/sql
+        sed -i 's/\r$$//' /opt/etc/raddb/mods-available/sql
+        ln -sf /opt/etc/raddb/mods-available/sql /opt/etc/raddb/mods-enabled/sql
+        ln -sf /opt/etc/raddb/sites-available/coa /opt/etc/raddb/sites-enabled/coa
+        until nc -z -w3 postgres 5432; do sleep 1; done
+        exec radiusd -f -l stdout
+    entrypoint:
+      - /bin/sh
+      - -c
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      POSTGRES_PASSWORD: ""
+      RADIUS_SECRET: ""
+    image: freeradius/freeradius-server:3.2.3-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: radius_secret
+        target: /run/secrets/radius_secret
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/freeradius/clients.conf
+        target: /tmp/custom_raddb/clients.conf
+        read_only: true
+        bind: {}
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/freeradius/mods-available/sql
+        target: /tmp/custom_raddb/sql
+        read_only: true
+        bind: {}
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+        required: true
+      redis_master:
+        condition: service_healthy
+        required: true
+  freeradius_lb:
+    restart: always
+    container_name: isp_freeradius_lb
+    image: haproxy:2.8-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - freeradius
+          - freeradius_lb
+    volumes:
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/haproxy/haproxy.cfg
+        target: /usr/local/etc/haproxy/haproxy.cfg
+        read_only: true
+        bind: {}
+    depends_on:
+      freeradius_1:
+        condition: service_started
+        required: true
+      freeradius_2:
+        condition: service_started
+        required: true
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 1812
+        published: "1812"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 1813
+        published: "1813"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 3799
+        published: "3799"
+        protocol: udp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 8404
+        published: "8404"
+        protocol: tcp
+  minio:
+    restart: always
+    container_name: isp_minio
+    command:
+      - server
+      - /data
+      - --console-address
+      - :9001
+    environment:
+      MINIO_ROOT_PASSWORD: minioadmin
+      MINIO_ROOT_USER: minioadmin
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    networks:
+      isp_internal_net: null
+    volumes:
+      - type: volume
+        source: minio_data
+        target: /data
+        volume: {}
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 9000
+        published: "9001"
+        protocol: tcp
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 9001
+        published: "9002"
+        protocol: tcp
+  minio_setup:
+    container_name: isp_minio_setup
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |2
+
+          until nc -z -w3 minio 9000; do sleep 1; done
+          mc alias set myminio http://minio:9000 minioadmin minioadmin
+          mb myminio/isp-encrypted-backups || true
+          anonymous set download myminio/isp-encrypted-backups || true
+          echo '[SUCCESS] MinIO bucket isp-encrypted-backups ready.'
+          exit 0
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    networks:
+      isp_internal_net: null
+    depends_on:
+      minio:
+        condition: service_started
+        required: true
+  postgres_primary:
+    restart: always
+    container_name: isp_postgres_primary
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - hot_standby=on
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - work_mem=32MB
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_DB: isp_billing
+      POSTGRES_PASSWORD: ""
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_USER: radius_user
+      REPLICATION_PASSWORD: replpass
+    image: postgres:16-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres
+          - postgres_primary
+    secrets:
+      - source: db_password
+        target: /run/secrets/db_password
+    volumes:
+      - type: volume
+        source: postgres_primary_data
+        target: /var/lib/postgresql/data
+        volume: {}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U radius_user -d isp_billing
+      timeout: 3s
+      interval: 3s
+      retries: 10
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 5432
+        published: "5432"
+        protocol: tcp
+  postgres_replica:
+    restart: always
+    container_name: isp_postgres_replica
+    entrypoint:
+      - /bin/sh
+      - /tmp/scripts/replica-entrypoint.sh
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_DB: isp_billing
+      POSTGRES_USER: radius_user
+      REPLICATION_PASSWORD: replpass
+    image: postgres:16-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres_replica
+    volumes:
+      - type: volume
+        source: postgres_replica_data
+        target: /var/lib/postgresql/data
+        volume: {}
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+        required: true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U radius_user -d isp_billing
+      timeout: 3s
+      interval: 5s
+      retries: 10
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 5432
+        published: "5433"
+        protocol: tcp
+  redis_master:
+    restart: always
+    container_name: isp_redis_master
+    command:
+      - sh
+      - -c
+      - |2
+
+          if [ -f /run/secrets/redis_password ]; then
+            AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d 'r
+        ')
+          else
+            AUTH_PASS="$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}"
+          fi
+          exec redis-server --requirepass "$$AUTH_PASS" --masterauth "$$AUTH_PASS" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+    image: redis:7-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis
+          - redis_master
+    secrets:
+      - source: redis_password
+        target: /run/secrets/redis_password
+    volumes:
+      - type: volume
+        source: redis_master_data
+        target: /data
+        volume: {}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          sh -c "
+            if [ -f /run/secrets/redis_password ]; then
+              redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+            else
+              redis-cli -a \"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\" ping
+            fi
+          "
+      timeout: 3s
+      interval: 3s
+      retries: 5
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 6379
+        published: "6379"
+        protocol: tcp
+  redis_replica:
+    restart: always
+    container_name: isp_redis_replica
+    command:
+      - sh
+      - -c
+      - |2
+
+          if [ -f /run/secrets/redis_password ]; then
+            AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d 'r
+        ')
+          else
+            AUTH_PASS="$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}"
+          fi
+          exec redis-server --replicaof redis_master 6379 --requirepass "$$AUTH_PASS" --masterauth "$$AUTH_PASS" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+    image: redis:7-alpine
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis_replica
+    secrets:
+      - source: redis_password
+        target: /run/secrets/redis_password
+    volumes:
+      - type: volume
+        source: redis_replica_data
+        target: /data
+        volume: {}
+    depends_on:
+      redis_master:
+        condition: service_healthy
+        required: true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          sh -c "
+            if [ -f /run/secrets/redis_password ]; then
+              redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+            else
+              redis-cli -a \"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\" ping
+            fi
+          "
+      timeout: 3s
+      interval: 3s
+      retries: 5
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 6379
+        published: "6380"
+        protocol: tcp
+  redis_sentinel:
+    restart: always
+    container_name: isp_redis_sentinel
+    entrypoint:
+      - /bin/sh
+      - /tmp/scripts/sentinel-entrypoint.sh
+    image: redis:7-alpine
+    networks:
+      isp_internal_net: null
+    secrets:
+      - source: redis_password
+        target: /run/secrets/redis_password
+    volumes:
+      - type: bind
+        source: /root/projects/ISP-billing-and-radius/stage1/scripts/sentinel-entrypoint.sh
+        target: /tmp/scripts/sentinel-entrypoint.sh
+        read_only: true
+        bind: {}
+    depends_on:
+      redis_master:
+        condition: service_healthy
+        required: true
+      redis_replica:
+        condition: service_healthy
+        required: true
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 26379
+        published: "26379"
+        protocol: tcp
+networks:
+  isp_internal_net:
+    name: isp-billing-and-radius_isp_internal_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.250.10.0/24
+volumes:
+  minio_data:
+    name: isp-billing-and-radius_minio_data
+  postgres_primary_data:
+    name: isp-billing-and-radius_postgres_primary_data
+  postgres_replica_data:
+    name: isp-billing-and-radius_postgres_replica_data
+  redis_master_data:
+    name: isp-billing-and-radius_redis_master_data
+  redis_replica_data:
+    name: isp-billing-and-radius_redis_replica_data
+secrets:
+  db_password:
+    name: isp-billing-and-radius_db_password
+    file: /root/projects/ISP-billing-and-radius/secrets/db_password.txt
+  radius_secret:
+    name: isp-billing-and-radius_radius_secret
+    file: /root/projects/ISP-billing-and-radius/secrets/radius_secret.txt
+  redis_password:
+    name: isp-billing-and-radius_redis_password
+    file: /root/projects/ISP-billing-and-radius/secrets/redis_password.txt

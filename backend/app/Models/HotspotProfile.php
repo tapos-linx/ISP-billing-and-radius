@@ -16,12 +16,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class HotspotProfile extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'hotspot_profiles';
 
     protected $primaryKey = 'profile_id';
+
+    public $incrementing = false;
+
+    protected $keyType = 'string';
 
     public $timestamps = false;
 

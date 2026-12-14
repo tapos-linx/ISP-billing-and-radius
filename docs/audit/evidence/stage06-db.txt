@@ -1,0 +1,3 @@
+No syntax errors detected in backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php
+No syntax errors detected in backend/app/Providers/AppServiceProvider.php
+No syntax errors detected in backend/routes/api.php

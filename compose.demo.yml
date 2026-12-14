@@ -1,0 +1,373 @@
+version: '3.8'
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+  redis_password:
+    file: ./secrets/redis_password.txt
+  radius_secret:
+    file: ./secrets/radius_secret.txt
+
+services:
+  # ====================================================================
+  # PostgreSQL 16 Primary: WAL Replication & Partitioned radacct
+  # ====================================================================
+  postgres_primary:
+    image: postgres:16-alpine
+    container_name: isp_postgres_primary
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-isp_billing}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}
+    secrets:
+      - db_password
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres
+          - postgres_primary
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-isp_billing}"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    command: >
+      postgres
+        -c wal_level=replica
+        -c max_wal_senders=10
+        -c max_replication_slots=10
+        -c hot_standby=on
+        -c shared_buffers=512MB
+        -c work_mem=32MB
+
+  # ====================================================================
+  # PostgreSQL 16 Replica: Streaming Replication Standby
+  # ====================================================================
+  postgres_replica:
+    image: postgres:16-alpine
+    container_name: isp_postgres_replica
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-isp_billing}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+    entrypoint: ["/bin/sh", "/tmp/scripts/replica-entrypoint.sh"]
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+    ports:
+      - "${POSTGRES_REPLICA_BIND_IP:-127.0.0.1}:${POSTGRES_REPLICA_PORT:-5433}:5432"
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres_replica
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-isp_billing}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ====================================================================
+  # Redis 7 Master: In-Memory Fast-Path & SETNX Deduplication
+  # ====================================================================
+  redis_master:
+    image: redis:7-alpine
+    container_name: isp_redis_master
+    restart: always
+    secrets:
+      - redis_password
+    command: >
+      sh -c "
+        if [ -f /run/secrets/redis_password ]; then
+          AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d '\r\n')
+        else
+          AUTH_PASS=\"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\"
+        fi
+        exec redis-server --requirepass \"$$AUTH_PASS\" --masterauth \"$$AUTH_PASS\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+      "
+    volumes:
+      - redis_master_data:/data
+    ports:
+      - "${REDIS_BIND_IP:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis
+          - redis_master
+    healthcheck:
+      test: >
+        sh -c "
+          if [ -f /run/secrets/redis_password ]; then
+            redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+          else
+            redis-cli -a \"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\" ping
+          fi
+        "
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # ====================================================================
+  # Redis 7 Replica: Asynchronous High-Availability Standby
+  # ====================================================================
+  redis_replica:
+    image: redis:7-alpine
+    container_name: isp_redis_replica
+    restart: always
+    secrets:
+      - redis_password
+    depends_on:
+      redis_master:
+        condition: service_healthy
+    command: >
+      sh -c "
+        if [ -f /run/secrets/redis_password ]; then
+          AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d '\r\n')
+        else
+          AUTH_PASS=\"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\"
+        fi
+        exec redis-server --replicaof redis_master 6379 --requirepass \"$$AUTH_PASS\" --masterauth \"$$AUTH_PASS\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+      "
+    volumes:
+      - redis_replica_data:/data
+    ports:
+      - "${REDIS_REPLICA_BIND_IP:-127.0.0.1}:${REDIS_REPLICA_PORT:-6380}:6379"
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis_replica
+    healthcheck:
+      test: >
+        sh -c "
+          if [ -f /run/secrets/redis_password ]; then
+            redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+          else
+            redis-cli -a \"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\" ping
+          fi
+        "
+      interval: 3s
+      timeout: 3s
+      retries: 5
+
+  # ====================================================================
+  # Redis Sentinel: Quorum Monitoring & Automated Master Failover
+  # ====================================================================
+  redis_sentinel:
+    image: redis:7-alpine
+    container_name: isp_redis_sentinel
+    restart: always
+    secrets:
+      - redis_password
+    depends_on:
+      redis_master:
+        condition: service_healthy
+      redis_replica:
+        condition: service_healthy
+    volumes:
+      - ./stage1/scripts/sentinel-entrypoint.sh:/tmp/scripts/sentinel-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/tmp/scripts/sentinel-entrypoint.sh"]
+    ports:
+      - "${SENTINEL_BIND_IP:-127.0.0.1}:${SENTINEL_PORT:-26379}:26379"
+    networks:
+      - isp_internal_net
+
+  # ====================================================================
+  # FreeRADIUS Node 1 (AAA Engine)
+  # ====================================================================
+  freeradius_1:
+    image: freeradius/freeradius-server:3.2.3-alpine
+    container_name: isp_freeradius_1
+    restart: always
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    secrets:
+      - radius_secret
+      - db_password
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+      redis_master:
+        condition: service_healthy
+    volumes:
+      - ./stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
+      - ./stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache libpq >/dev/null 2>&1 || true
+        export PATH=/opt/sbin:/opt/bin:$$PATH
+        if [ -f /run/secrets/radius_secret ]; then
+          RADIUS_SEC=$$(cat /run/secrets/radius_secret | tr -d '\r\n')
+        elif [ -n "$${RADIUS_SECRET}" ]; then
+          RADIUS_SEC="$${RADIUS_SECRET}"
+        else
+          echo 'FATAL: RADIUS secret missing. Failing closed.' >&2; exit 1
+        fi
+
+        if [ -f /run/secrets/db_password ]; then
+          DB_PASS=$$(cat /run/secrets/db_password | tr -d '\r\n')
+        elif [ -n "$${POSTGRES_PASSWORD}" ]; then
+          DB_PASS="$${POSTGRES_PASSWORD}"
+        else
+          echo 'FATAL: PostgreSQL password missing. Failing closed.' >&2; exit 1
+        fi
+
+        sed "s|\$${RADIUS_SECRET}|$$RADIUS_SEC|g" /tmp/custom_raddb/clients.conf > /opt/etc/raddb/clients.conf
+        sed -i 's/\r$$//' /opt/etc/raddb/clients.conf
+        sed "s|\$${DB_PASSWORD}|$$DB_PASS|g" /tmp/custom_raddb/sql > /opt/etc/raddb/mods-available/sql
+        sed -i 's/\r$$//' /opt/etc/raddb/mods-available/sql
+        ln -sf /opt/etc/raddb/mods-available/sql /opt/etc/raddb/mods-enabled/sql
+        ln -sf /opt/etc/raddb/sites-available/coa /opt/etc/raddb/sites-enabled/coa
+        until nc -z -w3 postgres 5432; do sleep 1; done
+        exec radiusd -f -l stdout
+    networks:
+      - isp_internal_net
+
+  # ====================================================================
+  # FreeRADIUS Node 2 (AAA Engine)
+  # ====================================================================
+  freeradius_2:
+    image: freeradius/freeradius-server:3.2.3-alpine
+    container_name: isp_freeradius_2
+    restart: always
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    secrets:
+      - radius_secret
+      - db_password
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+      redis_master:
+        condition: service_healthy
+    volumes:
+      - ./stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
+      - ./stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache libpq >/dev/null 2>&1 || true
+        export PATH=/opt/sbin:/opt/bin:$$PATH
+        if [ -f /run/secrets/radius_secret ]; then
+          RADIUS_SEC=$$(cat /run/secrets/radius_secret | tr -d '\r\n')
+        elif [ -n "$${RADIUS_SECRET}" ]; then
+          RADIUS_SEC="$${RADIUS_SECRET}"
+        else
+          echo 'FATAL: RADIUS secret missing. Failing closed.' >&2; exit 1
+        fi
+
+        if [ -f /run/secrets/db_password ]; then
+          DB_PASS=$$(cat /run/secrets/db_password | tr -d '\r\n')
+        elif [ -n "$${POSTGRES_PASSWORD}" ]; then
+          DB_PASS="$${POSTGRES_PASSWORD}"
+        else
+          echo 'FATAL: PostgreSQL password missing. Failing closed.' >&2; exit 1
+        fi
+
+        sed "s|\$${RADIUS_SECRET}|$$RADIUS_SEC|g" /tmp/custom_raddb/clients.conf > /opt/etc/raddb/clients.conf
+        sed -i 's/\r$$//' /opt/etc/raddb/clients.conf
+        sed "s|\$${DB_PASSWORD}|$$DB_PASS|g" /tmp/custom_raddb/sql > /opt/etc/raddb/mods-available/sql
+        sed -i 's/\r$$//' /opt/etc/raddb/mods-available/sql
+        ln -sf /opt/etc/raddb/mods-available/sql /opt/etc/raddb/mods-enabled/sql
+        ln -sf /opt/etc/raddb/sites-available/coa /opt/etc/raddb/sites-enabled/coa
+        until nc -z -w3 postgres 5432; do sleep 1; done
+        exec radiusd -f -l stdout
+    networks:
+      - isp_internal_net
+
+  # ====================================================================
+  # FreeRADIUS Load Balancer (HAProxy UDP & Stats)
+  # ====================================================================
+  freeradius_lb:
+    image: haproxy:2.8-alpine
+    container_name: isp_freeradius_lb
+    restart: always
+    volumes:
+      - ./stage1/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - freeradius_1
+      - freeradius_2
+    ports:
+      # RADIUS Auth balanced across nodes
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1812}:1812/udp"
+      # RADIUS Acct balanced across nodes
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1813}:1813/udp"
+      # RFC 5176 CoA/PoD
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3799}:3799/udp"
+      # HAProxy Statistics Dashboard
+      - "${HAPROXY_STATS_BIND_IP:-127.0.0.1}:8404:8404"
+    networks:
+      isp_internal_net:
+        aliases:
+          - freeradius
+          - freeradius_lb
+
+  # ====================================================================
+  # MinIO S3 Object Storage (Local Encrypted Backups)
+  # ====================================================================
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: isp_minio
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+    volumes:
+      - minio_data:/data
+    ports:
+      # MinIO data plane mapped to host port 9001 to avoid collision with ClickHouse TCP 9000
+      - "${MINIO_BIND_IP:-127.0.0.1}:9001:9000"
+      # MinIO console on host port 9002
+      - "${MINIO_CONSOLE_BIND_IP:-127.0.0.1}:9002:9001"
+    networks:
+      - isp_internal_net
+
+  # ====================================================================
+  # MinIO Bucket Initialization Helper
+  # ====================================================================
+  minio_setup:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    container_name: isp_minio_setup
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+        until nc -z -w3 minio 9000; do sleep 1; done
+        mc alias set myminio http://minio:9000 ${AWS_ACCESS_KEY_ID:-minioadmin} ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+        mb myminio/${S3_BUCKET:-isp-encrypted-backups} || true
+        anonymous set download myminio/${S3_BUCKET:-isp-encrypted-backups} || true
+        echo '[SUCCESS] MinIO bucket isp-encrypted-backups ready.'
+        exit 0
+      "
+    networks:
+      - isp_internal_net
+
+networks:
+  isp_internal_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.250.10.0/24
+
+volumes:
+  postgres_primary_data:
+  postgres_replica_data:
+  redis_master_data:
+  redis_replica_data:
+  minio_data:

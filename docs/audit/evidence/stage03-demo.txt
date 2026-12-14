@@ -1,0 +1,30 @@
+Stage 03 — Demo Seeder & DEMO_DEPLOYMENT_GUIDE.md
+=================================================
+
+Environment blocker: PostgreSQL database not accessible for test execution.
+
+Details:
+- PostgreSQL is running but authentication cannot be established via PDO pgsql driver
+- Connection attempts on 127.0.0.1:5432 fail with "password authentication failed for user isp_admin"
+- The pg_hba.conf in Docker volume uses trust auth for local/socket connections, but the running PostgreSQL process is not accessible via the expected socket or credentials
+- Redis is running and accessible (verified ping)
+- FreeRADIUS containers are running (verified via docker ps)
+- php-pgsql extension has been installed
+- .env file missing/insufficient for database connection
+
+Status: BLOCKED — environment does not permit running php artisan test --filter=DemoSeederTest against a live database.
+
+Artifacts created successfully (without database verification):
+- backend/database/seeders/DemoSeeder.php
+- backend/database/seeders/DatabaseSeeder.php (updated)
+- backend/tests/Feature/DemoSeederTest.php
+- docs/audit/DEMO_DEPLOYMENT_GUIDE.md
+- backend/app/Models/Package.php (vat_rate_percent field added)
+
+PHP syntax check: PASSED for all touched files.
+
+Next steps for unblocking:
+1. Configure PostgreSQL trust authentication or provide correct credentials in .env
+2. Ensure DB_HOST/DB_PORT point to accessible PostgreSQL instance
+3. Re-run: php artisan migrate --seed --seeder=DemoSeeder
+4. Re-run: php artisan test --filter=DemoSeederTest

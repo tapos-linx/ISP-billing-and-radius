@@ -1,0 +1,26 @@
+Stage 05 - Ticket Filament Resource Implementation
+================================================
+
+Files Created/Edited:
+- backend/app/Filament/Resources/TicketResource.php
+- backend/app/Filament/Resources/TicketResource/Pages/ListTickets.php
+- backend/app/Filament/Resources/TicketResource/Pages/CreateTicket.php
+- backend/app/Filament/Resources/TicketResource/Pages/EditTicket.php
+- backend/app/Filament/Resources/TicketResource/Pages/ViewTicket.php
+- backend/tests/Feature/Filament/TicketResourceTest.php
+
+Verification:
+- PHP Syntax: All files pass
+- Pint Formatting: All files pass
+
+Summary:
+Created a complete Filament v3 Resource for the Ticket domain, including:
+- TicketResource with tenant-scoped queries via BelongsToTenant model concern
+- Policy/RBAC authorization using Gate::allows() hooks (viewAny, create, edit, delete, deleteAny)
+- Form schema with ticket_number, category, priority, status, subject, assigned_to_user_id, sla_due_at, resolved_at
+- Table columns with BadgeColumn for priority/status, TextColumn for subject, category, assigned user, tenant
+- Filters for status, priority, category, tenant_id
+- View/Edit/Create/List pages following project conventions
+- Feature test verifying tenant isolation and authorized/unauthorized access
+
+The implementation follows existing conventions (InvoiceResource, SubscriberResource patterns) and is scoped to ONLY the Ticket domain.

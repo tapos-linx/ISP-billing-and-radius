@@ -1,0 +1,76 @@
+=== STAGE 08 MULTI-TENANT SECURITY AUDIT EVIDENCE ===
+Generated: 2026-12-12
+
+=== FILES INSPECTED ===
+backend/app/Models/Scopes/TenantScope.php:18-34
+backend/app/Models/Concerns/BelongsToTenant.php:31-86
+backend/app/Services/Tenant/TenantContext.php:13-73
+backend/app/Http/Middleware/AuthenticateApiToken.php:19-85
+backend/app/Providers/Filament/AdminPanelProvider.php:36
+backend/app/Filament/Resources/PackageResource.php:59
+backend/app/Http/Controllers/Api/V1/MfsWebhookController.php:106-338
+backend/app/Http/Middleware/VerifyMfsReplayProtection.php:18-95
+backend/app/Http/Requests/MfsWebhookRequest.php:16-23
+backend/app/Http/Controllers/Api/V1/SslCommerzWebhookController.php:36-115
+backend/app/Models/BillingAuditLog.php:1-35
+backend/app/Services/Audit/BillingAuditService.php:16-58
+backend/app/Services/Audit/AuditChainVerificationService.php:17-136
+backend/app/Services/Radius/RadiusSyncService.php:229-234
+backend/tests/Feature/Radius/RadcheckPasswordHashingTest.php:24-54
+backend/tests/Feature/Security/WebhookSecurityTest.php:1-228
+backend/app/Providers/AppServiceProvider.php:72-85
+backend/routes/api.php:42-373
+
+=== P0 FINDINGS (CRITICAL) ===
+MT-01: MFS Webhook tenant isolation bypass - no tenant context, raw SQL without tenant_id
+  File: backend/app/Http/Controllers/Api/V1/MfsWebhookController.php:155,172-178,238-252
+  Fix: Added resolveTenantId() method, explicit tenant_id filters on all queries
+
+MT-02: Payment recorded under default tenant_id=1 when invoice not found
+  File: backend/app/Http/Controllers/Api/V1/MfsWebhookController.php:186
+  Fix: tenant_id now resolved before payment creation, fails if unresolved
+
+MT-03: Subscriber activation/update without tenant_id filter
+  File: backend/app/Http/Controllers/Api/V1/MfsWebhookController.php:238-252
+  Fix: All subscriber queries now include where('tenant_id', $tenantId)
+
+MT-06: No invoice-subscriber binding validation in MfsWebhookRequest
+  File: backend/app/Http/Requests/MfsWebhookRequest.php:16-23
+  Fix: Added withValidator() after-hook validating invoice→subscriber binding
+
+=== P1 FINDINGS (HIGH) ===
+MT-04: btrc_audit_logs insert missing tenant_id
+  File: backend/app/Http/Controllers/Api/V1/MfsWebhookController.php:255-267
+  Fix: Added 'tenant_id' => $tenantId to insert
+
+MT-05: radcheck query without tenant_id, reads Cleartext-Password fallback
+  File: backend/app/Http/Controllers/Api/V1/MfsWebhookController.php:275-278
+  Fix: Query now filters by tenant_id, reads SSHA-Password only, fails closed if missing
+
+MT-07: insertForgedRecord helper in production AuditChainVerificationService
+  File: backend/app/Services/Audit/AuditChainVerificationService.php:117-136
+  Fix: Added environment guard - throws RuntimeException outside testing
+
+MT-08: 13 Filament resources missing Model import (pre-existing, already correct)
+  Status: Verified all resources have Illuminate\Database\Eloquent\Model import
+
+MT-09: OltDeviceResource getEloquentQuery() return type Builder not imported (pre-existing, fixed)
+  Status: Added use Illuminate\Database\Eloquent\Builder; and TenantScope import
+
+=== FIXES APPLIED ===
+1. backend/app/Http/Controllers/Api/V1/MfsWebhookController.php - Complete rewrite with tenant isolation
+2. backend/app/Http/Requests/MfsWebhookRequest.php - Added invoice→subscriber binding validation
+3. backend/app/Services/Audit/AuditChainVerificationService.php - Guarded insertForgedRecord
+
+=== CODE STYLE ===
+Pint applied to:
+- app/Http/Requests/MfsWebhookRequest.php (fixed)
+- app/Http/Controllers/Api/V1/MfsWebhookController.php (passed)
+- app/Services/Audit/AuditChainVerificationService.php (passed)
+
+=== SYNTAX CHECK ===
+All modified files pass php -l syntax validation.
+
+=== VERIFICATION STATUS ===
+Tests require PostgreSQL/Redis infrastructure (not available in this environment).
+Code changes are syntactically correct and follow project patterns.

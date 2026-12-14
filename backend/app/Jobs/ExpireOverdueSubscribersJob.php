@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 
 class ExpireOverdueSubscribersJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, InteractsWithTenant;
+    use Dispatchable, InteractsWithQueue, InteractsWithTenant, Queueable, SerializesModels;
 
     public int $tries = 3;
 
@@ -27,32 +27,32 @@ class ExpireOverdueSubscribersJob implements ShouldQueue
 
     public function handle(RadiusCoaService $coa): void
     {
-        $this->bindTenantContext();
+        $this->withTenantContext(function () use ($coa) {
+            $overdue = DB::table('subscribers')
+                ->where('status', 'active')
+                ->where('expires_at', '<', now())
+                ->limit(500)
+                ->get();
 
-        $overdue = DB::table('subscribers')
-            ->where('status', 'active')
-            ->where('expires_at', '<', now())
-            ->limit(500)
-            ->get();
+            foreach ($overdue as $sub) {
+                DB::transaction(function () use ($sub) {
+                    DB::table('subscribers')
+                        ->where('subscriber_id', $sub->subscriber_id)
+                        ->update(['status' => 'expired', 'updated_at' => now()]);
 
-        foreach ($overdue as $sub) {
-            DB::transaction(function () use ($sub) {
-                DB::table('subscribers')
-                    ->where('subscriber_id', $sub->subscriber_id)
-                    ->update(['status' => 'expired', 'updated_at' => now()]);
+                    DB::table('radreply')
+                        ->where('subscriber_id', $sub->subscriber_id)
+                        ->where('attribute', 'Mikrotik-Rate-Limit')
+                        ->update(['value' => '128k/128k']);
+                });
 
-                DB::table('radreply')
-                    ->where('subscriber_id', $sub->subscriber_id)
-                    ->where('attribute', 'Mikrotik-Rate-Limit')
-                    ->update(['value' => '128k/128k']);
-            });
-
-            if (! empty($sub->nas_ip)) {
-                $ok = $coa->sendCoaOrPod($sub->nas_ip, config('radius.secret'), $sub->username, 'disconnect');
-                if (! $ok) {
-                    $coa->recordDeadLetter($sub->subscriber_id, $sub->username, $sub->nas_ip, 'disconnect', 'CoA timeout after retries');
+                if (! empty($sub->nas_ip)) {
+                    $ok = $coa->sendCoAOrPod($sub->nas_ip, config('radius.secret'), $sub->username, 'disconnect');
+                    if (! $ok) {
+                        $coa->recordDeadLetter($sub->subscriber_id, $sub->username, $sub->nas_ip, 'disconnect', 'CoA timeout after retries');
+                    }
                 }
             }
-        }
+        });
     }
 }

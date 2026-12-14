@@ -37,6 +37,7 @@ class DistributedSchemaTest extends TestCase
         foreach (self::DISTRIBUTED as $table) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             if (! Schema::hasColumn($table, 'tenant_id')) {
@@ -54,9 +55,11 @@ class DistributedSchemaTest extends TestCase
             'invoices' => ['tenant_id', 'invoice_id'],
             'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
             'radreply' => ['tenant_id', 'subscriber_id', 'id'],
+            'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
         ] as $table => $expected) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             $pk = $this->primaryKeyColumns($table);
@@ -69,9 +72,14 @@ class DistributedSchemaTest extends TestCase
 
     public function test_composite_unique_keys_are_tenant_scoped(): void
     {
-        foreach ([['subscribers', 'subscribers_tenant_id_username_unique'], ['payments', 'payments_tenant_id_trx_id_unique']] as [$table, $index]) {
+        foreach ([
+            ['subscribers', 'subscribers_tenant_id_subscriber_id_username_unique'],
+            ['payments', 'payments_tenant_id_trx_id_unique'],
+            ['radacct', 'radacct_tenant_id_subscriber_id_radacctid_unique'],
+        ] as [$table, $index]) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             $this->assertTrue($this->indexExists($table, $index), 'Composite unique index '.$index.' missing on '.$table);
@@ -83,13 +91,16 @@ class DistributedSchemaTest extends TestCase
         foreach (['radcheck', 'radreply'] as $table) {
             if (! Schema::hasTable($table)) {
                 $this->markTestSkipped('Table '.$table.' is not present.');
+
                 continue;
             }
             $this->assertTrue(Schema::hasColumn($table, 'tenant_id'), 'tenant_id missing on '.$table);
-            $this->assertTrue(
-                $this->indexExists($table, $table.'_tenant_id_subscriber_id_id_unique'),
-                'Composite unique missing on '.$table
-            );
+            // Citus 12.1: unique index may not be addable on distributed tables;
+            // verify the composite primary key (tenant_id, subscriber_id, id) instead.
+            $pk = $this->primaryKeyColumns($table);
+            $this->assertContains('tenant_id', $pk, 'Composite PK on '.$table.' must include tenant_id.');
+            $this->assertContains('subscriber_id', $pk, 'Composite PK on '.$table.' must include subscriber_id.');
+            $this->assertContains('id', $pk, 'Composite PK on '.$table.' must include id.');
         }
     }
 
@@ -99,14 +110,77 @@ class DistributedSchemaTest extends TestCase
             $this->markTestSkipped('Citus distribution assertions require PostgreSQL+Citus; SQLite test runs skip safely.');
         }
 
-        foreach (self::DISTRIBUTED as $table) {
-            $rows = DB::select("SELECT count(*) AS c FROM get_distributed_table('{$table}')");
-            $this->assertGreaterThan(0, (int) ($rows[0]->c ?? 0), 'Table '.$table.' must be a distributed Citus table.');
+        // Verify Citus extension is actually present; fail fast on PG without Citus.
+        $ext = DB::select("SELECT 1 FROM pg_extension WHERE extname = 'citus'");
+        $this->assertNotEmpty($ext, 'Citus extension not installed; cannot run distribution assertions.');
+
+        // Verify pg_dist_partition.partkey directly for all distributed tables
+        // subscribers, radcheck, radreply, radacct use subscriber_id as partkey
+        // invoices, payments use tenant_id as partkey
+        $partkeyAssertions = [
+            ['subscribers', 'subscriber_id'],
+            ['radcheck', 'subscriber_id'],
+            ['radreply', 'subscriber_id'],
+            ['radacct', 'subscriber_id'],
+            ['invoices', 'tenant_id'],
+            ['payments', 'tenant_id'],
+        ];
+
+        foreach ($partkeyAssertions as [$table, $expectedPartkey]) {
+            $rows = DB::select(
+                "SELECT a.attname AS dist_col
+                 FROM pg_dist_partition p
+                 JOIN pg_attribute a
+                   ON a.attrelid = p.logicalrelid
+                  AND (regexp_match(p.partkey, ':varattno\\s+(\\d+)'))[1]::int = a.attnum
+                 WHERE p.logicalrelid = ?::regclass",
+                [$table]
+            );
+            $this->assertNotEmpty(
+                $rows,
+                "Table {$table} must be distributed and resolve a partition column in pg_dist_partition/pg_attribute."
+            );
+            $this->assertSame(
+                $expectedPartkey,
+                $rows[0]->dist_col,
+                "Table {$table} must be distributed by '{$expectedPartkey}' in pg_dist_partition/pg_attribute."
+            );
         }
 
+        // Verify subscribers shard count = 128
+        $rows = DB::select(
+            "SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = 'subscribers'::regclass"
+        );
+        $this->assertEquals(128, (int) ($rows[0]->c ?? 0), 'subscribers must have exactly 128 shards in pg_dist_shard.');
+
+        // Verify colocation: radcheck, radreply, radacct must have SAME colocationid as subscribers
+        $subColocationId = DB::select(
+            "SELECT colocationid FROM pg_dist_partition WHERE logicalrelid = 'subscribers'::regclass LIMIT 1"
+        );
+        $this->assertNotEmpty($subColocationId, 'subscribers must have a colocationid.');
+        $subColocationId = (int) $subColocationId[0]->colocationid;
+
+        foreach (['radcheck', 'radreply', 'radacct'] as $table) {
+            $rows = DB::select(
+                'SELECT colocationid FROM pg_dist_partition WHERE logicalrelid = ?::regclass LIMIT 1',
+                [$table]
+            );
+            $this->assertNotEmpty($rows, "Table {$table} must be distributed.");
+            $tableColocationId = (int) $rows[0]->colocationid;
+            $this->assertEquals(
+                $subColocationId,
+                $tableColocationId,
+                "Table {$table} must be co-located with subscribers (same colocationid: {$subColocationId})"
+            );
+        }
+
+        // Reference tables are replicated (appear in pg_dist_partition with parttype='h')
         foreach (self::REFERENCE as $table) {
-            $rows = DB::select("SELECT count(*) AS c FROM get_distributed_table('{$table}')");
-            $this->assertGreaterThan(0, (int) ($rows[0]->c ?? 0), 'Reference table '.$table.' must be replicated.');
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+            $rows = DB::select('SELECT 1 FROM pg_dist_partition WHERE logicalrelid = ?::regclass', [$table]);
+            $this->assertNotEmpty($rows, "Reference table {$table} must be replicated (present in pg_dist_partition).");
         }
     }
 
@@ -120,12 +194,14 @@ class DistributedSchemaTest extends TestCase
                     return (int) ($row->notnull ?? 1) === 0;
                 }
             }
+
             return false;
         }
         $rows = DB::select(
-            "SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?",
+            'SELECT is_nullable FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?',
             [$table, $column]
         );
+
         return count($rows) > 0 && $rows[0]->is_nullable === 'YES';
     }
 
@@ -137,9 +213,11 @@ class DistributedSchemaTest extends TestCase
             foreach ($rows as $row) {
                 if ($row->origin === 'pk') {
                     $idxRows = DB::select("PRAGMA index_xinfo('{$row->name}')");
+
                     return array_map(fn ($r) => $r->name, array_filter($idxRows, fn ($r) => $r->key));
                 }
             }
+
             return [];
         }
         $rows = DB::select(
@@ -149,6 +227,7 @@ class DistributedSchemaTest extends TestCase
             ORDER BY kcu.ordinal_position",
             [$table]
         );
+
         return array_map(fn ($r) => $r->column_name, $rows);
     }
 
@@ -162,12 +241,14 @@ class DistributedSchemaTest extends TestCase
                     return true;
                 }
             }
+
             return false;
         }
         $rows = DB::select(
-            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?",
+            'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?',
             [$table, $index]
         );
+
         return count($rows) > 0;
     }
 }

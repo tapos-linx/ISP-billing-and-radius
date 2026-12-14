@@ -69,16 +69,16 @@ return new class extends Migration
         // 4. Invoices Pro-Rata & PDF Columns
         if (Schema::hasTable('invoices')) {
             Schema::table('invoices', function (Blueprint $table) {
-            if (! Schema::hasColumn('invoices', 'is_prorata')) {
-                $table->boolean('is_prorata')->default(false);
-            }
-            if (! Schema::hasColumn('invoices', 'prorata_days')) {
-                $table->unsignedInteger('prorata_days')->nullable();
-            }
-            if (! Schema::hasColumn('invoices', 'pdf_path')) {
-                $table->string('pdf_path', 255)->nullable();
-            }
-        });
+                if (! Schema::hasColumn('invoices', 'is_prorata')) {
+                    $table->boolean('is_prorata')->default(false);
+                }
+                if (! Schema::hasColumn('invoices', 'prorata_days')) {
+                    $table->unsignedInteger('prorata_days')->nullable();
+                }
+                if (! Schema::hasColumn('invoices', 'pdf_path')) {
+                    $table->string('pdf_path', 255)->nullable();
+                }
+            });
         }
 
         // 5. Credit Notes

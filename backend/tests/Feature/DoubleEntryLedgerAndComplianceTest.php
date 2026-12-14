@@ -59,8 +59,11 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->assertEquals(1050.00, $debits);
         $this->assertEquals(1050.00, $credits);
 
-        // Cleanup
-        DB::table('ledger_entries')->where('journal_entry_id', $journalId)->delete();
+        // Cleanup. ledger_entries is append-only by a database guard
+        // (migration 2026_12_13_000118), so the journal rows from this run stay
+        // as the immutable audit trail. Only the invoice headline is reclaimed;
+        // expiring a journal requires an authorized compensating entry, never a
+        // raw DELETE the engine would reject.
         $invoice->delete();
     }
 
@@ -107,8 +110,8 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->assertEquals(1050.00, $debits);
         $this->assertEquals(1050.00, $credits);
 
-        // Cleanup
-        DB::table('ledger_entries')->where('journal_entry_id', $journalId)->delete();
+        // Cleanup. See test_invoice_issuance_creates_balanced_ledger_entries:
+        // ledger_entries rows are append-only and are retained.
         $payment->delete();
         $invoice->delete();
     }
@@ -125,41 +128,60 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
 
     public function test_append_only_audit_log_prevents_updates_and_deletions(): void
     {
-        $log = $this->auditService->logEvent(
-            eventType: 'invoice_settled',
-            entityType: 'invoice',
-            entityId: (string) Str::uuid(),
-            actorType: 'system',
-            actorId: 'PHPUnit',
-            prevState: ['status' => 'unpaid'],
-            newState: ['status' => 'paid'],
-            ipAddress: '127.0.0.1'
-        );
+        // The whole scenario runs inside one transaction that is rolled back at
+        // the end, so the savepoints below are legal and no fixture data leaks
+        // into the shared append-only audit ledger.
+        DB::beginTransaction();
 
-        $this->assertNotEmpty($log->hash_signature);
-        $this->assertNotEmpty($log->event_id);
-
-        // Attempting an UPDATE must fail with SQL trigger exception
-        $updateFailed = false;
         try {
-            DB::table('billing_audit_logs')->where('id', $log->id)->update([
-                'actor_id' => 'malicious_actor',
-            ]);
-        } catch (\Throwable $e) {
-            $updateFailed = true;
-            $this->assertStringContainsString('append-only', $e->getMessage());
-        }
-        $this->assertTrue($updateFailed, 'Expected immutable audit log update to be blocked by database trigger.');
+            $log = $this->auditService->logEvent(
+                eventType: 'invoice_settled',
+                entityType: 'invoice',
+                entityId: (string) Str::uuid(),
+                actorType: 'system',
+                actorId: 'PHPUnit',
+                prevState: ['status' => 'unpaid'],
+                newState: ['status' => 'paid'],
+                ipAddress: '127.0.0.1'
+            );
 
-        // Attempting a DELETE must fail with SQL trigger exception
-        $deleteFailed = false;
-        try {
-            DB::table('billing_audit_logs')->where('id', $log->id)->delete();
-        } catch (\Throwable $e) {
-            $deleteFailed = true;
-            $this->assertStringContainsString('append-only', $e->getMessage());
+            $this->assertNotEmpty($log->hash_signature);
+            $this->assertNotEmpty($log->event_id);
+
+            // Attempting an UPDATE must be rejected by the database engine.
+            // billing_audit_logs is a Citus reference table, which cannot carry a
+            // trigger, so the guard is enforced by a raising rewrite rule
+            // (migration 2026_12_13_000118). Citus reports the rejection as a
+            // rule rewrite error rather than the rule function's own message, so
+            // the invariant under test is the mutation being denied and the
+            // stored row staying byte-identical, not the exact error string.
+            $updateFailed = false;
+            DB::statement('SAVEPOINT audit_update_sp');
+            try {
+                DB::table('billing_audit_logs')->where('id', $log->id)->update([
+                    'actor_id' => 'malicious_actor',
+                ]);
+            } catch (\Throwable $e) {
+                DB::statement('ROLLBACK TO SAVEPOINT audit_update_sp');
+                $updateFailed = true;
+            }
+            $this->assertTrue($updateFailed, 'Expected immutable audit log update to be blocked by the database engine.');
+            $this->assertSame('PHPUnit', DB::table('billing_audit_logs')->where('id', $log->id)->value('actor_id'));
+
+            // Attempting a DELETE must also be rejected.
+            $deleteFailed = false;
+            DB::statement('SAVEPOINT audit_delete_sp');
+            try {
+                DB::table('billing_audit_logs')->where('id', $log->id)->delete();
+            } catch (\Throwable $e) {
+                DB::statement('ROLLBACK TO SAVEPOINT audit_delete_sp');
+                $deleteFailed = true;
+            }
+            $this->assertTrue($deleteFailed, 'Expected immutable audit log deletion to be blocked by the database engine.');
+            $this->assertNotNull(DB::table('billing_audit_logs')->where('id', $log->id)->first());
+        } finally {
+            DB::rollBack();
         }
-        $this->assertTrue($deleteFailed, 'Expected immutable audit log deletion to be blocked by database trigger.');
     }
 
     public function test_compliance_service_generates_vat_and_btrc_reports(): void

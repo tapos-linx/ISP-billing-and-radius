@@ -24,8 +24,8 @@ use Illuminate\Support\Carbon;
  */
 class Tariff extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'tariffs';
 

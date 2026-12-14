@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Jobs\ProcessAutoPayJob;
+use App\Jobs\RestoreSubscriberOnPaymentJob;
 use App\Jobs\SendSmsNotificationJob;
 use App\Mail\InvoiceGeneratedMail;
 use App\Models\Invoice;
@@ -15,11 +16,14 @@ use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Pdf\PdfInvoiceService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
+use App\Services\Rbac\RbacService;
 use App\Services\Sms\MockSmsDriver;
 use App\Services\Sms\SmsService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -27,6 +31,18 @@ use Tests\TestCase;
  */
 class CommunicationsAndCardPaymentsTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // /api/v1/payments/card/initiate requires a Bearer API token; SuperAdmin
+        // passes both auth.token and every permission middleware. The IPN /
+        // webhook routes are public gateway callbacks and ignore the header.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
+    }
+
     public function test_mushak_6_3_pdf_generation_and_email_rendering(): void
     {
         $subId = (string) Str::uuid();
@@ -94,8 +110,37 @@ class CommunicationsAndCardPaymentsTest extends TestCase
         $this->assertCount(3, MockSmsDriver::$sentMessages);
     }
 
+    /**
+     * The hardened IPN route (/api/v1/sslcommerz/ipn) requires a valid
+     * verify_sign HMAC plus replay-protection headers.
+     */
+    private string $sslCommerzWebhookSecret = 'sslcommerz_test_secret_2026';
+
+    private function signSslCommerzPayload(array $payload): array
+    {
+        $payload['verify_sign'] = hash_hmac(
+            'sha256',
+            json_encode($payload, JSON_THROW_ON_ERROR),
+            $this->sslCommerzWebhookSecret
+        );
+
+        return $payload;
+    }
+
+    private function webhookReplayHeaders(): array
+    {
+        return [
+            'X-Webhook-Timestamp' => (string) time(),
+            'X-Webhook-Nonce' => 'nonce_'.bin2hex(random_bytes(8)),
+        ];
+    }
+
     public function test_sslcommerz_payment_initiation_and_ipn_settlement(): void
     {
+        config(['services.sslcommerz.webhook_secret' => $this->sslCommerzWebhookSecret]);
+        // Settlement dispatch runs on the sync queue in tests; assert on the
+        // controller's own DB effects instead of executing the unblock job.
+        Queue::fake([RestoreSubscriberOnPaymentJob::class]);
         $subId = (string) Str::uuid();
         $invId = (string) Str::uuid();
 
@@ -134,18 +179,18 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.gateway', 'sslcommerz');
 
-        // 2. IPN Webhook
-        $tranId = 'SSLC_TEST_'.time();
-        $ipnPayload = [
+        // 2. IPN Webhook (public callback route, signed + replay-protected)
+        $tranId = 'SSLC_TEST_'.time().'_'.Str::random(6);
+        $ipnPayload = $this->signSslCommerzPayload([
             'tran_id' => $tranId,
             'val_id' => 'VAL_'.time(),
             'amount' => 800.00,
             'status' => 'VALIDATED',
             'value_a' => $invId,
             'value_b' => $subId,
-        ];
+        ]);
 
-        $ipnResponse = $this->postJson('/api/v1/payments/card/sslcommerz/ipn', $ipnPayload);
+        $ipnResponse = $this->postJson('/api/v1/sslcommerz/ipn', $ipnPayload, $this->webhookReplayHeaders());
         $ipnResponse->assertStatus(200)
             ->assertJsonPath('status', 'success');
 
@@ -157,8 +202,8 @@ class CommunicationsAndCardPaymentsTest extends TestCase
         $this->assertEquals('active', $sub->status);
         $this->assertTrue($sub->expires_at->isFuture());
 
-        // 3. Test Redis SETNX replay idempotency
-        $dupResponse = $this->postJson('/api/v1/payments/card/sslcommerz/ipn', $ipnPayload);
+        // 3. Test Redis SETNX replay idempotency (fresh nonce, same tran_id)
+        $dupResponse = $this->postJson('/api/v1/sslcommerz/ipn', $ipnPayload, $this->webhookReplayHeaders());
         $dupResponse->assertStatus(409)
             ->assertJsonPath('status', 'duplicate_ignored');
     }
@@ -203,8 +248,8 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.gateway', 'stripe');
 
-        // 2. Webhook
-        $eventId = 'evt_test_'.time();
+        // 2. Webhook (public callback route)
+        $eventId = 'evt_test_'.time().'_'.Str::random(6);
         $webhookPayload = [
             'id' => $eventId,
             'type' => 'checkout.session.completed',
@@ -221,7 +266,7 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             ],
         ];
 
-        $webhookResponse = $this->postJson('/api/v1/payments/card/stripe/webhook', $webhookPayload);
+        $webhookResponse = $this->postJson('/api/v1/stripe/webhook', $webhookPayload);
         $webhookResponse->assertStatus(200)
             ->assertJsonPath('status', 'success');
 
@@ -230,7 +275,7 @@ class CommunicationsAndCardPaymentsTest extends TestCase
         $this->assertEquals('paid', $invoice->status);
 
         // 3. Test duplicate idempotency
-        $dupResponse = $this->postJson('/api/v1/payments/card/stripe/webhook', $webhookPayload);
+        $dupResponse = $this->postJson('/api/v1/stripe/webhook', $webhookPayload);
         $dupResponse->assertStatus(409)
             ->assertJsonPath('status', 'duplicate_ignored');
     }

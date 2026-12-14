@@ -6,17 +6,22 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * P1-10: Carrier Grade NAT (CGNAT) Port Block Allocation & IPDR Binding Model
+ *
+ * @property Carbon|null $released_at
+ * @property Carbon|null $allocated_at
+ * @property Carbon|null $retained_until
  */
 class CgnatBinding extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'cgnat_bindings';
 
@@ -56,5 +61,10 @@ class CgnatBinding extends Model
     public function subscriber(): BelongsTo
     {
         return $this->belongsTo(Subscriber::class, 'subscriber_id', 'subscriber_id');
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class, 'tenant_id');
     }
 }

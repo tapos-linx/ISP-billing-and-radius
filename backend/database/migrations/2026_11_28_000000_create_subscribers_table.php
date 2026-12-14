@@ -16,10 +16,11 @@ return new class extends Migration
         // 1. Subscribers table - Citus 128-shard distributed table (matching infra schema)
         if (! Schema::hasTable('subscribers')) {
             Schema::create('subscribers', function (Blueprint $table) {
-                $table->uuid('subscriber_id')->primary();
+                $table->string('subscriber_id')->primary();
                 $table->unsignedInteger('tenant_id')->default(1)->index();
                 $table->unsignedInteger('tariff_id')->nullable()->index();
-                $table->string('username', 64)->unique();
+                $table->string('username', 64);
+                $table->unique(['subscriber_id', 'username']);
                 $table->string('mac_address', 17)->nullable()->index();
                 $table->unsignedInteger('vlan_id')->nullable();
                 $table->string('bandwidth_profile', 64)->nullable();
@@ -157,10 +158,11 @@ return new class extends Migration
             });
         }
 
-        // 10. radacct table - distributed by tenant_id (256 shards for high-volume accounting)
+        // 10. radacct table - distributed by subscriber_id (128 shards), co-located with subscribers
         if (! Schema::hasTable('radacct')) {
             Schema::create('radacct', function (Blueprint $table) {
                 $table->bigIncrements('radacctid');
+                $table->uuid('subscriber_id')->index();
                 $table->string('acctsessionid', 64)->index();
                 $table->string('acctuniqueid', 32)->index();
                 $table->string('username', 64)->index();
@@ -190,6 +192,7 @@ return new class extends Migration
                 // Composite indices for high-performance queries
                 $table->index(['username', 'acctstarttime']);
                 $table->index(['tenant_id', 'acctstarttime']);
+                $table->index(['subscriber_id', 'acctstarttime']);
             });
         }
     }

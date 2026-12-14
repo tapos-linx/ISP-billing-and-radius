@@ -8,8 +8,10 @@ use App\Models\NetworkDevice;
 use App\Models\Olt;
 use App\Models\Subscriber;
 use App\Services\Ipam\IpamService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -17,6 +19,14 @@ use Tests\TestCase;
  */
 class NetworkOperationsAndIpamTest extends TestCase
 {
+    use AuthenticatesApiUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
+    }
+
     public function test_mikrotik_sessions_and_minio_backup(): void
     {
         // 1. Read sessions
@@ -59,8 +69,11 @@ class NetworkOperationsAndIpamTest extends TestCase
             'created_at' => Carbon::now(),
         ]);
 
-        // 1. Auto-find
-        $discoverResponse = $this->getJson("/api/v1/network/olts/{$oltId}/autofind");
+        // 1. Auto-find (route enforces role:NocEngineer, override just for this request)
+        $discoverResponse = $this->getJson(
+            "/api/v1/network/olts/{$oltId}/autofind",
+            $this->apiAuthHeaders(RbacService::ROLE_NOC_ENGINEER)
+        );
         $discoverResponse->assertStatus(200)
             ->assertJsonPath('status', 'success');
         $this->assertGreaterThan(0, $discoverResponse->json('discovered_count'));
@@ -100,7 +113,7 @@ class NetworkOperationsAndIpamTest extends TestCase
             'created_at' => Carbon::now(),
         ]);
 
-        $pollResponse = $this->getJson('/api/v1/network/devices/poll');
+        $pollResponse = $this->getJson('/api/v1/devices/poll');
         $pollResponse->assertStatus(200)
             ->assertJsonPath('status', 'success');
         $this->assertGreaterThanOrEqual(1, $pollResponse->json('summary.total'));

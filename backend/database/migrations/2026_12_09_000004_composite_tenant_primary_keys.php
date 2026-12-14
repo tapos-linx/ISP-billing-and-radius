@@ -15,7 +15,7 @@ final class CompositeTenantPrimaryKeys extends Migration
         'radcheck' => ['tenant_id', 'subscriber_id', 'id'],
         'radreply' => ['tenant_id', 'subscriber_id', 'id'],
         'payments' => ['tenant_id', 'payment_id'],
-        'radacct' => ['tenant_id', 'radacctid'],
+        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
     ];
 
     public const COMPOSITE_UNIQUE_TABLES = [
@@ -26,7 +26,7 @@ final class CompositeTenantPrimaryKeys extends Migration
 
     public const AUTOINCREMENT_UNIQUE_TABLES = [
         'payments' => 'payment_id',
-        'radacct' => 'radacctid',
+        'radacct' => ['tenant_id', 'subscriber_id', 'radacctid'],
         'nas' => 'id',
         'tariffs' => 'tariff_id',
     ];
@@ -37,6 +37,7 @@ final class CompositeTenantPrimaryKeys extends Migration
 
         if ($driver === 'sqlite') {
             $this->applyCompositeConstraints();
+
             return;
         }
 
@@ -65,7 +66,8 @@ final class CompositeTenantPrimaryKeys extends Migration
                 if (! Schema::hasTable($table)) {
                     continue;
                 }
-                $name = $table.'_tenant_id_'.$idColumn.'_unique';
+                $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
+                $name = $table.'_'.implode('_', $columns).'_unique';
                 if ($this->indexExists($table, $name)) {
                     DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
                 }
@@ -83,10 +85,11 @@ final class CompositeTenantPrimaryKeys extends Migration
                 if (! Schema::hasTable($table)) {
                     continue;
                 }
-                Schema::table($table, function (Blueprint $table) use ($columns): void {
+                Schema::table($table, function (Blueprint $table): void {
                     $table->dropPrimary();
                 });
             }
+
             return;
         }
 
@@ -104,7 +107,8 @@ final class CompositeTenantPrimaryKeys extends Migration
             if ($this->isTableDistributed($table)) {
                 continue;
             }
-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
+            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
+            $name = $table.'_'.implode('_', $columns).'_unique';
             if ($this->indexExists($table, $name)) {
                 DB::statement('ALTER TABLE '.$table.' DROP CONSTRAINT IF EXISTS '.$name);
             }
@@ -151,6 +155,7 @@ final class CompositeTenantPrimaryKeys extends Migration
         if (! in_array('tenant_id', $pk, true)) {
             return false;
         }
+
         return $this->indexExists('subscribers', 'subscribers_tenant_id_username_unique');
     }
 
@@ -203,15 +208,13 @@ final class CompositeTenantPrimaryKeys extends Migration
             if ($this->isTableDistributed($table)) {
                 continue;
             }
-            if (! $this->isTableDistributed($table)) {
-                $this->ensureTenantIdNotNull($table);
-            }
-            $name = $table.'_tenant_id_'.$idColumn.'_unique';
+            $columns = is_array($idColumn) ? $idColumn : ['tenant_id', $idColumn];
+            $name = $table.'_'.implode('_', $columns).'_unique';
             if ($this->indexExists($table, $name)) {
                 continue;
             }
-            Schema::table($table, function (Blueprint $table) use ($idColumn): void {
-                $table->unique(['tenant_id', $idColumn]);
+            Schema::table($table, function (Blueprint $table) use ($columns): void {
+                $table->unique($columns);
             });
         }
     }
@@ -256,9 +259,11 @@ final class CompositeTenantPrimaryKeys extends Migration
             foreach ($rows as $row) {
                 if ($row->origin === 'pk') {
                     $idxRows = DB::select("PRAGMA index_xinfo('{$row->name}')");
+
                     return array_map(fn ($r) => $r->name, array_filter($idxRows, fn ($r) => $r->key));
                 }
             }
+
             return [];
         }
         $rows = DB::select(
@@ -268,6 +273,7 @@ final class CompositeTenantPrimaryKeys extends Migration
             ORDER BY kcu.ordinal_position",
             [$table]
         );
+
         return array_map(fn ($r) => $r->column_name, $rows);
     }
 
@@ -281,20 +287,23 @@ final class CompositeTenantPrimaryKeys extends Migration
                     return true;
                 }
             }
+
             return false;
         }
         $rows = DB::select(
-            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?",
+            'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ? AND indexname = ?',
             [$table, $name]
         );
+
         return count($rows) > 0;
     }
 
     protected function isTableDistributed(string $table): bool
     {
-        $rows = DB::select("SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = ?::regclass", [$table]);
+        $rows = DB::select('SELECT count(*) AS c FROM pg_dist_shard WHERE logicalrelid = ?::regclass', [$table]);
+
         return (int) ($rows[0]->c ?? 0) > 0;
     }
 }
 
-return new CompositeTenantPrimaryKeys();
+return new CompositeTenantPrimaryKeys;

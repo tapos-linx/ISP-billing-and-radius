@@ -8,9 +8,11 @@ use App\Models\HotspotProfile;
 use App\Models\HotspotVoucher;
 use App\Models\Promotion;
 use App\Models\Tariff;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
@@ -18,11 +20,18 @@ use Tests\TestCase;
  */
 class CommercialAndResellerTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        // /api/v1/crm/*, /api/v1/compliance/ecaf/*, /api/v1/reseller/*,
+        // /api/v1/self-care/* and /api/v1/hotspot/* require a Bearer API
+        // token; SuperAdmin passes auth.token, the role:ResellerAgent group
+        // and every permission middleware.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
     public function test_lead_sales_pipeline_feasibility_quote_and_conversion(): void

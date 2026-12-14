@@ -28,8 +28,8 @@ use Illuminate\Support\Carbon;
  */
 class CreditNote extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'credit_notes';
 

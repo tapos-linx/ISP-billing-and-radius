@@ -116,9 +116,15 @@ class AuditChainVerificationService
 
     /**
      * Test / audit simulation helper to append a forged audit log with a broken chain pointer.
+     *
+     * @throws \RuntimeException if not running in testing environment
      */
     public function insertForgedRecord(string $brokenPrevHash, string $forgedHash): BillingAuditLog
     {
+        if (! app()->environment('testing')) {
+            throw new \RuntimeException('insertForgedRecord is only available in testing environment');
+        }
+
         return BillingAuditLog::create([
             'event_id' => (string) Str::uuid(),
             'event_type' => 'forged.audit_entry',

@@ -1,0 +1,46 @@
+Stage 05 - OltDevice Filament Resource Implementation
+========================================================
+
+PHP Syntax Check: PASSED
+  - backend/app/Models/OltDevice.php
+  - backend/app/Filament/Resources/OltDeviceResource.php
+  - backend/tests/Feature/Filament/OltDeviceResourceTest.php
+
+Pint Formatting Check: NOT AVAILABLE (pint not installed in environment)
+  - Manual review recommended
+
+Files Created:
+  1. backend/app/Models/OltDevice.php
+     - New model for OLT device management
+     - Uses BelongsToTenant concern and TenantScope
+     - Table: olt_devices, primary key: olt_device_id
+     - Relationship: hasMany Onu
+
+  2. backend/app/Filament/Resources/OltDeviceResource.php
+     - Filament v3 Resource for OltDevice
+     - Tenant-scoped query via getEloquentQuery()
+     - RBAC authorization: SuperAdmin-only for all CRUD operations
+     - Form schema: olt_device_id, olt_id, name, vendor, ip_address,
+       snmp_community, management_port, auth_user, auth_secret, status
+     - Table columns: olt_device_id, olt.name, name, vendor, ip_address,
+       status, created_at
+     - Filters: vendor, status, tenant_id
+     - Actions: view_onus, Edit, Delete
+     - getPages: List, Create, Edit, View
+
+  3. backend/Filament/Resources/OltDeviceResource/Pages/ListOltDevices.php
+  4. backend/Filament/Resources/OltDeviceResource/Pages/CreateOltDevice.php
+  5. backend/Filament/Resources/OltDeviceResource/Pages/EditOltDevice.php
+  6. backend/Filament/Resources/OltDeviceResource/Pages/ViewOltDevice.php
+
+  7. backend/tests/Feature/Filament/OltDeviceResourceTest.php
+     - test_policies_are_registered_and_consulted_via_gate
+     - test_olt_device_resource_restricted_to_superadmin
+     - test_cross_tenant_olt_device_access_blocked
+
+Summary:
+Closed the Filament GUI gap for OltDevice with a single bounded batch.
+All files follow project conventions (TenantScope, BelongsToTenant, RBAC
+via RbacService, declare(strict_types=1), Pint‑compatible style).
+No other domains were edited. Tenant isolation and SuperAdmin-only
+authorization are enforced server-side.

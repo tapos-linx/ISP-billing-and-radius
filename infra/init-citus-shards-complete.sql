@@ -8,6 +8,25 @@ CREATE EXTENSION IF NOT EXISTS citus;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- -----------------------------------------------------------------------------
+-- Citus Worker Node Registration (Idempotent/Guarded)
+-- Must run on coordinator BEFORE distributing tables.
+-- -----------------------------------------------------------------------------
+DO $$
+DECLARE
+    worker_count INT;
+BEGIN
+    SELECT count(*) INTO worker_count
+    FROM pg_dist_node
+    WHERE nodename IN ('citus_worker_1', 'citus_worker_2')
+      AND nodeport = 5432
+      AND nodetype = 'w';
+    IF worker_count = 0 THEN
+        PERFORM citus_add_node('citus_worker_1', 5432);
+        PERFORM citus_add_node('citus_worker_2', 5432);
+    END IF;
+END $$;
+
+-- -----------------------------------------------------------------------------
 -- 1. Reference Tables (Replicated to All Citus Worker Nodes for Fast Joins)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS tariffs (
@@ -191,6 +210,7 @@ SELECT create_distributed_table('ont_devices', 'subscriber_id', colocate_with :=
 
 -- -----------------------------------------------------------------------------
 -- 3. Distributed RADIUS Accounting Table (128 Shards, Co-located with subscribers)
+-- Distribution key: subscriber_id (prevents hot-tenant shard skew).
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS radacct (
     radacctid BIGSERIAL,

@@ -5,19 +5,10 @@ local.properties
 /vendor/
 node_modules/
 backend/node_modules/
-/storage/*.key
-*.log
 .DS_Store
-
 infra/.env
 *.pem
 infra/aws/staging_instance.json
-
-# Docker & local secrets
-secrets/
-infra/secrets/
-*.key
-*.secret
 
 # Dynamic backups
 backups/
@@ -40,11 +31,6 @@ backend/storage/framework/sessions/*
 backend/storage/framework/views/*
 !backend/storage/framework/**/.gitignore
 
-backend/storage/framework/cache/*
-backend/storage/framework/sessions/*
-backend/storage/framework/views/*
-!backend/storage/framework/**/.gitignore
-
 .venv_copilot/
 .gradle/
 build/
@@ -56,3 +42,7 @@ infra/.env
 backend/.env
 backend/storage/
 docker-compose.override.yml
+.freellmapi-*.txt
+# ATL skills and temp files
+.atl/
+*.tmp

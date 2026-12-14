@@ -1,0 +1,32 @@
+=== PHPStan (configured scope) ===
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors                                                                 
+
+exit=0
+
+=== PHPUnit DistributedSchemaTest ===
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+.....                                                               5 / 5 (100%)
+
+Time: 00:00.681, Memory: 44.50 MB
+
+OK (5 tests, 59 assertions)
+exit=0
+
+=== PHPUnit RedisQueueTenantLifecycleTest ===
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+...                                                                 3 / 3 (100%)
+
+Time: 00:10.876, Memory: 56.50 MB
+
+OK (3 tests, 12 assertions)
+exit=0

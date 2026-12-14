@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class DialPlanRate extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'dial_plan_rates';
 

@@ -23,7 +23,7 @@ class RouterOsApiServiceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('NAS router not found');
 
-        (new RouterOsApiService())->getActivePppoeSessions(999999);
+        (new RouterOsApiService)->getActivePppoeSessions(999999);
     }
 
     public function test_mock_mode_gates_live_router_calls(): void

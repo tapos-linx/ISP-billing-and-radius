@@ -24,7 +24,7 @@ class HotspotVoucherService
         int $tenantId,
         string $batchId,
         int $count,
-        int $profileId,
+        string $profileId,
         ?float $customPrice = null
     ): array {
         $profile = HotspotProfile::withoutGlobalScopes()->findOrFail($profileId);

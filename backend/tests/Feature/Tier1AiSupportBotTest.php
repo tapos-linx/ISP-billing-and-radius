@@ -9,14 +9,26 @@ use App\Models\NetworkAlarm;
 use App\Models\Onu;
 use App\Models\Subscriber;
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Rbac\RbacService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Mockery;
+use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 class Tier1AiSupportBotTest extends TestCase
 {
+    use AuthenticatesApiUsers;
     use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // /api/v1/support/bot/query requires a Bearer API token; SuperAdmin
+        // passes both auth.token and every permission middleware.
+        $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
+    }
 
     protected function tearDown(): void
     {

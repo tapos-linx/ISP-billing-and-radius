@@ -8,27 +8,36 @@ use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Contracts\Billing\ProrataCalculatorInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Payments\WebhookIdempotencyInterface;
+use App\Models\CgnatBinding;
+use App\Models\HotspotVoucher;
+use App\Models\Invoice;
+use App\Models\Nas;
+use App\Models\OltDevice;
+use App\Models\Payment;
+use App\Models\Subscriber;
+use App\Models\Tenant;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Models\WebhookSubscription;
+use App\Policies\CgnatBindingPolicy;
+use App\Policies\InvoicePolicy;
+use App\Policies\NasPolicy;
+use App\Policies\OltDevicePolicy;
+use App\Policies\PaymentPolicy;
+use App\Policies\SubscriberPolicy;
+use App\Policies\TenantPolicy;
+use App\Policies\TicketPolicy;
+use App\Policies\UserPolicy;
+use App\Policies\VoucherPolicy;
+use App\Policies\WebhookSubscriptionPolicy;
 use App\Services\Billing\DunningStateMachine;
 use App\Services\Billing\ProrataCalculator;
 use App\Services\Notifications\NotificationDispatcher;
 use App\Services\Payments\WebhookIdempotencyService;
 use App\Services\Tenant\TenantContext;
-use Illuminate\Support\Facades\Gate;
-use App\Services\Rbac\RbacService;
-use App\Policies\UserPolicy;
-use App\Policies\TenantPolicy;
-use App\Policies\SubscriberPolicy;
-use App\Policies\PaymentPolicy;
-use App\Policies\NasPolicy;
-use App\Policies\InvoicePolicy;
-use App\Models\User;
-use App\Models\Tenant;
-use App\Models\Subscriber;
-use App\Models\Payment;
-use App\Models\Nas;
-use App\Models\Invoice;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -87,9 +96,9 @@ final class AppServiceProvider extends ServiceProvider
         // P0-07: Fail-fast in production when required cryptographic keys are missing/insecure.
         if (app()->environment('production')) {
             $required = [
-                'APP_KEY'             => env('APP_KEY'),
-                'RADIUS_SECRET'       => env('RADIUS_SECRET'),
-                'MFS_WEBHOOK_HMAC_KEY'=> env('MFS_WEBHOOK_HMAC_KEY'),
+                'APP_KEY' => config('app.key'),
+                'RADIUS_SECRET' => config('radius.secret'),
+                'MFS_WEBHOOK_HMAC_KEY' => config('mfs_webhook.hmac_key'),
             ];
             $missing = array_filter(
                 $required,
@@ -100,7 +109,7 @@ final class AppServiceProvider extends ServiceProvider
                     'P0-07: Required cryptographic keys are not set: '.implode(', ', array_keys($missing))
                 );
             }
-            if (filter_var((string) env('SESSION_ENCRYPT', 'false'), FILTER_VALIDATE_BOOLEAN) !== true) {
+            if (filter_var((string) config('session.encrypt', 'false'), FILTER_VALIDATE_BOOLEAN) !== true) {
                 throw new RuntimeException('P0-07: SESSION_ENCRYPT must be true in production.');
             }
         }
@@ -111,9 +120,13 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(Tenant::class, TenantPolicy::class);
         Gate::policy(Invoice::class, InvoicePolicy::class);
         Gate::policy(Nas::class, NasPolicy::class);
+        Gate::policy(OltDevice::class, OltDevicePolicy::class);
         Gate::policy(Subscriber::class, SubscriberPolicy::class);
+        Gate::policy(Ticket::class, TicketPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Payment::class, PaymentPolicy::class);
+        Gate::policy(HotspotVoucher::class, VoucherPolicy::class);
+        Gate::policy(CgnatBinding::class, CgnatBindingPolicy::class);
+        Gate::policy(WebhookSubscription::class, WebhookSubscriptionPolicy::class);
     }
-
 }

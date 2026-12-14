@@ -29,8 +29,8 @@ use Illuminate\Support\Carbon;
  */
 class Refund extends Model
 {
-    use HasFactory;
     use BelongsToTenant;
+    use HasFactory;
 
     protected $table = 'refunds';
 

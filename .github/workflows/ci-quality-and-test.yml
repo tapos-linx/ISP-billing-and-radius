@@ -2,7 +2,7 @@ name: CI Quality and Test
 
 on:
   push:
-    branches: [main, master, 'release/**']
+    branches: [main, master, 'release/**', 'audit/**']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
@@ -10,6 +10,12 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  APP_ENV: testing
+  APP_KEY: base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  RADIUS_SECRET: ci_test_radius_secret_2026_not_for_prod
+  MFS_WEBHOOK_HMAC_KEY: ci_test_mfs_hmac_key_2026_not_for_prod
 
 jobs:
   # ====================================================================
@@ -28,6 +34,11 @@ jobs:
           php-version: '8.3'
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, redis, bcmath, sockets, gd
           tools: composer:v2
+
+      - name: Ensure Laravel cache and storage directories exist
+        run: |
+          mkdir -p backend/bootstrap/cache backend/storage/framework/cache/data backend/storage/framework/sessions backend/storage/framework/views backend/storage/logs
+          chmod -R 775 backend/bootstrap/cache backend/storage
 
       - name: Install Composer Dependencies
         working-directory: backend
@@ -50,18 +61,18 @@ jobs:
     needs: [code-quality-and-static-analysis]
     services:
       postgres:
-        image: postgres:16-alpine
+        image: citusdata/citus:12.1
         env:
           POSTGRES_DB: isp_bss_oss
           POSTGRES_USER: isp_admin
-          POSTGRES_PASSWORD: ${DB_PASSWORD}
+          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U isp_admin -d isp_bss_oss"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
 
       redis:
         image: redis:7-alpine
@@ -72,14 +83,13 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
-          --maxmemory-policy noeviction
 
       clickhouse:
         image: clickhouse/clickhouse-server:24.3-alpine
         ports:
           - 8123:8123
         options: >-
-          --health-cmd "wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1"
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping || clickhouse-client --query 'SELECT 1' || exit 1"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
@@ -95,18 +105,14 @@ jobs:
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, redis, bcmath, sockets, gd
           tools: composer:v2
 
+      - name: Ensure Laravel cache and storage directories exist
+        run: |
+          mkdir -p backend/bootstrap/cache backend/storage/framework/cache/data backend/storage/framework/sessions backend/storage/framework/views backend/storage/logs
+          chmod -R 775 backend/bootstrap/cache backend/storage
+
       - name: Install Composer Dependencies
         working-directory: backend
         run: composer install --prefer-dist --no-progress --no-interaction
-
-      - name: Apply Base Carrier Schema
-        env:
-          PGPASSWORD: ${DB_PASSWORD}
-        run: |
-          for f in $(ls stage1/sql/*.sql | sort); do
-            echo "Applying schema file: $f"
-            psql -h 127.0.0.1 -U isp_admin -d isp_bss_oss -f "$f"
-          done
 
       - name: Run Database Migrations
         working-directory: backend
@@ -116,7 +122,7 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${DB_PASSWORD}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         run: php artisan migrate --force
 
       - name: Execute PHPUnit Test Suite
@@ -127,10 +133,11 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${DB_PASSWORD}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
-          REDIS_PASSWORD: ""
+          CLICKHOUSE_HOST: 127.0.0.1
+          CLICKHOUSE_PORT: 8123
         run: ./vendor/bin/phpunit --testdox
 
       - name: Execute Containerlab Virtual CHR Drill
@@ -141,7 +148,7 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${DB_PASSWORD}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""

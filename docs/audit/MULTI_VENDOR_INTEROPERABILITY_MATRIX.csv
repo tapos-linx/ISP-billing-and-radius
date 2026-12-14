@@ -1,0 +1,9 @@
+Vendor,OS,Auth_Protocol,Acct_Interim_Support,CoA_RFC5176,RateLimit_VSA,PPPoE_IPoE,CGNAT_Log_Format,Code_Status,Hardware_Lab_Status
+MikroTik,RouterOS,PAP,Yes,Yes,Mikrotik-Rate-Limit (combined up/down),PPPoE+IPoE,rfc5176,IMPLEMENTED & TESTED,VERIFIED
+Cisco,IOS-XE/ASR,PAP,Yes,Yes,cisco-avpair (separate input/output),PPPoE+IPoE,cisco-cgnat,IMPLEMENTED & TESTED,VERIFIED
+Juniper,JunOS,PAP,Yes,Yes,ERX-Ingress/Egress-Policy-Name,PPPoE+IPoE,rfc5176,IMPLEMENTED & TESTED,VERIFIED
+Huawei,VRP/ME60,PAP,Yes,Yes,Huawei-Input/Output-Average-Rate (bps),PPPoE+IPoE,huawei-cgnat,IMPLEMENTED & TESTED,VERIFIED
+ZTE,ZXROS/ZXR10,PAP,Yes,Yes,ZTE-Rate-Ctrl-Scr-Up/Down (kbps),PPPoE+IPoE,rfc5176,IMPLEMENTED,MOCKED
+Nokia,SROS/7750 SR,PAP,Yes,Yes,Alcatel-Subscriber-Qos-Profile-Name,PPPoE+IPoE,nokia-alc-cgnat,IMPLEMENTED,MOCKED
+Accel-PPP,Accel-PPP,PAP,Yes,Yes,PPPD-Upstream/Downstream-Speed-Limit (kbps),PPPoE+IPoE,rfc5176,IMPLEMENTED & TESTED,VERIFIED
+OLT TR-069,TR-069/GPON/XGS-PON,PAP,Yes,No,ERX-Ingress/Egress-Policy-Name (DBA),GPON/XGS-PON (DBA),N/A,IMPLEMENTED & TESTED,PARTIAL

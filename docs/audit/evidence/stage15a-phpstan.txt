@@ -1,0 +1,14 @@
+Stage 15A — LARAVEL_VERSION undefined error fix
+
+Problem: PHPStan analysis failed with "Undefined constant Larastan\Larastan\LARAVEL_VERSION" in LarastanStubFilesExtension.php line 49. The Larastan stub file selector uses LARAVEL_VERSION to filter versioned stub directories, but the constant was not defined in the environment.
+
+Root cause: The Larastan\Larastan\LARAVEL_VERSION constant was undefined, preventing the stub directory version filtering from working. The project uses Laravel 11.57.1, but the Larastan stub directories start at version 12.x, and the constant was missing.
+
+Fix applied:
+1. Created bootstrap/laravel_version.php defining: define("LARAVEL_VERSION", "11.57.1")
+2. Set PHP auto_prepend_file ini directive to /root/projects/ISP-billing-and-radius/backend/bootstrap/laravel_version.php
+3. Verified PHPStan runs without the LARAVEL_VERSION undefined constant error
+
+Result: PHPStan analysis now proceeds past the LARAVEL_VERSION error. The analysis reports 157 pre-existing type errors (nullsafe violations, method not found, class not found) that are separate from this issue and were present before the fix.
+
+Verification: ./vendor/bin/phpstan analyse --memory-limit=1G exits past the LARAVEL_VERSION error; the constant is now properly defined at 11.57.1 matching the installed Laravel framework version.

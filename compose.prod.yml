@@ -1,0 +1,397 @@
+version: '3.8'
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+  redis_password:
+    file: ./secrets/redis_password.txt
+  radius_secret:
+    file: ./secrets/radius_secret.txt
+  rabbitmq_password:
+    file: ./secrets/rabbitmq_password.txt
+
+services:
+  # ====================================================================
+  # PostgreSQL 16 Primary: WAL Replication & Partitioned radacct
+  # ====================================================================
+  postgres_primary:
+    image: postgres:16-alpine
+    container_name: isp_postgres_primary
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-isp_billing}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}
+    secrets:
+      - db_password
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+    ports:
+      - "${POSTGRES_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres
+          - postgres_primary
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-isp_billing}"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    command: >
+      postgres
+        -c wal_level=replica
+        -c max_wal_senders=10
+        -c max_replication_slots=10
+        -c hot_standby=on
+        -c shared_buffers=512MB
+        -c work_mem=32MB
+
+  # ====================================================================
+  # PostgreSQL 16 Replica: Streaming Replication Standby
+  # ====================================================================
+  postgres_replica:
+    image: postgres:16-alpine
+    container_name: isp_postgres_replica
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-isp_billing}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+    entrypoint: ["/bin/sh", "/tmp/scripts/replica-entrypoint.sh"]
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+    ports:
+      - "${POSTGRES_REPLICA_BIND_IP:-127.0.0.1}:${POSTGRES_REPLICA_PORT:-5433}:5432"
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres_replica
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-isp_billing}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ====================================================================
+  # Citus Master: Distributed PostgreSQL Coordinator
+  # ====================================================================
+  citus_master:
+    image: citusdata/citus:12.1.3-alpine
+    container_name: citus_master
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=16", "-c", "max_replication_slots=16"]
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
+      POSTGRES_USER: ${DB_USERNAME:-isp_admin}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    ports:
+      # P0-06: Citus strictly localhost; distinct host port (5435) to avoid collisions
+      - "${DB_BIND_IP:-127.0.0.1}:${DB_PORT:-5435}:5432"
+    networks:
+      - isp_internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-isp_admin} -d ${DB_DATABASE:-isp_bss_oss}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+
+  # ====================================================================
+  # Citus Worker 1: Distributed worker node
+  # ====================================================================
+  citus_worker_1:
+    image: citusdata/citus:12.1.3-alpine
+    container_name: citus_worker_1
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=16", "-c", "max_replication_slots=16"]
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
+      POSTGRES_USER: ${DB_USERNAME:-isp_admin}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    networks:
+      - isp_internal_net
+    restart: always
+
+  # ====================================================================
+  # Citus Worker 2: Distributed worker node
+  # ====================================================================
+  citus_worker_2:
+    image: citusdata/citus:12.1.3-alpine
+    container_name: citus_worker_2
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=16", "-c", "max_replication_slots=16"]
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
+      POSTGRES_USER: ${DB_USERNAME:-isp_admin}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    networks:
+      - isp_internal_net
+    restart: always
+
+  # ====================================================================
+  # Redis 7 Cluster: In-Memory Fast-Path & Queue Buffer
+  # ====================================================================
+  redis_cluster:
+    image: redis:7.2-alpine
+    container_name: redis_cluster
+    command: >
+      sh -c "
+        if [ -f /run/secrets/redis_password ]; then
+          AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d '\r\n')
+        else
+          AUTH_PASS=\"$${REDIS_PASSWORD}\"
+        fi
+        if [ -n \"$$AUTH_PASS\" ]; then
+          exec redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction --requirepass \"$$AUTH_PASS\"
+        else
+          exec redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction
+        fi
+      "
+    ports:
+      # P0-06: Redis strictly localhost; distinct host port (6381) to avoid collisions
+      - "${REDIS_BIND_IP:-127.0.0.1}:${REDIS_PORT:-6381}:6379"
+    secrets:
+      - redis_password
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: >
+        sh -c "
+          if [ -f /run/secrets/redis_password ]; then
+            redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+          elif [ -n \"$$REDIS_PASSWORD\" ]; then
+            redis-cli -a \"$$REDIS_PASSWORD\" ping
+          else
+            redis-cli ping
+          fi
+        "
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: always
+
+  # ====================================================================
+  # FreeRADIUS Node 1 (AAA Engine)
+  # ====================================================================
+  freeradius_1:
+    image: freeradius/freeradius-server:3.2.3-alpine
+    container_name: isp_freeradius_1
+    restart: always
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    secrets:
+      - radius_secret
+      - db_password
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+      redis_cluster:
+        condition: service_healthy
+    volumes:
+      - ./freeradius:/tmp/custom_raddb:ro
+      - ./secrets:/run/secrets:ro
+    entrypoint: ["/bin/sh", "/tmp/custom_raddb/entrypoint.sh"]
+    ports:
+      # P0-06: RADIUS/CoA bound to loopback only (was 0.0.0.0), distinct host ports to avoid collisions.
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1816}:1812/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1817}:1813/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3801}:3799/udp"
+    networks:
+      - isp_internal_net
+      - isp_external_net
+
+  # ====================================================================
+  # FreeRADIUS Load Balancer (HAProxy UDP & Stats)
+  # ====================================================================
+  freeradius_lb:
+    image: haproxy:2.8-alpine
+    container_name: isp_freeradius_lb
+    restart: always
+    volumes:
+      - ./stage1/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - freeradius_1
+    ports:
+      # P0-06: bind RADIUS/CoA to loopback only (no 0.0.0.0 exposure).
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1816}:1812/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1817}:1813/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3801}:3799/udp"
+      - "${HAPROXY_STATS_BIND_IP:-127.0.0.1}:8404:8404"
+    networks:
+      - isp_internal_net
+      - isp_external_net
+
+  # ====================================================================
+  # ClickHouse Server: Analytics & Telemetry Storage
+  # ====================================================================
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine
+    container_name: isp_clickhouse
+    ports:
+      # P0-06: HTTP bound to loopback only (was 0.0.0.0), distinct host port.
+      # TCP port 9001 mapped from host to avoid collision with MinIO data plane 9001.
+      - "${CLICKHOUSE_BIND_IP:-127.0.0.1}:${CLICKHOUSE_HTTP_PORT:-8124}:8123"
+      - "${CLICKHOUSE_BIND_IP:-127.0.0.1}:${CLICKHOUSE_TCP_PORT:-9001}:9000"
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-isp_telemetry}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - isp_internal_net
+      - isp_external_net
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8123/ping || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # ====================================================================
+  # MinIO S3 Object Storage (Local Encrypted Backups)
+  # ====================================================================
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: isp_minio
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+    volumes:
+      - minio_data:/data
+    ports:
+      # MinIO data plane mapped to host port 9002 to avoid collision with ClickHouse TCP 9001
+      - "${MINIO_BIND_IP:-127.0.0.1}:9002:9000"
+      # MinIO console on host port 9003
+      - "${MINIO_CONSOLE_BIND_IP:-127.0.0.1}:9003:9001"
+    networks:
+      - isp_internal_net
+
+  # ====================================================================
+  # RabbitMQ: Message broker for inter-service communication
+  # ====================================================================
+  rabbitmq:
+    image: rabbitmq:3.12-management-alpine
+    container_name: rabbitmq_broker
+    ports:
+      # Network restriction: RabbitMQ AMQP and management UI restricted to loopback
+      - "${RABBITMQ_BIND_IP:-127.0.0.1}:5672:5672"
+      - "${RABBITMQ_MGMT_BIND_IP:-127.0.0.1}:15672:15672"
+    secrets:
+      - rabbitmq_password
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-isp_rabbit}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    networks:
+      - isp_internal_net
+    restart: always
+
+  # ====================================================================
+  # PHP-FPM: Separated PHP-FPM process
+  # ====================================================================
+  php_fpm:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_php_fpm
+    expose:
+      - "9000"
+    volumes:
+      - ../backend:/var/www/html
+      - ./secrets:/run/secrets:ro
+
+  # ====================================================================
+  # Nginx: Separated Nginx process
+  # ====================================================================
+  nginx:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_nginx
+    command: nginx -g 'daemon off;'
+    ports:
+      # P0-06: bind app to loopback only (was 0.0.0.0), distinct host port.
+      - "${LARAVEL_BIND_IP:-127.0.0.1}:${LARAVEL_PORT:-8000}:8000"
+    volumes:
+      - ../backend:/var/www/html
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      - php_fpm
+    networks:
+      - isp_internal_net
+      - isp_external_net
+    restart: always
+
+  # ====================================================================
+  # Queue Worker: php artisan queue:work
+  # ====================================================================
+  queue_worker:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_queue_worker
+    command: >
+      sh -c "
+        php artisan queue:work --env=production --timeout=60 --tries=3 --backoff=2
+      "
+    volumes:
+      - ../backend:/var/www/html
+    depends_on:
+      - redis_cluster
+      - php_fpm
+      - rabbitmq
+    networks:
+      - isp_internal_net
+    restart: always
+
+  # ====================================================================
+  # Scheduler: php artisan schedule:work
+  # ====================================================================
+  scheduler:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_scheduler
+    command: >
+      sh -c "
+        php artisan schedule:work --env=production --sleep=3
+      "
+    volumes:
+      - ../backend:/var/www/html
+    depends_on:
+      - redis_cluster
+      - php_fpm
+    networks:
+      - isp_internal_net
+    restart: always
+
+networks:
+  isp_internal_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.250.10.0/24
+  isp_external_net:
+    driver: bridge
+
+volumes:
+  postgres_primary_data:
+  postgres_replica_data:
+  redis_data:
+  clickhouse_data:
+  minio_data:
