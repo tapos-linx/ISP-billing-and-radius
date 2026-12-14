@@ -275,18 +275,18 @@ final class MfsWebhookController extends Controller
             );
 
             // 5. Extend Subscriber Expiration & Activate Line (tenant-scoped)
-            $existingSub = DB::table('subscribers')
-                ->where('subscriber_id', $data['subscriber_id'])
+            $existingSub = Subscriber::where('subscriber_id', $data['subscriber_id'])
                 ->where('tenant_id', $tenantId)
                 ->first();
 
-            $baseTime = ($existingSub && $existingSub->expires_at && strtotime($existingSub->expires_at) > time())
-                ? strtotime($existingSub->expires_at)
+            $expiresAt = $existingSub ? ($existingSub->expires_at ?? null) : null;
+            $expiresAtStr = (string) $expiresAt;
+            $baseTime = ($expiresAt && strtotime($expiresAtStr) > time())
+                ? strtotime($expiresAtStr)
                 : time();
             $newExpiry = date('Y-m-d H:i:sP', $baseTime + (30 * 86400));
 
-            $updated = DB::table('subscribers')
-                ->where('subscriber_id', $data['subscriber_id'])
+            $updated = Subscriber::where('subscriber_id', $data['subscriber_id'])
                 ->where('tenant_id', $tenantId)
                 ->update([
                     'status' => 'active',
@@ -313,8 +313,7 @@ final class MfsWebhookController extends Controller
                 'created_at' => now(),
             ]);
 
-            return DB::table('subscribers')
-                ->where('subscriber_id', $data['subscriber_id'])
+            return Subscriber::where('subscriber_id', $data['subscriber_id'])
                 ->where('tenant_id', $tenantId)
                 ->first();
         });
@@ -351,17 +350,19 @@ final class MfsWebhookController extends Controller
 
             // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS
             $nas = DB::table('nas')->where('tenant_id', $tenantId)->first();
-            $nasIp = $nas ? $nas->nasname : '127.0.0.1';
+            $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
 
             $radiusSecret = null;
             if (file_exists('/run/secrets/radius_secret')) {
                 $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
             }
             if (empty($radiusSecret)) {
-                $radiusSecret = $nas ? $nas->secret : (string) config('services.radius.secret', '${RADIUS_SECRET}');
+                $radiusSecret = $nas
+                    ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
+                    : (string) config('services.radius.secret', '${RADIUS_SECRET}');
             }
 
-            $coaPort = $nas ? (int) $nas->coa_port : 3799;
+            $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
 
             try {
                 $this->radiusCoa->disconnectSession(
@@ -407,8 +408,7 @@ final class MfsWebhookController extends Controller
     private function resolveTenantId(string $invoiceId, string $subscriberId): ?int
     {
         // Try invoice first (most direct)
-        $invoice = DB::table('invoices')
-            ->where('invoice_id', $invoiceId)
+        $invoice = Invoice::where('invoice_id', $invoiceId)
             ->where('subscriber_id', $subscriberId)
             ->first(['tenant_id']);
 
@@ -417,14 +417,12 @@ final class MfsWebhookController extends Controller
         }
 
         // Fallback: subscriber direct lookup
-        $subscriber = DB::table('subscribers')
-            ->where('subscriber_id', $subscriberId)
+        $subscriber = Subscriber::where('subscriber_id', $subscriberId)
             ->first(['tenant_id']);
 
         if ($subscriber !== null) {
             // Verify invoice exists for this subscriber (even if tenant_id differs in invoice table)
-            $invoiceExists = DB::table('invoices')
-                ->where('invoice_id', $invoiceId)
+            $invoiceExists = Invoice::where('invoice_id', $invoiceId)
                 ->where('subscriber_id', $subscriberId)
                 ->exists();
 

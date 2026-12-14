@@ -34,7 +34,8 @@ class TotpService
         $hash = hash_hmac('sha1', $message, $secret, true);
         $offset = ord(substr($hash, -1)) & 0x0F;
         $binary = substr($hash, $offset, 4);
-        $value = unpack('N', $binary)[1] & 0x7FFFFFFF;
+        $unpacked = unpack('N', $binary);
+        $value = ($unpacked && isset($unpacked[1])) ? $unpacked[1] : 0;
 
         return str_pad((string) ($value % 10 ** self::OTP_LENGTH), self::OTP_LENGTH, '0', STR_PAD_LEFT);
     }

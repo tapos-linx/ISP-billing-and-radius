@@ -111,7 +111,7 @@ class TicketService
                 try {
                     Mail::to($subscriber->username.'@taposlinx.net')
                         ->send(new TicketUpdatedMail([
-                            'ticket_id' => $ticket->ticket_number,
+                            'ticket_id' => (string) $ticket->ticket_number,
                             'subject' => $ticket->subject,
                             'status' => $ticket->status,
                             'last_comment' => $comment,

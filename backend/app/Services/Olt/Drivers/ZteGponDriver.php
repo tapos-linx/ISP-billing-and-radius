@@ -34,12 +34,12 @@ class ZteGponDriver implements OltDriverInterface
             $onu->serial_number, $olt->name, $onu->pon_port, $onu->vlan_id
         ));
 
-        $onuIndex = $onu->onu_index ?: 1;
+        $onuIndex = (int) ($onu->onu_index ?: 1);
 
         return [
             'success' => true,
             'onu_index' => $onuIndex,
-            'pon_port' => $onu->pon_port,
+            'pon_port' => (string) $onu->pon_port,
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => 'provisioned',

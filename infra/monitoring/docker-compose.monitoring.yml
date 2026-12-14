@@ -1,7 +1,16 @@
+# ISP Billing & RADIUS Platform - Monitoring Stack
+# Prometheus, Grafana, Loki, and exporters for observability
+#
+# Usage:
+#   docker compose --profile monitoring up -d
+#   (Requires: --profile production or --profile staging enabled first)
+
+version: '3.8'
+
 services:
-  # ====================================================================
+  # ========================================================================
   # 1. Prometheus Server: Carrier SLA Metrics Engine
-  # ====================================================================
+  # ========================================================================
   prometheus:
     image: prom/prometheus:v2.54.1
     container_name: isp_prometheus
@@ -13,11 +22,13 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
-  # ====================================================================
+  # ========================================================================
   # 2. Grafana Dashboard & NOC Visualizer
-  # ====================================================================
+  # ========================================================================
   grafana:
     image: grafana/grafana:11.2.2
     container_name: isp_grafana
@@ -34,11 +45,13 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
-  # ====================================================================
+  # ========================================================================
   # 3. Grafana Loki: Centralized Log Aggregator
-  # ====================================================================
+  # ========================================================================
   loki:
     image: grafana/loki:2.9.8
     container_name: isp_loki
@@ -51,11 +64,13 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
-  # ====================================================================
+  # ========================================================================
   # 4. Promtail: Log Shipper & Tailer
-  # ====================================================================
+  # ========================================================================
   promtail:
     image: grafana/promtail:2.9.8
     container_name: isp_promtail
@@ -69,11 +84,13 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
-  # ====================================================================
+  # ========================================================================
   # 5. PostgreSQL / Citus Cluster Exporter
-  # ====================================================================
+  # ========================================================================
   postgres_exporter:
     image: prometheuscommunity/postgres-exporter:v0.15.0
     container_name: isp_postgres_exporter
@@ -84,11 +101,13 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
-  # ====================================================================
+  # ========================================================================
   # 6. Redis Cluster Exporter
-  # ====================================================================
+  # ========================================================================
   redis_exporter:
     image: oliver006/redis_exporter:latest
     container_name: isp_redis_exporter
@@ -100,13 +119,15 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
-  # ====================================================================
+  # ========================================================================
   # 7. FreeRADIUS Status Exporter
-  # ====================================================================
+  # ========================================================================
   freeradius_exporter:
-    image: esutwo/freeradius-exporter:latest
+    image: esutwo/freeradius-exporter:v1.2.0
     container_name: isp_freeradius_exporter
     command: ["--radius.address=freeradius_aaa:18121", "--radius.secret=${RADIUS_STATUS_SECRET:-adminsecret}"]
     ports:
@@ -114,15 +135,22 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - infra_isp_internal_net
+      - isp_internal_net
+    profiles:
+      - monitoring
 
 networks:
   monitoring_net:
     driver: bridge
-  infra_isp_internal_net:
+    name: monitoring_net
+    ipam:
+      config:
+        - subnet: 172.26.0.0/16
+  isp_internal_net:
     external: true
 
 volumes:
   loki_data:
+    name: loki_data
   isp_logs:
-
+    name: isp_logs

@@ -93,8 +93,16 @@ class DevicePollingService
         ];
     }
 
-    protected function pingHost(string $ip): array
+    protected function pingHost(?string $ip): array
     {
+        // Handle null IP gracefully
+        if ($ip === null) {
+            return [
+                'latency_ms' => 0.0,
+                'packet_loss' => 100.0,
+            ];
+        }
+
         // For testing/mocking or unreachable local loopbacks
         if ($ip === '127.0.0.1' || $ip === 'localhost' || str_starts_with($ip, '192.168.') || str_starts_with($ip, '10.')) {
             return [

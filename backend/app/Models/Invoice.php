@@ -11,6 +11,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Billing Invoice Model
+ *
+ * @property string $invoice_id
+ * @property string $subscriber_id
+ * @property int $tenant_id
+ * @property float $amount_bdt
+ * @property float $subtotal_bdt
+ * @property float $vat_rate_percent
+ * @property float $vat_amount_bdt
+ * @property float $total_bdt
+ * @property string $status
+ * @property \DateTime $due_date
+ * @property string $paid_at
+ * @property string $isp_bin_number
+ * @property string $mushak_6_3_number
+ * @property string $customer_bin_nid
+ */
 class Invoice extends Model
 {
     use BelongsToTenant;

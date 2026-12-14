@@ -122,7 +122,7 @@ class WholesaleCarrierService
 
         // Post to General Ledger
         $this->ledgerService->recordJournalEntry(
-            tenantId: $carrier->tenant_id,
+            tenantId: (int) ($carrier->tenant_id ?? 1),
             referenceType: 'wholesale_invoice',
             referenceId: $invoice->invoice_id,
             debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,

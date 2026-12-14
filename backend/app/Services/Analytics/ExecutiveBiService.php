@@ -56,7 +56,7 @@ class ExecutiveBiService
                 ->get();
 
             foreach ($activeSubs as $sub) {
-                $t = $tariffs->get($sub->tariff_id);
+                $t = $sub->tariff_id !== null ? $tariffs->get($sub->tariff_id) : null;
                 if ($t) {
                     $mrrBdt += (float) ($t->price_bdt ?? $t->price ?? 1000.0);
                 } else {

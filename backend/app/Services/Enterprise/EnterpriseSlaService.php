@@ -121,7 +121,7 @@ class EnterpriseSlaService
 
             // Post double-entry journal: DR Revenue (4000) / CR Accounts Receivable (1100)
             $this->ledgerService->recordJournalEntry(
-                tenantId: $circuit->tenant_id,
+                tenantId: $circuit->tenant_id ?: 1,
                 referenceType: 'sla_breach_penalty',
                 referenceId: $circuit->circuit_id,
                 debitAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,

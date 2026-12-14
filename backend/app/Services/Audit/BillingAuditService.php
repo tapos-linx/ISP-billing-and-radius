@@ -24,8 +24,8 @@ class BillingAuditService
         ?string $ipAddress = null
     ): BillingAuditLog {
         // Fetch last hash for chaining
-        $lastLog = DB::table('billing_audit_logs')->orderByDesc('id')->first();
-        $prevHash = $lastLog ? $lastLog->hash_signature : str_repeat('0', 64);
+        $lastLog = BillingAuditLog::orderByDesc('id')->first();
+        $prevHash = $lastLog->hash_signature ?? str_repeat('0', 64);
 
         $payloadToSign = json_encode([
             'prev_hash' => $prevHash,

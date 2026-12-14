@@ -38,7 +38,7 @@ citus:
 
 # FreeRADIUS 3.2.x AAA DaemonSet (HostNetwork for Sub-5ms UDP Latency)
 freeradius:
-  image: freeradius/freeradius-server:latest
+  image: freeradius/freeradius-server:3.2.5-alpine
   hostNetwork: true
   nodeSelector:
     topology.carrier.net/role: "edge-bng-gw"

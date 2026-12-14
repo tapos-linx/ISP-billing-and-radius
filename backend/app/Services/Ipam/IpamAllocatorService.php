@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ipam;
 
+use App\Models\IpPool;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -16,9 +17,9 @@ class IpamAllocatorService
     public function allocateNextIp(int $ipPoolId, string $subscriberId, int $tenantId = 1): string
     {
         return DB::transaction(function () use ($ipPoolId, $subscriberId, $tenantId): string {
-            /** @var object|null $pool */
-            $pool = DB::table('ip_pools')
-                ->where('id', $ipPoolId)
+            /** @var IpPool|null $pool */
+            $pool = IpPool::where('id', $ipPoolId)
+                ->withoutGlobalScopes()
                 ->lockForUpdate()
                 ->first();
 

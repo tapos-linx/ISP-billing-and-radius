@@ -81,6 +81,9 @@ class BillingLifecycleController extends Controller
         }
 
         $tariff = Tariff::withoutGlobalScopes()->findOrFail($validated['new_tariff_id']);
+        if (! $tariff instanceof Tariff) {
+            abort(500, 'Tariff not found');
+        }
 
         if ($user && ! $this->rbacService->can($user, 'tariffs.view', $tariff)) {
             return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access prohibited'], Response::HTTP_FORBIDDEN);

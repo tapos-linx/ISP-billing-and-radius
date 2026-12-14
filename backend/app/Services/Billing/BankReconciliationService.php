@@ -127,7 +127,7 @@ class BankReconciliationService
 
             // Mark invoice paid
             $invoice->status = 'paid';
-            $invoice->paid_at = Carbon::now();
+            $invoice->paid_at = Carbon::now()->format('Y-m-d H:i:s');
             $invoice->save();
 
             // Create Payment record
@@ -146,7 +146,7 @@ class BankReconciliationService
 
             // Post double-entry journal: DR Bank (1010) / CR Accounts Receivable (1100)
             $this->ledgerService->recordJournalEntry(
-                tenantId: $line->tenant_id,
+                tenantId: (int) $line->tenant_id,
                 referenceType: 'bank_statement_line',
                 referenceId: $line->line_id,
                 debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,

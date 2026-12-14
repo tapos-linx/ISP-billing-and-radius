@@ -60,9 +60,10 @@ class SupportBotController extends Controller
             ?? $request->input('From')
             ?? $request->input('mobile');
 
+        $mobile = (string) ($fromMobile ? preg_replace('/[^0-9]/', '', $fromMobile) : '');
         $result = $this->botService->handleQuery([
             'query' => (string) $messageText,
-            'mobile' => $fromMobile ? preg_replace('/[^0-9]/', '', (string) $fromMobile) : null,
+            'mobile' => $mobile,
             'channel' => 'whatsapp',
         ]);
 

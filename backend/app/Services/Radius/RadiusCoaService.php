@@ -78,7 +78,7 @@ class RadiusCoaService
     private function resolveDefaultNAS(): array
     {
         $nas = DB::table('nas')->first();
-        $nasIp = $nas ? (string) $nas->nasname : '127.0.0.1';
+        $nasIp = $nas ? (string) ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
 
         // MIKROTIK_MOCK_MODE short-circuits before the P0-04 fail-closed check:
         // the CoA transport is a stub in mock mode, so a missing NAS secret is
@@ -94,7 +94,7 @@ class RadiusCoaService
             $secret = trim((string) file_get_contents('/run/secrets/radius_secret'));
         }
         if ($secret === '') {
-            $secret = $nas ? (string) $nas->secret : '';
+            $secret = $nas ? (string) ($nas->secret ?? '') : '';
         }
         // P0-04: Fail closed — never operate RADIUS with an empty/default/placeholder secret.
         if ($secret === '' || $secret === 'insecure_default_secret' || $secret === '${RADIUS_SECRET}') {

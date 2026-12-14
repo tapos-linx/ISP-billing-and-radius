@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\SelfCare;
 
+use App\Models\Subscriber;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -27,10 +28,19 @@ class SubscriberUsageService
      */
     public function getMonthlySummary(string $subscriberId, ?string $yearMonth = null): array
     {
-        $subscriber = DB::table('subscribers')->where('subscriber_id', $subscriberId)->first();
+        $subscriber = Subscriber::where('subscriber_id', $subscriberId)->first();
         $username = $subscriber ? (string) $subscriber->username : '';
 
-        $period = $yearMonth ? Carbon::createFromFormat('Y-m', $yearMonth)->startOfMonth() : now()->startOfMonth();
+        if ($yearMonth !== null) {
+            $period = Carbon::createFromFormat('Y-m', $yearMonth);
+            if (! $period) {
+                $period = now()->startOfMonth();
+            } else {
+                $period = $period->startOfMonth();
+            }
+        } else {
+            $period = now()->startOfMonth();
+        }
         $startOfMonth = $period->toDateTimeString();
         $endOfMonth = (clone $period)->endOfMonth()->toDateTimeString();
 

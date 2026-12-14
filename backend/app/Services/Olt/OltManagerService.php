@@ -18,8 +18,10 @@ use InvalidArgumentException;
  */
 class OltManagerService
 {
-    public function getDriver(string $vendor): OltDriverInterface
+    public function getDriver(?string $vendor): OltDriverInterface
     {
+        $vendor = $vendor ?? 'huawei';
+
         return match (strtolower($vendor)) {
             'huawei' => app(HuaweiGponDriver::class),
             'zte' => app(ZteGponDriver::class),

@@ -19,7 +19,7 @@ android {
     versionCode = 1
     versionName = "1.0"
 
-    buildConfigField("String", "CLOUD_RUN_BASE_URL", "\"\"")
+    buildConfigField("String", "CLOUD_RUN_BASE_URL", "\"${project.findProperty('CLOUD_RUN_BASE_URL') ?: System.getenv('CLOUD_RUN_BASE_URL') ?: ''}\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -50,6 +50,13 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
+      // Fail fast for release builds if CLOUD_RUN_BASE_URL is not set
+      doLast {
+          val url = project.findProperty("CLOUD_RUN_BASE_URL") ?: System.getenv("CLOUD_RUN_BASE_URL")
+          if (url.isEmpty()) {
+              throw GradleException("CLOUD_RUN_BASE_URL must be set for release builds")
+          }
+      }
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in

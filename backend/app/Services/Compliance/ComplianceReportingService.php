@@ -14,7 +14,8 @@ class ComplianceReportingService
     public function generateMonthlyVatMushakReport(string $yearMonth): array
     {
         $startDate = "{$yearMonth}-01 00:00:00+00";
-        $endDate = date('Y-m-d 00:00:00+00', strtotime("{$startDate} +1 month"));
+        $timestamp = strtotime("{$startDate} +1 month");
+        $endDate = $timestamp !== false ? date('Y-m-d 00:00:00+00', $timestamp) : "{$yearMonth}-01 00:00:00+00";
 
         // Query settled invoices for the period
         $stats = DB::table('invoices')
@@ -74,7 +75,8 @@ class ComplianceReportingService
     public function generateBtrcRegulatoryReport(string $yearMonth): array
     {
         $startDate = "{$yearMonth}-01 00:00:00+00";
-        $endDate = date('Y-m-d 00:00:00+00', strtotime("{$startDate} +1 month"));
+        $timestamp = strtotime("{$startDate} +1 month");
+        $endDate = $timestamp !== false ? date('Y-m-d 00:00:00+00', $timestamp) : "{$yearMonth}-01 00:00:00+00";
 
         // 1. Subscriber Counts
         $activeCount = DB::table('subscribers')->where('status', 'active')->count();

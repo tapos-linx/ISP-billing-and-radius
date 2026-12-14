@@ -42,7 +42,7 @@ class FreeSwitchEslListenerCommand extends Command
                     'callee_e164' => $callee,
                 ]);
 
-                $this->line("  [Event: CHANNEL_CREATE] Call {$callId} -> Authorized: ".($auth['authorized'] ? 'YES' : 'NO')." (Max Dur: {$auth['max_duration_seconds']}s)");
+                $this->line("  [Event: CHANNEL_CREATE] Call {$callId} -> Authorized: ".($auth['authorized'] ? 'YES' : 'NO').' (Max Dur: '.($auth['max_duration_seconds'] ?? 'N/A').'s)');
 
                 // 2. Process BYE
                 $started = now()->subSeconds(75);

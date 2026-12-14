@@ -6,6 +6,8 @@ namespace App\Services\Billing;
 
 use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Jobs\DispatchCoaDisconnectJob;
+use App\Models\Invoice;
+use App\Models\Subscriber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -20,13 +22,15 @@ class DunningStateMachine implements DunningStateMachineInterface
             throw new InvalidArgumentException("Invalid dunning state: {$targetState}");
         }
 
-        $subscriber = DB::table('subscribers')
-            ->where('subscriber_id', $subscriberId)
+        $subscriber = Subscriber::where('subscriber_id', $subscriberId)
             ->first();
 
         if (! $subscriber) {
             return false;
         }
+
+        $username = $subscriber->username;
+        $tenantId = $subscriber->tenant_id;
 
         $now = now();
         $updateData = [
@@ -50,7 +54,7 @@ class DunningStateMachine implements DunningStateMachineInterface
             DB::table('radreply')->updateOrInsert(
                 [
                     'subscriber_id' => $subscriberId,
-                    'username' => $subscriber->username,
+                    'username' => $username,
                     'attribute' => 'Framed-Pool',
                 ],
                 [
@@ -61,29 +65,28 @@ class DunningStateMachine implements DunningStateMachineInterface
 
             // Disconnect current session via critical queue
             DispatchCoaDisconnectJob::dispatch(
-                $subscriber->username,
+                $username,
                 $subscriberId,
-                (int) $subscriber->tenant_id
+                (int) $tenantId
             )->onQueue('critical');
         } elseif ($targetState === 'active') {
             // Remove walled garden pool
             DB::table('radreply')
-                ->where('username', $subscriber->username)
+                ->where('username', $username)
                 ->where('attribute', 'Framed-Pool')
                 ->where('value', 'walled_garden_pool')
                 ->delete();
 
             // Kick session to re-auth on high-speed profile
             DispatchCoaDisconnectJob::dispatch(
-                $subscriber->username,
+                $username,
                 $subscriberId,
-                (int) $subscriber->tenant_id
+                (int) $tenantId
             )->onQueue('critical');
         }
 
         // 2. Audit in dunning_events
-        $activeInvoice = DB::table('invoices')
-            ->where('subscriber_id', $subscriberId)
+        $activeInvoice = Invoice::where('subscriber_id', $subscriberId)
             ->where('status', 'unpaid')
             ->latest('created_at')
             ->first();
