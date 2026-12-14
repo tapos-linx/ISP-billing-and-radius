@@ -48,11 +48,7 @@ class IngestAccountingBatchToClickHouseTest extends TestCase
 
     public function test_executes_batch_ingestion_successfully_with_http_fake(): void
     {
-        Http::fake([
-            'http://clickhouse:8123/*' => Http::response('Ok.', 200),
-            'http://localhost:8123/*' => Http::response('Ok.', 200),
-            'http://127.0.0.1:8123/*' => Http::response('Ok.', 200),
-        ]);
+        Http::fake();
 
         $clickHouseService = app(ClickHouseService::class);
 

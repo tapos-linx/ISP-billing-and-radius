@@ -18,7 +18,7 @@
         </include>
     </source>
     <php>
-        <env name="APP_KEY" value="base64:1YEEhvugqWkxbvviAk75NAmWWAR0k1dQPqJlTXLg9Lw=" force="true"/>
+        <env name="APP_KEY" value="base64:1YEEhvugqWkxbvviAk75NaMWWAR0kldQPqJlTXLg9Lw="/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

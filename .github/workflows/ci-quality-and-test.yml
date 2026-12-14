@@ -136,7 +136,6 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
-          REDIS_PASSWORD: ""
           CLICKHOUSE_HOST: 127.0.0.1
           CLICKHOUSE_PORT: 8123
         run: ./vendor/bin/phpunit --testdox

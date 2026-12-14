@@ -59,7 +59,7 @@ class PaymentResourceTest extends TestCase
         );
     }
 
-    private function tenantAdmin()
+    private function tenantAdmin(?int $tenantId = null)
     {
         return User::firstOrCreate(
             ['email' => 'tenantadmin.p1.01@example.isp'],
@@ -67,7 +67,14 @@ class PaymentResourceTest extends TestCase
                 'name' => 'Tenant Admin P1-01',
                 'password' => bcrypt('password'),
                 'email_verified_at' => now(),
-                'tenant_id' => 2,
+                // Bind to a concrete tenant id when one is supplied. Never rely on
+                // a hardcoded tenant id: a fresh CI database seeds `carrier-hq` at
+                // id 1 (see ensure_tenants_and_users_rbac_columns), so the next
+                // created tenant is id 2. A hardcoded tenant_id of 2 then collides
+                // with an unrelated victim tenant, which silently bypasses the
+                // cross-tenant boundary in RbacService::can() and lets the
+                // isolation guard pass when it must deny.
+                'tenant_id' => $tenantId ?? 2,
                 'role' => RbacService::ROLE_TENANT_ADMIN,
                 'status' => 'active',
             ]
@@ -230,10 +237,7 @@ class PaymentResourceTest extends TestCase
 
     public function test_cross_tenant_access_is_blocked(): void
     {
-        $superAdmin = $this->superAdmin();
-        $tenantAdmin = $this->tenantAdmin();
-
-        // Create a payment for tenant 1
+        // Victim tenant (SB Networks) and the payment it owns.
         $tenant1 = Tenant::firstOrCreate(
             ['slug' => 'sbnetworks'],
             ['name' => 'SB Networks', 'type' => 'enterprise', 'status' => 'active']
@@ -250,15 +254,23 @@ class PaymentResourceTest extends TestCase
             ['invoice_id' => null, 'subscriber_id' => $subscriberId1, 'tenant_id' => $tenant1->id, 'amount_bdt' => 500.00, 'gateway' => 'sslcommerz', 'status' => 'completed']
         );
 
-        // TenantAdmin for tenant 2 should NOT see tenant 1's payment
+        // Attacker tenant (Demo ISP) is a DIFFERENT tenant than the victim
+        // payment's tenant. Bind the TenantAdmin account to this concrete tenant
+        // id (not a hardcoded value) so the cross-tenant boundary under test is
+        // real and deterministic regardless of how the database assigns ids.
         $tenant2 = Tenant::firstOrCreate(
             ['slug' => 'demoisp'],
             ['name' => 'Demo ISP', 'type' => 'residential', 'status' => 'active']
         );
-        $subscriber2 = Subscriber::firstOrCreate(
+        Subscriber::firstOrCreate(
             ['username' => 'demouser1', 'tenant_id' => $tenant2->id],
             ['subscriber_id' => (string) Str::uuid(), 'name' => 'Demo User 1', 'email' => 'demouser1@demoisp.example', 'tenant_id' => $tenant2->id]
         );
+
+        $tenantAdmin = $this->tenantAdmin($tenant2->id);
+
+        // Sanity: the two tenants genuinely differ, so the guard below must deny.
+        $this->assertNotEquals($tenant1->id, $tenant2->id, 'attacker and victim tenants must be distinct');
 
         $this->acting($tenantAdmin);
         // Bind the request-scoped tenant boundary exactly as the auth.token /

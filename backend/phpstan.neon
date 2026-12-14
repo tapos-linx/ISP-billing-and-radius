@@ -20,4 +20,4 @@ parameters:
         - identifier: missingType.generics
         - '#Unsafe usage of new static#'
         - '#Access to an undefined property App\\Models\\#'
-        - identifier: class.notFound
+
