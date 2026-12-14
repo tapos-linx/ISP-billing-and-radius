@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Models\User;
+use Illuminate\Database\Migrations\Migration;
+
 /**
  * P1-03: Hash existing plaintext `api_token` values in-place.
  *
@@ -12,35 +15,33 @@ declare(strict_types=1);
  * after this migration are already hashed. Tokens are rotated after the
  * migration as part of the rollout.
  */
-if (! class_exists('HashApiTokensInUsersTable')) {
-    class HashApiTokensInUsersTable extends Migration
+class HashApiTokensInUsersTable extends Migration
+{
+    public function up(): void
     {
-        public function up(): void
-        {
-            if (! Schema::hasTable('users') || ! Schema::hasColumn('users', 'api_token')) {
-                return;
-            }
-
-            $users = DB::table('users')->whereNotNull('api_token')->get();
-
-            foreach ($users as $user) {
-                $current = (string) $user->api_token;
-
-                // Skip tokens already hashed by this migration (64 hex chars).
-                if (preg_match('/^[0-9a-f]{64}$/', $current)) {
-                    continue;
-                }
-
-                DB::table('users')
-                    ->where('id', $user->id)
-                    ->update(['api_token' => User::hashApiToken($current)]);
-            }
+        if (! Schema::hasTable('users') || ! Schema::hasColumn('users', 'api_token')) {
+            return;
         }
 
-        public function down(): void
-        {
-            // Intentionally no-op: hashed tokens cannot be restored to plaintext.
-            // Rotating/re-issuing tokens is the supported rollback path.
+        $users = DB::table('users')->whereNotNull('api_token')->get();
+
+        foreach ($users as $user) {
+            $current = (string) $user->api_token;
+
+            // Skip tokens already hashed by this migration (64 hex chars).
+            if (preg_match('/^[0-9a-f]{64}$/', $current)) {
+                continue;
+            }
+
+            DB::table('users')
+                ->where('id', $user->id)
+                ->update(['api_token' => User::hashApiToken($current)]);
         }
+    }
+
+    public function down(): void
+    {
+        // Intentionally no-op: hashed tokens cannot be restored to plaintext.
+        // Rotating/re-issuing tokens is the supported rollback path.
     }
 }
