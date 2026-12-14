@@ -15,8 +15,6 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Tests\TestCase;
 
-require_once __DIR__.'/../../../database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php';
-
 /**
  * P1-03: API token at-rest hashing and constant-time verification.
  *
