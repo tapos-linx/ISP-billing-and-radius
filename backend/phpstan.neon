@@ -3,6 +3,7 @@ includes:
 
 parameters:
     level: 8
+    phpVersion: 80300
     paths:
         - app
         - database/migrations

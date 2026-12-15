@@ -35,7 +35,14 @@ class IpamService
         // Subnet 1: same network base with new mask
         $subnet1Ip = long2ip($ipLong & (~((1 << (32 - $maskInt)) - 1)));
         // Subnet 2: base + 2^(32 - newMask)
-        $subnet2Ip = long2ip(ip2long($subnet1Ip) + (1 << (32 - $newMask)));
+        if (! is_string($subnet1Ip)) {
+            throw new InvalidArgumentException("Invalid IP: {$subnet1Ip}");
+        }
+        $subnet2IpLong = ip2long($subnet1Ip);
+        if ($subnet2IpLong === false) {
+            throw new InvalidArgumentException("Invalid IP: {$subnet1Ip}");
+        }
+        $subnet2Ip = long2ip($subnet2IpLong + (1 << (32 - $newMask)));
 
         $hostCount = (1 << (32 - $newMask)) - 2;
 
