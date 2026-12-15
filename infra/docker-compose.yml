@@ -1,14 +1,64 @@
+# ISP Billing & RADIUS Platform - Main Infrastructure Services
+# Version: 2.0 (Consolidated from compose.demo.yml, compose.prod.yml)
+#
+# Usage:
+#   docker compose up                           # All profiles
+#   docker compose --profile production up      # Production stack
+#   docker compose --profile demo up            # Demo environment
+#   docker compose --profile monitoring up      # Monitoring tools
+#
+# See: docs/audit/PRODUCTION_DEPLOYMENT_GUIDE.md
+
+version: '3.8'
+
+# =============================================================================
+# Network Definitions
+# =============================================================================
 networks:
   isp_internal_net:
+    driver: bridge
+    name: isp_internal_net
+    ipam:
+      config:
+        - subnet: 10.250.10.0/24
   isp_external_net:
     driver: bridge
+    name: isp_external_net
+  monitoring_net:
+    external: true
+    name: monitoring_net
 
+# =============================================================================
+# Volume Definitions (Named volumes for persistence)
+# =============================================================================
 volumes:
-  citus_master_data:
+  # Database volumes
+  postgres_primary_data:
+    name: isp_postgres_primary_data
+  postgres_replica_data:
+    name: isp_postgres_replica_data
+  redis_master_data:
+    name: isp_redis_master_data
+  redis_replica_data:
+    name: isp_redis_replica_data
   redis_data:
-  radius_logs:
+    name: isp_redis_cluster_data
+  citus_master_data:
+    name: citus_master_data
+  citus_worker_1_data:
+    name: citus_worker_1_data
+  citus_worker_2_data:
+    name: citus_worker_2_data
   clickhouse_data:
+    name: clickhouse_data
+  minio_data:
+    name: minio_data
+  loki_data:
+    name: loki_data
 
+# =============================================================================
+# Secret Definitions
+# =============================================================================
 secrets:
   db_password:
     file: ./secrets/db_password.txt
@@ -23,7 +73,188 @@ secrets:
   nagad_secret:
     file: ./secrets/nagad_secret.txt
 
+# =============================================================================
+# SERVICES
+# =============================================================================
 services:
+  # ========================================================================
+  # 1. PostgreSQL Primary: Legacy RADIUS Billing (Shared: all profiles)
+  # ========================================================================
+  postgres_primary:
+    image: postgres:16-alpine
+    container_name: isp_postgres_primary
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-isp_billing}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}
+    secrets:
+      - db_password
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres
+          - postgres_primary
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-isp_billing}"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    profiles:
+      - development
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
+  # 2. PostgreSQL Replica: Streaming Replication Standby
+  # ========================================================================
+  postgres_replica:
+    image: postgres:16-alpine
+    container_name: isp_postgres_replica
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-isp_billing}
+      POSTGRES_USER: ${POSTGRES_USER:-radius_user}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}
+    secrets:
+      - db_password
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+    networks:
+      isp_internal_net:
+        aliases:
+          - postgres_replica
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-radius_user} -d ${POSTGRES_DB:-isp_billing}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    profiles:
+      - development
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
+  # 3. Redis Master: Session Cache & Deduplication (Development/Demo profile)
+  # ========================================================================
+  redis_master:
+    image: redis:7-alpine
+    container_name: isp_redis_master
+    restart: always
+    secrets:
+      - redis_password
+    command: >
+      sh -c "
+        if [ -f /run/secrets/redis_password ]; then
+          AUTH_PASS=$(cat /run/secrets/redis_password | tr -d '\r\n')
+        else
+          AUTH_PASS=\"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\"
+        fi
+        exec redis-server --requirepass \"$$AUTH_PASS\" --masterauth \"$$AUTH_PASS\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+      "
+    volumes:
+      - redis_master_data:/data
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis
+          - redis_master
+    healthcheck:
+      test: >
+        sh -c "
+          if [ -f /run/secrets/redis_password ]; then
+            redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+          else
+            redis-cli -a \"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\" ping
+          fi
+        "
+      interval: 3s
+      timeout: 3s
+      retries: 5
+    profiles:
+      - development
+      - demo
+
+  # ========================================================================
+  # 4. Redis Replica: HA Standby (Development/Demo profile)
+  # ========================================================================
+  redis_replica:
+    image: redis:7-alpine
+    container_name: isp_redis_replica
+    restart: always
+    secrets:
+      - redis_password
+    depends_on:
+      redis_master:
+        condition: service_healthy
+    command: >
+      sh -c "
+        if [ -f /run/secrets/redis_password ]; then
+          AUTH_PASS=$(cat /run/secrets/redis_password | tr -d '\r\n')
+        else
+          AUTH_PASS=\"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\"
+        fi
+        exec redis-server --replicaof redis_master 6379 --requirepass \"$$AUTH_PASS\" --masterauth \"$$AUTH_PASS\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+      "
+    volumes:
+      - redis_replica_data:/data
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis_replica
+    healthcheck:
+      test: >
+        sh -c "
+          if [ -f /run/secrets/redis_password ]; then
+            redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+          else
+            redis-cli -a \"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\" ping
+          fi
+        "
+      interval: 3s
+      timeout: 3s
+      retries: 5
+    profiles:
+      - development
+      - demo
+
+  # ========================================================================
+  # 5. Redis Sentinel: Master Failover (Development/Demo profile)
+  # ========================================================================
+  redis_sentinel:
+    image: redis:7-alpine
+    container_name: isp_redis_sentinel
+    restart: always
+    secrets:
+      - redis_password
+    depends_on:
+      redis_master:
+        condition: service_healthy
+      redis_replica:
+        condition: service_healthy
+    volumes:
+      - ./stage1/scripts/sentinel-entrypoint.sh:/tmp/scripts/sentinel-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/tmp/scripts/sentinel-entrypoint.sh"]
+    networks:
+      - isp_internal_net
+    profiles:
+      - development
+      - demo
+
+  # ========================================================================
+  # 6. Citus Master: Distributed PostgreSQL Coordinator (Production profile)
+  # ========================================================================
   citus_master:
     image: citusdata/citus:12.1.3-alpine
     container_name: citus_master
@@ -32,14 +263,13 @@ services:
       POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
       POSTGRES_USER: ${DB_USERNAME:-isp_admin}
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    ports:
-      # P0-06: Citus strictly localhost; distinct host port (5435) to avoid collisions with root/stage1 5432.
-      - "${DB_BIND_IP:-127.0.0.1}:${DB_PORT:-5435}:5432"
     secrets:
       - db_password
+    ports:
+      - "${DB_BIND_IP:-127.0.0.1}:${DB_PORT:-5435}:5432"
     volumes:
       - citus_master_data:/var/lib/postgresql/data
-      - ./init-citus-shards-complete.sql:/docker-entrypoint-initdb.d/init-citus-shards.sql
+      - ./init-citus-shards-complete.sql:/docker-entrypoint-initdb.d/init-citus-shards.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-isp_admin} -d ${DB_DATABASE:-isp_bss_oss}"]
       interval: 10s
@@ -48,7 +278,13 @@ services:
     networks:
       - isp_internal_net
     restart: always
+    profiles:
+      - staging
+      - production
 
+  # ========================================================================
+  # 7. Citus Worker 1: Distributed Worker Node
+  # ========================================================================
   citus_worker_1:
     image: citusdata/citus:12.1.3-alpine
     container_name: citus_worker_1
@@ -62,7 +298,13 @@ services:
     networks:
       - isp_internal_net
     restart: always
+    profiles:
+      - staging
+      - production
 
+  # ========================================================================
+  # 8. Citus Worker 2: Distributed Worker Node
+  # ========================================================================
   citus_worker_2:
     image: citusdata/citus:12.1.3-alpine
     container_name: citus_worker_2
@@ -76,14 +318,20 @@ services:
     networks:
       - isp_internal_net
     restart: always
+    profiles:
+      - staging
+      - production
 
+  # ========================================================================
+  # 9. Redis Cluster: High-Performance In-Memory (Production profile)
+  # ========================================================================
   redis_cluster:
     image: redis:7.2-alpine
     container_name: redis_cluster
     command: >
       sh -c "
         if [ -f /run/secrets/redis_password ]; then
-          AUTH_PASS=$$(cat /run/secrets/redis_password | tr -d '\r\n')
+          AUTH_PASS=$(cat /run/secrets/redis_password | tr -d '\r\n')
         else
           AUTH_PASS=\"$${REDIS_PASSWORD}\"
         fi
@@ -94,7 +342,6 @@ services:
         fi
       "
     ports:
-      # P0-06: Redis strictly localhost; distinct host port (6381) to avoid collisions with root/stage1 6379.
       - "${REDIS_BIND_IP:-127.0.0.1}:${REDIS_PORT:-6381}:6379"
     secrets:
       - redis_password
@@ -117,37 +364,164 @@ services:
     networks:
       - isp_internal_net
     restart: always
+    profiles:
+      - staging
+      - production
 
-  freeradius:
+  # ========================================================================
+  # 10. FreeRADIUS 1: AAA Engine (All production/demo profiles)
+  # ========================================================================
+  freeradius_1:
     image: freeradius/freeradius-server:3.2.3-alpine
-    container_name: freeradius_aaa
-    env_file:
-      - .env
-    ports:
-      # P0-06: RADIUS/CoA bound to loopback only (was 0.0.0.0), distinct host ports to avoid collisions.
-      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1816}:1812/udp"
-      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1817}:1813/udp"
-      - "${RADIUS_COA_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3801}:3799/udp"
-    volumes:
-      - ./freeradius:/tmp/custom_raddb:ro
-      - ./secrets:/run/secrets:ro
-      - radius_logs:/var/log/freeradius
-    entrypoint: ["/bin/sh", "/tmp/custom_raddb/entrypoint.sh"]
+    container_name: isp_freeradius_1
+    restart: always
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    secrets:
+      - radius_secret
+      - db_password
     depends_on:
-      citus_master:
+      postgres_primary:
         condition: service_healthy
-      redis_cluster:
+      redis_master:
         condition: service_healthy
+    volumes:
+      - ./stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
+      - ./stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache libpq >/dev/null 2>&1 || true
+        export PATH=/opt/sbin:/opt/bin:$PATH
+        if [ -f /run/secrets/radius_secret ]; then
+          RADIUS_SEC=$(cat /run/secrets/radius_secret | tr -d '\r\n')
+        elif [ -n "$${RADIUS_SECRET}" ]; then
+          RADIUS_SEC="$${RADIUS_SECRET}"
+        else
+          echo 'FATAL: RADIUS secret missing. Failing closed.' >&2; exit 1
+        fi
+
+        if [ -f /run/secrets/db_password ]; then
+          DB_PASS=$(cat /run/secrets/db_password | tr -d '\r\n')
+        elif [ -n "$${POSTGRES_PASSWORD}" ]; then
+          DB_PASS="$${POSTGRES_PASSWORD}"
+        else
+          echo 'FATAL: PostgreSQL password missing. Failing closed.' >&2; exit 1
+        fi
+
+        sed "s|\$${RADIUS_SECRET}|$$RADIUS_SEC|g" /tmp/custom_raddb/clients.conf > /opt/etc/raddb/clients.conf
+        sed -i 's/\r$//' /opt/etc/raddb/clients.conf
+        sed "s|\$${DB_PASSWORD}|$$DB_PASS|g" /tmp/custom_raddb/sql > /opt/etc/raddb/mods-available/sql
+        sed -i 's/\r$//' /opt/etc/raddb/mods-available/sql
+        ln -sf /opt/etc/raddb/mods-available/sql /opt/etc/raddb/mods-enabled/sql
+        ln -sf /opt/etc/raddb/sites-available/coa /opt/etc/raddb/sites-enabled/coa
+        until nc -z -w3 postgres 5432; do sleep 1; done
+        exec radiusd -f -l stdout
+    ports:
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1814}:1812/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1815}:1813/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3800}:3799/udp"
+    networks:
+      - isp_internal_net
+    profiles:
+      - development
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
+  # 11. FreeRADIUS 2: Secondary AAA Node (Demo/Staging/Production)
+  # ========================================================================
+  freeradius_2:
+    image: freeradius/freeradius-server:3.2.3-alpine
+    container_name: isp_freeradius_2
+    restart: always
+    environment:
+      PATH: /opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      RADIUS_SECRET: ${RADIUS_SECRET:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    secrets:
+      - radius_secret
+      - db_password
+    depends_on:
+      postgres_primary:
+        condition: service_healthy
+      redis_master:
+        condition: service_healthy
+    volumes:
+      - ./stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
+      - ./stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        apk add --no-cache libpq >/dev/null 2>&1 || true
+        export PATH=/opt/sbin:/opt/bin:$PATH
+        if [ -f /run/secrets/radius_secret ]; then
+          RADIUS_SEC=$(cat /run/secrets/radius_secret | tr -d '\r\n')
+        elif [ -n "$${RADIUS_SECRET}" ]; then
+          RADIUS_SEC="$${RADIUS_SECRET}"
+        else
+          echo 'FATAL: RADIUS secret missing. Failing closed.' >&2; exit 1
+        fi
+
+        if [ -f /run/secrets/db_password ]; then
+          DB_PASS=$(cat /run/secrets/db_password | tr -d '\r\n')
+        elif [ -n "$${POSTGRES_PASSWORD}" ]; then
+          DB_PASS="$${POSTGRES_PASSWORD}"
+        else
+          echo 'FATAL: PostgreSQL password missing. Failing closed.' >&2; exit 1
+        fi
+
+        sed "s|\$${RADIUS_SECRET}|$$RADIUS_SEC|g" /tmp/custom_raddb/clients.conf > /opt/etc/raddb/clients.conf
+        sed -i 's/\r$//' /opt/etc/raddb/clients.conf
+        sed "s|\$${DB_PASSWORD}|$$DB_PASS|g" /tmp/custom_raddb/sql > /opt/etc/raddb/mods-available/sql
+        sed -i 's/\r$//' /opt/etc/raddb/mods-available/sql
+        ln -sf /opt/etc/raddb/mods-available/sql /opt/etc/raddb/mods-enabled/sql
+        ln -sf /opt/etc/raddb/sites-available/coa /opt/etc/raddb/sites-enabled/coa
+        until nc -z -w3 postgres 5432; do sleep 1; done
+        exec radiusd -f -l stdout
+    networks:
+      - isp_internal_net
+    profiles:
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
+  # 12. FreeRADIUS Load Balancer: HAProxy UDP Proxy
+  # ========================================================================
+  freeradius_lb:
+    image: haproxy:2.8-alpine
+    container_name: isp_freeradius_lb
+    restart: always
+    volumes:
+      - ./stage1/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      - freeradius_1
+      - freeradius_2
+    ports:
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_AUTH_PORT:-1812}:1812/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_ACCT_PORT:-1813}:1813/udp"
+      - "${RADIUS_BIND_IP:-127.0.0.1}:${RADIUS_COA_PORT:-3799}:3799/udp"
+      - "${HAPROXY_STATS_BIND_IP:-127.0.0.1}:8404:8404"
     networks:
       - isp_internal_net
       - isp_external_net
-    restart: always
+    profiles:
+      - demo
+      - staging
+      - production
 
+  # ========================================================================
+  # 13. RabbitMQ: Message Broker (Staging/Production)
+  # ========================================================================
   rabbitmq:
     image: rabbitmq:3.12-management-alpine
     container_name: rabbitmq_broker
+    restart: always
     ports:
-      # Network restriction: RabbitMQ AMQP and management UI restricted to loopback
       - "${RABBITMQ_BIND_IP:-127.0.0.1}:5672:5672"
       - "${RABBITMQ_MGMT_BIND_IP:-127.0.0.1}:15672:15672"
     secrets:
@@ -157,15 +531,20 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     networks:
       - isp_internal_net
-    restart: always
+    profiles:
+      - staging
+      - production
 
+  # ========================================================================
+  # 14. ClickHouse: Telemetry & Time-Series Analytics
+  # ========================================================================
   clickhouse:
     image: clickhouse/clickhouse-server:24.3-alpine
     container_name: isp_clickhouse
+    restart: always
     ports:
-      # P0-06: HTTP bound to loopback only (was 0.0.0.0), distinct host port to avoid collisions.
       - "${CLICKHOUSE_BIND_IP:-127.0.0.1}:${CLICKHOUSE_HTTP_PORT:-8124}:8123"
-      - "${CLICKHOUSE_TCP_BIND_IP:-127.0.0.1}:${CLICKHOUSE_TCP_PORT:-9000}:9000"
+      - "${CLICKHOUSE_TCP_BIND_IP:-127.0.0.1}:${CLICKHOUSE_TCP_PORT:-9001}:9000"
     environment:
       CLICKHOUSE_DB: ${CLICKHOUSE_DB:-isp_telemetry}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
@@ -175,37 +554,152 @@ services:
     networks:
       - isp_internal_net
       - isp_external_net
-    restart: always
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8123/ping || exit 1"]
       interval: 3s
       timeout: 3s
       retries: 10
+    profiles:
+      - staging
+      - production
 
-  laravel_app:
+  # ========================================================================
+  # 15. MinIO: S3-Compatible Object Storage
+  # ========================================================================
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: isp_minio
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "${MINIO_BIND_IP:-127.0.0.1}:9001:9000"
+      - "${MINIO_CONSOLE_BIND_IP:-127.0.0.1}:9002:9001"
+    networks:
+      - isp_internal_net
+    profiles:
+      - development
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
+  # 16. MinIO Setup: Bucket Initialization Helper
+  # ========================================================================
+  minio_setup:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    container_name: isp_minio_setup
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+        until nc -z -w3 minio 9000; do sleep 1; done
+        mc alias set myminio http://minio:9000 ${AWS_ACCESS_KEY_ID:-minioadmin} ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+        mb myminio/${S3_BUCKET:-isp-encrypted-backups} || true
+        anonymous set download myminio/${S3_BUCKET:-isp-encrypted-backups} || true
+        echo '[SUCCESS] MinIO bucket isp-encrypted-backups ready.'
+        exit 0
+      "
+    networks:
+      - isp_internal_net
+    profiles:
+      - development
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
+  # 17. PHP-FPM: Laravel Application (Staging/Production)
+  # ========================================================================
+  php_fpm:
     build:
       context: .
-      dockerfile: Dockerfile.laravel
-    container_name: laravel_bss_oss
-    ports:
-      # P0-06: bind app to loopback only (was 0.0.0.0), distinct host port; production uses php-fpm (not `artisan serve`).
-      - "${LARAVEL_BIND_IP:-127.0.0.1}:${LARAVEL_PORT:-8001}:8000"
-    env_file:
-      - .env
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_php_fpm
+    expose:
+      - "9000"
     volumes:
       - ../backend:/var/www/html
       - ./secrets:/run/secrets:ro
-    # Run php-fpm (FastCGI on 9000) + Nginx (HTTP on 8000) inside the container.
-    # `command` overrides Dockerfile CMD; keep both processes in the container.
-    command: ["sh", "-c", "php-fpm -D && nginx -g 'daemon off;'"]
+    networks:
+      - isp_internal_net
+    profiles:
+      - staging
+      - production
+
+  # ========================================================================
+  # 18. Nginx: Laravel HTTP Server (Staging/Production)
+  # ========================================================================
+  nginx:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_nginx
+    command: nginx -g 'daemon off;'
+    ports:
+      - "${LARAVEL_BIND_IP:-127.0.0.1}:${LARAVEL_PORT:-8000}:8000"
+    volumes:
+      - ../backend:/var/www/html
+      - ./secrets:/run/secrets:ro
     depends_on:
-      citus_master:
-        condition: service_healthy
-      redis_cluster:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_started
+      - php_fpm
     networks:
       - isp_internal_net
       - isp_external_net
     restart: always
+    profiles:
+      - staging
+      - production
+
+  # ========================================================================
+  # 19. Queue Worker: Laravel Horizon/Queue Worker
+  # ========================================================================
+  queue_worker:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_queue_worker
+    command: >
+      sh -c "
+        php artisan queue:work --env=production --timeout=60 --tries=3 --backoff=2
+      "
+    volumes:
+      - ../backend:/var/www/html
+    depends_on:
+      - redis_cluster
+      - php_fpm
+      - rabbitmq
+    networks:
+      - isp_internal_net
+    restart: always
+    profiles:
+      - staging
+      - production
+
+  # ========================================================================
+  # 20. Scheduler: Laravel Scheduled Tasks
+  # ========================================================================
+  scheduler:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.laravel
+    container_name: laravel_scheduler
+    command: >
+      sh -c "
+        php artisan schedule:work --env=production --sleep=3
+      "
+    volumes:
+      - ../backend:/var/www/html
+    depends_on:
+      - redis_cluster
+      - php_fpm
+    networks:
+      - isp_internal_net
+    restart: always
+    profiles:
+      - staging
+      - production

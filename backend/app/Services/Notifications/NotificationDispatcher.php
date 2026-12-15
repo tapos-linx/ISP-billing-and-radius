@@ -27,6 +27,9 @@ class NotificationDispatcher implements NotificationDispatcherInterface
             ->where('code', $templateCode)
             ->first();
 
+        /** @var \stdClass $template */
+        /** @property string $body */
+        /** @property string $subject */
         $rawBody = $template ? (string) $template->body : "Notification for {$templateCode}: ".json_encode($variables);
         $subject = $template ? (string) $template->subject : 'Carrier Notification';
 

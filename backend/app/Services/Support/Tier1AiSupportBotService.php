@@ -51,20 +51,29 @@ class Tier1AiSupportBotService
         // 1. Classify Intent
         $intent = $this->classifyIntent($queryText);
 
+        $base = [
+            'intent' => '',
+            'reply' => '',
+            'diagnostics' => [],
+            'action_taken' => null,
+            'quick_replies' => [],
+            'payment_url' => null,
+        ];
+
         switch ($intent) {
             case 'slow_internet':
             case 'fiber_check':
-                return $this->handleFiberAndSessionDiagnostics($subscriber);
+                return array_merge($base, $this->handleFiberAndSessionDiagnostics($subscriber));
 
             case 'outage_inquiry':
-                return $this->handleOutageCheck($subscriber);
+                return array_merge($base, $this->handleOutageCheck($subscriber));
 
             case 'bill_inquiry':
             case 'payment_request':
-                return $this->handleBillingInquiry($subscriber);
+                return array_merge($base, $this->handleBillingInquiry($subscriber));
 
             case 'speed_boost':
-                return $this->handleSpeedBoostRequest($subscriber);
+                return array_merge($base, $this->handleSpeedBoostRequest($subscriber));
 
             default:
                 $greetingName = $subscriber ? $subscriber->username : 'Valued Customer';
@@ -135,6 +144,10 @@ class Tier1AiSupportBotService
             return [
                 'intent' => 'slow_internet',
                 'reply' => "I couldn't locate your subscriber account. Please provide your registered mobile number or subscriber ID.",
+                'diagnostics' => [],
+                'action_taken' => null,
+                'quick_replies' => [],
+                'payment_url' => null,
             ];
         }
 
@@ -151,7 +164,7 @@ class Tier1AiSupportBotService
             ->first();
 
         $sessionStatus = $activeSession ? 'ONLINE' : 'OFFLINE';
-        $ipAddress = $activeSession ? (string) $activeSession->framedipaddress : '100.64.12.45';
+        $ipAddress = $activeSession ? (string) ($activeSession->framedipaddress ?? null) : '100.64.12.45';
 
         // Evaluate optical light health (ITU-T G.984 GPON standard)
         if ($rxPower < -27.0) {
@@ -197,11 +210,13 @@ class Tier1AiSupportBotService
                 'ip_address' => $ipAddress,
                 'action_taken' => $action,
             ],
+            'action_taken' => $action,
             'quick_replies' => [
                 'Activate Turbo Boost',
                 'View Billing Status',
                 'Talk to Human Agent',
             ],
+            'payment_url' => null,
         ];
     }
 
@@ -234,6 +249,8 @@ class Tier1AiSupportBotService
                     'alarm_id' => $activeAlarm->alarm_id,
                     'source_device' => $alarmDevice,
                 ],
+                'action_taken' => null,
+                'payment_url' => null,
             ];
         }
 
@@ -243,6 +260,8 @@ class Tier1AiSupportBotService
             'diagnostics' => [
                 'outage_detected' => false,
             ],
+            'action_taken' => null,
+            'payment_url' => null,
             'quick_replies' => ['Check My Fiber', 'Contact Support'],
         ];
     }
@@ -256,6 +275,10 @@ class Tier1AiSupportBotService
             return [
                 'intent' => 'bill_inquiry',
                 'reply' => 'Please provide your subscriber username to look up your pending bill.',
+                'diagnostics' => [],
+                'action_taken' => null,
+                'quick_replies' => [],
+                'payment_url' => null,
             ];
         }
 
@@ -286,6 +309,7 @@ class Tier1AiSupportBotService
                 'due_amount_bdt' => $dueAmount,
                 'vat_bdt' => $vat,
             ],
+            'action_taken' => null,
             'quick_replies' => $hasDue ? ['Pay via bKash', 'Pay via Nagad', 'Check Fiber Signal'] : ['Check Fiber Signal', 'Activate Speed Boost'],
         ];
     }
@@ -299,6 +323,10 @@ class Tier1AiSupportBotService
             return [
                 'intent' => 'speed_boost',
                 'reply' => 'Subscriber identity required to activate Speed Boost.',
+                'diagnostics' => [],
+                'action_taken' => null,
+                'quick_replies' => [],
+                'payment_url' => null,
             ];
         }
 
@@ -320,6 +348,8 @@ class Tier1AiSupportBotService
                 'boost_rate' => $boostProfile,
                 'duration_hours' => 1,
             ],
+            'quick_replies' => [],
+            'payment_url' => null,
         ];
     }
 }

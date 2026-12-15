@@ -17,10 +17,8 @@ class CopilotToolRegistry
     ];
 
     /**
-     * Execute an allowlisted read-only diagnostic tool for AI Copilot.
-     *
      * @param  array<string, mixed>  $parameters
-     * @return array<string, mixed>
+     * @return array<string, mixed>|array<int, array<string, mixed>>
      */
     public function execute(string $toolName, array $parameters, ?string $subscriberId = null, int $tenantId = 1): array
     {
@@ -60,7 +58,7 @@ class CopilotToolRegistry
             ]);
         }
 
-        return $result;
+        return (array) $result;
     }
 
     /**
@@ -76,19 +74,19 @@ class CopilotToolRegistry
         }
 
         $activeSession = DB::table('radacct')
-            ->where('username', $sub->username)
+            ->where('username', data_get($sub, 'username'))
             ->whereNull('acctstoptime')
             ->first();
 
         return [
             'subscriber_id' => $id,
-            'username' => $sub->username,
-            'status' => $sub->status,
-            'dunning_state' => $sub->dunning_state ?? 'active',
-            'expires_at' => $sub->expires_at,
+            'username' => (string) data_get($sub, 'username', ''),
+            'status' => (string) data_get($sub, 'status', 'unknown'),
+            'dunning_state' => (string) data_get($sub, 'dunning_state', 'active'),
+            'expires_at' => data_get($sub, 'expires_at'),
             'is_online' => $activeSession !== null,
-            'ip_address' => $activeSession ? $activeSession->framedipaddress : null,
-            'nas_ip' => $activeSession ? $activeSession->nasipaddress : null,
+            'ip_address' => $activeSession ? (string) data_get($activeSession, 'framedipaddress', null) : null,
+            'nas_ip' => $activeSession ? (string) data_get($activeSession, 'nasipaddress', null) : null,
         ];
     }
 
@@ -114,11 +112,11 @@ class CopilotToolRegistry
 
         return [
             'subscriber_id' => $id,
-            'serial_number' => $ont->serial_number,
+            'serial_number' => (string) data_get($ont, 'serial_number', ''),
             'rx_power_dbm' => $rx,
-            'tx_power_dbm' => (float) ($ont->tx_power_dbm ?? 2.5),
+            'tx_power_dbm' => (float) data_get($ont, 'tx_power_dbm', 2.5),
             'optical_health' => $opticalHealth,
-            'last_seen_at' => $ont->last_seen_at,
+            'last_seen_at' => data_get($ont, 'last_seen_at'),
         ];
     }
 

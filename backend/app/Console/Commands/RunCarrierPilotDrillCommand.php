@@ -143,9 +143,18 @@ class RunCarrierPilotDrillCommand extends Command
         $this->line("  ✓ BEFTN Batch Created: {$batch->batch_number} (Amount: BDT 1,500.00)");
         $this->line("  ✓ ISO 20022 pain.008.001.02 XML payload generated ({$batch->total_count} items)");
 
+        if ($tx === null) {
+            throw new \RuntimeException('BEFTN batch was generated without a settlement transaction.');
+        }
+
+        if ($tx->instruction_id === null) {
+            throw new \RuntimeException('BEFTN transaction has no instruction ID.');
+        }
+
+        $instructionId = $tx->instruction_id;
         $returnSummary = $clearingService->processSettlementReturn((string) $batch->id, [
             [
-                'instruction_id' => $tx->instruction_id,
+                'instruction_id' => $instructionId,
                 'return_code' => '00',
             ],
         ]);

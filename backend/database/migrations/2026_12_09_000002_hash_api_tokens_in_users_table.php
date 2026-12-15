@@ -26,9 +26,16 @@ class HashApiTokensInUsersTable extends Migration
         $users = DB::table('users')->whereNotNull('api_token')->get();
 
         foreach ($users as $user) {
-            $current = (string) $user->api_token;
+            /** @var mixed $current */
+            $current = $user->api_token;
+
+            // Skip null tokens (shouldn't happen given the whereNotNull constraint, but type-safe)
+            if ($current === null) {
+                continue;
+            }
 
             // Skip tokens already hashed by this migration (64 hex chars).
+            /** @var string $current */
             if (preg_match('/^[0-9a-f]{64}$/', $current)) {
                 continue;
             }

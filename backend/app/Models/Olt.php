@@ -6,12 +6,25 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * P0-10: Optical Line Terminal (OLT) Model
+ *
+ * @property string $olt_id
+ * @property int $tenant_id
+ * @property string|null $vendor
+ * @property string $name
+ * @property string $ip_address
+ * @property string $snmp_community
+ * @property int $management_port
+ * @property string $auth_user
+ * @property string $auth_secret
+ * @property string $status
+ * @property Carbon $created_at
  */
 class Olt extends Model
 {

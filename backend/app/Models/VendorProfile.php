@@ -139,7 +139,7 @@ class VendorProfile extends Model
      */
     public function getDictionaryFiles(): array
     {
-        return $this->dictionary_files ?? ['dictionary'];
+        return (array) ($this->dictionary_files ?? ['dictionary']);
     }
 
     /**
@@ -173,7 +173,7 @@ class VendorProfile extends Model
      */
     public function getBngCapabilities(): array
     {
-        return $this->bng_capabilities ?? [];
+        return (array) ($this->bng_capabilities ?? []);
     }
 
     /**

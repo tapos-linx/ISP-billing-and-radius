@@ -102,7 +102,7 @@ class CashdeskService
 
             // Mark invoice paid
             $invoice->status = 'paid';
-            $invoice->paid_at = Carbon::now();
+            $invoice->paid_at = Carbon::now()->toDateTimeString();
             $invoice->save();
 
             // Create Payment record
@@ -120,7 +120,7 @@ class CashdeskService
 
             // Post double-entry journal: DR Cash in Drawer (1010) / CR Accounts Receivable (1100)
             $this->ledgerService->recordJournalEntry(
-                tenantId: $shift->tenant_id,
+                tenantId: (int) $shift->tenant_id,
                 referenceType: 'cash_collection',
                 referenceId: $collection->collection_id,
                 debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,

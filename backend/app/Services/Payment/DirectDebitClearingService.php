@@ -56,6 +56,7 @@ class DirectDebitClearingService
         return DB::transaction(function () use (
             $tenantId, $clearingType, $batchNumber, $settleDate, $invoiceIds, $originatorInfo
         ) {
+            /** @var BeftnBatch $batch */
             $batch = BeftnBatch::create([
                 'tenant_id' => $tenantId,
                 'batch_number' => $batchNumber,
@@ -130,7 +131,7 @@ class DirectDebitClearingService
                 'batch_payload' => $xmlPayload,
             ]);
 
-            return $batch->fresh('transactions');
+            return $batch->load('transactions');
         });
     }
 
@@ -206,12 +207,16 @@ class DirectDebitClearingService
                         ]);
 
                         $trxId = 'BEFTN-'.$tx->instruction_id;
+                        $batchTenantId = $batch->tenant_id;
+                        if ($batchTenantId === null) {
+                            throw new RuntimeException("BEFTN batch {$batch->id} is missing a tenant ID.");
+                        }
 
                         Payment::create([
                             'payment_id' => (string) Str::uuid(),
                             'invoice_id' => $invoice->invoice_id,
                             'subscriber_id' => $invoice->subscriber_id,
-                            'tenant_id' => $batch->tenant_id,
+                            'tenant_id' => $batchTenantId,
                             'amount_bdt' => $tx->amount_bdt,
                             'gateway' => 'beftn',
                             'trx_id' => $trxId,
@@ -221,7 +226,7 @@ class DirectDebitClearingService
 
                         // Post double-entry: DR Cash/Clearing (1010), CR Accounts Receivable (1100)
                         $this->ledgerService->recordJournalEntry(
-                            $batch->tenant_id,
+                            $batchTenantId,
                             'beftn_clearing',
                             $trxId,
                             LedgerAccount::CODE_CASH_MFS_CLEARING,
@@ -290,7 +295,7 @@ class DirectDebitClearingService
             'settled_count' => $settledCount,
             'rejected_count' => $rejectedCount,
             'total_settled_amount' => $totalSettledAmount,
-            'status' => $batch->fresh()->status,
+            'status' => $batch->status,
         ];
     }
 

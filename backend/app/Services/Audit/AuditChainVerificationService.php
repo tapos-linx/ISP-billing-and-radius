@@ -45,7 +45,7 @@ class AuditChainVerificationService
         $sequenceBreaks = [];
         $expectedPrevHash = str_repeat('0', 64);
         $cumulativeHash = str_repeat('0', 64);
-        $lastTimestamp = null;
+        $lastTimestamp = 0;
 
         /** @var string|null $firstEventId */
         $firstEventId = null;
@@ -85,8 +85,8 @@ class AuditChainVerificationService
             }
 
             // 3. Verify monotonic time sequence
-            $currentTimestamp = Carbon::parse($log->created_at)->timestamp;
-            if ($lastTimestamp !== null && $currentTimestamp < $lastTimestamp - 5) {
+            $currentTimestamp = (int) Carbon::parse($log->created_at)->timestamp;
+            if ($currentTimestamp < $lastTimestamp - 5) {
                 // Allow up to 5s clock jitter between concurrent workers
                 $sequenceBreaks[] = [
                     'id' => (int) $log->id,

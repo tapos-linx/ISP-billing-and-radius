@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Billing;
 
 use App\Contracts\Billing\ProrataCalculatorInterface;
+use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -67,6 +68,7 @@ class ProrataCalculator implements ProrataCalculatorInterface
         string $reason,
         int $tenantId = 1
     ): array {
+        /** @var Invoice $invoice */
         $invoice = DB::table('invoices')
             ->where('invoice_id', $invoiceId)
             ->first();

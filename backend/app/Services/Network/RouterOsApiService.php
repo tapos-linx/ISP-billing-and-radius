@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Network;
 
+use App\Models\Nas;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -19,7 +20,7 @@ class RouterOsApiService
      */
     public function getActivePppoeSessions(int $nasId): array
     {
-        $nas = DB::table('nas')->where('id', $nasId)->first();
+        $nas = Nas::where('id', $nasId)->first();
         if (! $nas) {
             throw new InvalidArgumentException("NAS router not found with ID: {$nasId}");
         }

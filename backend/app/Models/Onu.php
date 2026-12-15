@@ -14,7 +14,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * P0-10: Optical Network Unit (ONU/ONT) Model
  *
+ * @property string $onu_id
+ * @property int $tenant_id
+ * @property string $olt_id
+ * @property string $subscriber_id
+ * @property int $pon_port
+ * @property int $onu_index
+ * @property string $serial_number
+ * @property int $vlan_id
+ * @property string $status
+ * @property float $rx_power_dbm
+ * @property float $tx_power_dbm
+ * @property int $distance_m
  * @property Carbon|null $last_seen_at
+ * @property Carbon|null $created_at
  */
 class Onu extends Model
 {

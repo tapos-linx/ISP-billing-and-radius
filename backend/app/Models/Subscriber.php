@@ -15,7 +15,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * Phase 6: Multi-Tenant Scoped Subscriber Model
  *
+ * @property string $username
  * @property int $tenant_id
+ * @property int|string|null $tariff_id
+ * @property string $mac_address
+ * @property int $vlan_id
+ * @property string $bandwidth_profile
+ * @property string $status
  * @property Carbon|null $expires_at
  * @property Carbon|null $grace_until
  * @property Carbon|null $vacation_until

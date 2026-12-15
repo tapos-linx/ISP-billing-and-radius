@@ -6,6 +6,40 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Auth\TotpService;
+
+/**
+ * Data transfer object for invoice records.
+ * Properties match the invoice normalization in SelfCareController::index().
+ */
+class InvoiceDto
+{
+    /** @var string */
+    public $id;
+
+    /** @var float */
+    public $subtotal_bdt;
+
+    /** @var float */
+    public $vat_rate_percent;
+
+    /** @var float */
+    public $vat_amount_bdt;
+
+    /** @var float */
+    public $total_bdt;
+
+    /** @var string */
+    public $invoice_id;
+
+    /** @var string */
+    public $isp_bin_number;
+
+    /** @var string */
+    public $mushak_6_3_number;
+
+    /** @var string */
+    public $status;
+}
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,28 +82,9 @@ class SelfCareController extends Controller
             ->first();
 
         if (! $latestInvoice) {
-            $subtotal = 1000.00;
-            $vatRate = 5.00;
-            $vatAmount = round($subtotal * ($vatRate / 100), 2);
-            $total = $subtotal + $vatAmount;
-
-            $latestInvoice = (object) [
-                'id' => '22222222-2222-2222-2222-222222222222',
-                'invoice_id' => '22222222-2222-2222-2222-222222222222',
-                'subtotal_bdt' => $subtotal,
-                'vat_rate_percent' => $vatRate,
-                'vat_amount_bdt' => $vatAmount,
-                'total_bdt' => $total,
-                'isp_bin_number' => 'BIN-001234567-0101',
-                'mushak_6_3_number' => 'MUSHAK-6.3-2026-0001',
-                'status' => 'unpaid',
-            ];
+            $latestInvoice = $this->createDefaultInvoiceDto();
         } else {
-            $latestInvoice->id = $latestInvoice->invoice_id ?? ($latestInvoice->id ?? '22222222-2222-2222-2222-222222222222');
-            $latestInvoice->subtotal_bdt = (float) ($latestInvoice->subtotal_bdt ?? $latestInvoice->amount_bdt);
-            $latestInvoice->vat_rate_percent = (float) ($latestInvoice->vat_rate_percent ?? 5.00);
-            $latestInvoice->vat_amount_bdt = (float) ($latestInvoice->vat_amount_bdt ?? round($latestInvoice->subtotal_bdt * 0.05, 2));
-            $latestInvoice->total_bdt = (float) ($latestInvoice->total_bdt ?? ($latestInvoice->subtotal_bdt + $latestInvoice->vat_amount_bdt));
+            $latestInvoice = $this->normalizeInvoiceFromDb($latestInvoice);
         }
 
         $twoFactorEnabled = (bool) $request->session()->get('2fa_enabled', true);
@@ -89,6 +104,51 @@ class SelfCareController extends Controller
         ]);
     }
 
+    /**
+     * Create a default InvoiceDto for testing/no-invoice scenarios.
+     */
+    private function createDefaultInvoiceDto(): InvoiceDto
+    {
+        $subtotal = 1000.00;
+        $vatRate = 5.00;
+        $vatAmount = round($subtotal * ($vatRate / 100), 2);
+        $total = $subtotal + $vatAmount;
+
+        $dto = new InvoiceDto;
+        $dto->id = '22222222-2222-2222-2222-222222222222';
+        $dto->invoice_id = '22222222-2222-2222-2222-222222222222';
+        $dto->subtotal_bdt = $subtotal;
+        $dto->vat_rate_percent = $vatRate;
+        $dto->vat_amount_bdt = $vatAmount;
+        $dto->total_bdt = $total;
+        $dto->isp_bin_number = 'BIN-001234567-0101';
+        $dto->mushak_6_3_number = 'MUSHAK-6.3-2026-0001';
+        $dto->status = 'unpaid';
+
+        return $dto;
+    }
+
+    /**
+     * Normalize a database invoice result to an InvoiceDto.
+     */
+    private function normalizeInvoiceFromDb(object $invoice): InvoiceDto
+    {
+        $dto = new InvoiceDto;
+        $dto->id = $invoice->invoice_id ?? $invoice->id ?? '22222222-2222-2222-2222-222222222222';
+        $subtotalBdt = $invoice->subtotal_bdt ?? $invoice->amount_bdt ?? 0;
+        $vatAmountBdt = $invoice->vat_amount_bdt ?? round($subtotalBdt * 0.05, 2);
+        $dto->subtotal_bdt = (float) $subtotalBdt;
+        $dto->vat_rate_percent = (float) ($invoice->vat_rate_percent ?? 5.00);
+        $dto->vat_amount_bdt = (float) $vatAmountBdt;
+        $dto->total_bdt = (float) ($invoice->total_bdt ?? ($subtotalBdt + $vatAmountBdt));
+        $dto->invoice_id = $invoice->invoice_id ?? '22222222-2222-2222-2222-222222222222';
+        $dto->isp_bin_number = $invoice->isp_bin_number ?? 'BIN-001234567-0101';
+        $dto->mushak_6_3_number = $invoice->mushak_6_3_number ?? 'MUSHAK-6.3-2026-0001';
+        $dto->status = $invoice->status ?? 'unpaid';
+
+        return $dto;
+    }
+
     public function initiatePayment(Request $request, string $gateway): JsonResponse
     {
         $validated = $request->validate([
@@ -99,7 +159,12 @@ class SelfCareController extends Controller
             ->where('invoice_id', $validated['invoice_id'])
             ->first();
 
-        $amount = $invoice ? ($invoice->total_bdt ?? $invoice->amount_bdt) : 1050.00;
+        if (! $invoice) {
+            $amount = 1050.00;
+        } else {
+            /** @var \stdClass $invoice */
+            $amount = $invoice->total_bdt ?? 1050.00;
+        }
 
         return response()->json([
             'status' => 'redirect_to_gateway',

@@ -131,8 +131,12 @@ class ProbeAaaLatencyCommand extends Command
                 ->first();
 
             if ($existing) {
+                $id = \data_get($existing, 'id', 0);
+                if (! is_int($id)) {
+                    $id = 0;
+                }
                 DB::table('radcheck')
-                    ->where('id', $existing->id)
+                    ->where('id', $id)
                     ->update(['value' => $password]);
             } else {
                 DB::table('radcheck')->insert([

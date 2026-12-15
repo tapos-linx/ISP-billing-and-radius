@@ -32,9 +32,12 @@ class TenantResource extends Resource
 
     private static function isSuperAdmin(): bool
     {
-        $rbac = new RbacService;
+        $user = auth()->user();
+        if ($user === null) {
+            return false;
+        }
 
-        return $rbac->hasRole(auth()->user(), RbacService::ROLE_SUPER_ADMIN);
+        return (new RbacService)->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
     public static function canViewAny(): bool

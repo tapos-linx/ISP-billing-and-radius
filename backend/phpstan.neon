@@ -2,15 +2,13 @@ includes:
     - vendor/larastan/larastan/extension.neon
 
 parameters:
-    level: 6
+    level: 8
     paths:
         - app
         - database/migrations
     databaseMigrationsPath:
         - database/migrations
-    excludePaths:
-        - ./*/*/FileToBeExcluded.php
-        - database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
+    
     checkOctaneCompatibility: true
     noEnvCallsOutsideOfConfig: true
     treatPhpDocTypesAsCertain: false

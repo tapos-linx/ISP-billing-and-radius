@@ -145,8 +145,15 @@ class MobilePushService
      * @param  array<string, mixed>  $payload
      * @return array{success: bool, message_id?: string, error?: string}
      */
-    protected function dispatchFcmMessage(string $token, string $title, string $body, string $channel, array $payload): array
+    protected function dispatchFcmMessage(?string $token, string $title, string $body, string $channel, array $payload): array
     {
+        if ($token === null) {
+            return [
+                'success' => false,
+                'error' => 'FCM token is null',
+            ];
+        }
+
         $fcmServerKey = config('services.fcm.key');
 
         if (! empty($fcmServerKey) && ! str_contains($fcmServerKey, 'mock')) {

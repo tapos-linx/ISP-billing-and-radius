@@ -1,0 +1,71 @@
+# ISP Billing & RADIUS Platform - Hardware Simulation Stack
+# MikroTik CHR (v7.x) for RADIUS AAA testing in dev/demo environments
+#
+# Usage:
+#   docker compose --profile hardware-simulation up -d
+#   (Requires: --profile development or --profile demo enabled)
+
+version: '3.8'
+
+services:
+  # ========================================================================
+  # MikroTik CHR: RouterOS Virtual Router for RADIUS AAA Testing
+  # ========================================================================
+  mikrotik_chr:
+    image: chr-7
+    container_name: mikrotik_chr
+    restart: always
+    privileged: true
+    ports:
+      - "${CHR_API_HOST:-127.0.0.1}:${ROUTEROS_API_PORT:-8728}:8728"
+      - "${CHR_API_TLS_HOST:-127.0.0.1}:${ROUTEROS_API_TLS_PORT:-8729}:8729"
+      - "${ROUTEROS_REST_PORT:-127.0.0.1}:8082:8082"
+      # Bridge port for PPPoE clients
+      - "172.20.0.10:172.20.30.10"
+    environment:
+      CHR_PASSWORD: ${ROUTEROS_API_PASS:-adminpassword}
+      CHR_LICENSE_LEVEL: 4
+      CHR_DISK: /config
+    volumes:
+      - ./mikrotik-startup.rsc:/config/startup-config.rsc:ro
+    networks:
+      isp_internal_net:
+        ipv4_address: 172.20.30.10
+    command: >
+      sh -c "
+        # Start CHR with license key (level 4 for full routing feature set)
+        # Note: For production use, obtain proper CHR license from RouterOS.com
+        exec /usr/sbin/chr --lic-key=${CHR_LICENSE_KEY:-no-license-but-working}
+      "
+    profiles:
+      - hardware-simulation
+
+  # ========================================================================
+  # Hardware Simulation Test Client (optional helper)
+  # ========================================================================
+  hw_sim_test_client:
+    image: alpine:latest
+    container_name: hw_sim_test_client
+    restart: "no"
+    depends_on:
+     mikrotik_chr:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      - |
+        echo 'Hardware simulation ready. MikroTik CHR running at 172.20.30.10:8082'
+        echo 'Use MIKROTIK_MOCK_MODE=true for initial testing before live integration.'
+        echo 'To access web UI: http://172.20.30.10:8082 (user: admin, pass: ${ROUTEROS_API_PASS:-adminpassword})'
+        sleep 3600
+    networks:
+      - isp_internal_net
+    profiles:
+      - hardware-simulation
+
+networks:
+  isp_internal_net:
+    external: true
+
+volumes:
+  chr_config:
+    name: mikrotik_chr_config

@@ -77,7 +77,7 @@ class SslCommerzWebhookController extends Controller
             $invCheck = DB::table('invoices')->where('invoice_id', $valA)->first();
             if ($invCheck) {
                 $invoiceId = $valA;
-                $subscriberId = $valB ?: (string) $invCheck->subscriber_id;
+                $subscriberId = $valB ?: (string) ($invCheck->subscriber_id ?? '');
             } else {
                 $subscriberId = $valA;
                 $invoiceId = $valB;
@@ -86,7 +86,7 @@ class SslCommerzWebhookController extends Controller
             $invCheck = DB::table('invoices')->where('invoice_id', $valB)->first();
             if ($invCheck) {
                 $invoiceId = $valB;
-                $subscriberId = (string) $invCheck->subscriber_id;
+                $subscriberId = (string) ($invCheck->subscriber_id ?? '');
             }
         }
 

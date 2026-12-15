@@ -18,9 +18,6 @@ class AiCopilotDrawerWidget extends Widget
 
     public string $selectedTool = 'getSubscriberRadiusState';
 
-    /**
-     * @var array<string, mixed>|null
-     */
     public ?array $diagnosticResult = null;
 
     public ?string $errorMessage = null;

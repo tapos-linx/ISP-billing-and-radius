@@ -34,8 +34,8 @@ class VsolGponDriver implements OltDriverInterface
 
         return [
             'success' => true,
-            'onu_index' => $onu->onu_index ?: 1,
-            'pon_port' => $onu->pon_port,
+            'onu_index' => (int) ($onu->onu_index ?: 1),
+            'pon_port' => (string) $onu->pon_port,
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => 'provisioned',

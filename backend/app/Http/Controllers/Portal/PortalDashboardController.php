@@ -67,7 +67,7 @@ class PortalDashboardController extends Controller
 
         if (! $subscriber) {
             $subscriber = $this->tenantScope(DB::table('subscribers'))->first();
-            $subscriberId = $subscriber ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
+            $subscriberId = $subscriber && isset($subscriber->subscriber_id) ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
         }
 
         $statusData = $this->resolveStatusPayload($subscriberId, $subscriber);
@@ -93,7 +93,7 @@ class PortalDashboardController extends Controller
                 ->first();
 
             if ($subscriber !== null && $user !== null && ! $this->tenantContext->isSuperAdmin()) {
-                if ((int) $subscriber->tenant_id !== (int) $user->tenant_id) {
+                if (isset($subscriber->tenant_id) && (int) $subscriber->tenant_id !== (int) $user->tenant_id) {
                     return response()->json([
                         'error' => 'Forbidden',
                         'message' => 'Cross-tenant subscriber access strictly prohibited',
@@ -112,10 +112,23 @@ class PortalDashboardController extends Controller
         }
 
         if (! $subscriber) {
+            $username = (string) $request->query('username', '');
+            if ($username !== '') {
+                $subscriber = $this->tenantScope(DB::table('subscribers'))
+                    ->where('username', $username)
+                    ->first();
+            }
+        }
+
+        if (! $subscriber) {
             $subscriber = $this->tenantScope(DB::table('subscribers'))->first();
-            $subscriberId = $subscriber ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
+            if ($subscriber) {
+                $subscriberId = (string) ($subscriber->subscriber_id ?? 'demo-subscriber-01');
+            } else {
+                $subscriberId = 'demo-subscriber-01';
+            }
         } else {
-            $subscriberId = (string) $subscriber->subscriber_id;
+            $subscriberId = (string) ($subscriber->subscriber_id ?? 'unknown');
         }
 
         $payload = $this->resolveStatusPayload($subscriberId, $subscriber);
@@ -128,7 +141,7 @@ class PortalDashboardController extends Controller
      */
     protected function resolveStatusPayload(string $subscriberId, ?object $subscriber): array
     {
-        $username = $subscriber ? (string) $subscriber->username : 'subscriber_guest';
+        $username = $subscriber && isset($subscriber->username) ? (string) $subscriber->username : 'subscriber_guest';
         $dunningState = $subscriber && isset($subscriber->dunning_state) ? (string) $subscriber->dunning_state : 'active';
         $status = $subscriber && isset($subscriber->status) ? (string) $subscriber->status : 'active';
         $plan = $subscriber && isset($subscriber->bandwidth_profile) ? (string) $subscriber->bandwidth_profile : '50M/50M Fiber Fast';

@@ -45,12 +45,12 @@ class HuaweiGponDriver implements OltDriverInterface
         // interface gpon 0/1
         // ont add 1 sn-auth 48575443... omci ont-lineprofile-id 10 ont-srvprofile-id 10
         // service-port vlan 100 gpon 0/1/1 ont 1 gemport 1 multi-service user-vlan 100
-        $onuIndex = $onu->onu_index ?: 1;
+        $onuIndex = (int) ($onu->onu_index ?: 1);
 
         return [
             'success' => true,
             'onu_index' => $onuIndex,
-            'pon_port' => $onu->pon_port,
+            'pon_port' => (string) $onu->pon_port,
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => 'provisioned',

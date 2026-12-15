@@ -94,13 +94,15 @@ final class RotateMfsWebhookSecrets extends Command
         $envVar = strtoupper($gateway).'_APP_SECRET';
 
         if (preg_match("/^{$envVar}=.*$/m", $envContent)) {
-            $envContent = preg_replace(
+            $newContent = preg_replace(
                 "/^{$envVar}=.*$/m",
                 "{$envVar}={$newSecret}",
                 $envContent
             );
-            File::put($envFile, $envContent);
-            $this->line("  ✓ Updated {$envVar} in backend/.env");
+            if (is_string($newContent)) {
+                File::put($envFile, $newContent);
+                $this->line("  ✓ Updated {$envVar} in backend/.env");
+            }
         }
     }
 }

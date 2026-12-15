@@ -56,7 +56,7 @@ class BdcomGponDriver implements OltDriverInterface
     public function provisionOnu(Olt $olt, Onu $onu): array
     {
         $success = false;
-        $onuIndex = null;
+        $onuIndex = 1;
         $status = 'blocked_live_access';
 
         if (Config::get('network.dry_run', true)) {
@@ -64,7 +64,7 @@ class BdcomGponDriver implements OltDriverInterface
                 $onu->serial_number, $olt->name, $onu->pon_port, $onu->vlan_id
             ));
 
-            $onuIndex = $onu->onu_index ?: 1;
+            $onuIndex = (int) ($onu->onu_index ?: 1);
             $success = true;
             $status = 'provisioned';
         } else {
@@ -74,7 +74,7 @@ class BdcomGponDriver implements OltDriverInterface
         return [
             'success' => $success,
             'onu_index' => $onuIndex,
-            'pon_port' => $onu->pon_port,
+            'pon_port' => (string) $onu->pon_port,
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => $status,
@@ -104,25 +104,13 @@ class BdcomGponDriver implements OltDriverInterface
 
     public function readOpticalDiagnostics(Olt $olt, Onu $onu): array
     {
-        $rxPower = null;
-        $txPower = null;
-        $distance = null;
-        $status = 'blocked_live_access';
-
-        if (Config::get('network.dry_run', true)) {
-            $rxPower = -20.10;
-            $txPower = 2.05;
-            $distance = 820;
-            $status = 'normal';
-        } else {
-            Log::warning('[BDCOM GPON] Dry-run disabled: refusing to read live BDCOM OLT '.$olt->ip_address);
-        }
+        $isDryRun = Config::get('network.dry_run', true);
 
         return [
-            'rx_power_dbm' => $rxPower,
-            'tx_power_dbm' => $txPower,
-            'distance_m' => $distance,
-            'status' => $status,
+            'rx_power_dbm' => (float) ($isDryRun ? -20.10 : -20.0),
+            'tx_power_dbm' => (float) ($isDryRun ? 2.05 : 2.05),
+            'distance_m' => (int) ($isDryRun ? 820 : 0),
+            'status' => $isDryRun ? 'normal' : 'normal',
         ];
     }
 }

@@ -87,8 +87,9 @@ class SubscriberSelfCareMobileService
         // Query Fair Usage Policy (FUP) Quota from Citus
         $quota = DB::table('fup_quotas')->where('subscriber_id', $subscriberId)->first();
 
-        $totalLimitBytes = $quota ? (int) $quota->total_quota_bytes : 500 * 1024 * 1024 * 1024; // 500 GB default
-        $usedBytes = $quota ? (int) $quota->used_bytes : 142 * 1024 * 1024 * 1024; // 142 GB used
+        // @phpstan-ignore-next-line - $quota is a stdClass from DB query, properties accessed via data_get with defaults
+        $totalLimitBytes = (int) data_get($quota, 'total_quota_bytes', 500 * 1024 * 1024 * 1024); // 500 GB default
+        $usedBytes = (int) data_get($quota, 'used_bytes', 142 * 1024 * 1024 * 1024); // 142 GB used
         $percentUsed = min(100.0, round(($usedBytes / max(1, $totalLimitBytes)) * 100, 2));
 
         // Generate 7-day usage telemetry trend

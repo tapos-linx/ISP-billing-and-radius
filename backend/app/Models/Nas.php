@@ -13,6 +13,29 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /**
  * Phase 6: Multi-Tenant Scoped NAS Router Model
  * Phase 2: Multi-vendor support with vendor_type, firmware_family, driver_config
+ *
+ * @property string $nasname
+ * @property string $shortname
+ * @property string $type
+ * @property int $ports
+ * @property string $secret
+ * @property int $coa_port
+ * @property string $description
+ * @property string $server
+ * @property int $tenant_id
+ * @property string $vendor
+ * @property string $vendor_type
+ * @property string $firmware_family
+ * @property string $transport_protocol
+ * @property int $ssh_port
+ * @property int $netconf_port
+ * @property string $api_host
+ * @property int $api_port
+ * @property string $api_username
+ * @property string $api_password_encrypted
+ * @property bool $api_use_tls
+ * @property array $capabilities
+ * @property array $driver_config
  */
 class Nas extends Model
 {
@@ -97,7 +120,7 @@ class Nas extends Model
     public function getDriverConfig(): array
     {
         $defaults = $this->getDefaultDriverConfig();
-        $custom = $this->driver_config ?? [];
+        $custom = (array) ($this->driver_config ?? []);
 
         return array_merge($defaults, $custom);
     }
