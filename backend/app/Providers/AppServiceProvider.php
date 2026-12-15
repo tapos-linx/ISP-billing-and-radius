@@ -10,6 +10,9 @@ use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Payments\WebhookIdempotencyInterface;
 use App\Models\CgnatBinding;
 use App\Models\HotspotVoucher;
+use App\Models\InventoryItem;
+use App\Models\InventoryMovement;
+use App\Models\InventoryWarehouse;
 use App\Models\Invoice;
 use App\Models\Nas;
 use App\Models\OltDevice;
@@ -20,6 +23,9 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WebhookSubscription;
 use App\Policies\CgnatBindingPolicy;
+use App\Policies\InventoryItemPolicy;
+use App\Policies\InventoryMovementPolicy;
+use App\Policies\InventoryWarehousePolicy;
 use App\Policies\InvoicePolicy;
 use App\Policies\NasPolicy;
 use App\Policies\OltDevicePolicy;
@@ -128,5 +134,8 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(HotspotVoucher::class, VoucherPolicy::class);
         Gate::policy(CgnatBinding::class, CgnatBindingPolicy::class);
         Gate::policy(WebhookSubscription::class, WebhookSubscriptionPolicy::class);
+        Gate::policy(InventoryItem::class, InventoryItemPolicy::class);
+        Gate::policy(InventoryMovement::class, InventoryMovementPolicy::class);
+        Gate::policy(InventoryWarehouse::class, InventoryWarehousePolicy::class);
     }
 }

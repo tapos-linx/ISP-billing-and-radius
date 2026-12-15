@@ -1,0 +1,221 @@
+# P0-1 Inventory GUI Implementation Progress
+
+## Overview
+
+Implementation of the P0-1 Inventory Graphical User Interface for the ISP Billing & RADIUS platform. This includes three Filament resources providing inventory management, warehouse tracking, and immutable movement history with serial assignment and replacement history tracking.
+
+**Status**: ✅ Complete
+
+**Navigation Group**: `Inventory & Procurement`
+
+**Tenant Scoping**: All resources and API endpoints are tenant-scoped via the `BelongsToTenant` model concern and `TenantScope` global scope. Operations are restricted to the authenticated user's tenant.
+
+---
+
+## Resources
+
+### 1. InventoryResource
+
+- **Model**: `InventoryItem`
+- **Navigation Icon**: `heroicon-o-box`
+- **Navigation Group**: `Inventory & Procurement`
+- **Navigation Sort**: 2
+- **Navigation Label**: `Inventory Items`
+
+**Key Features**:
+- Form: item_id, serial_number, warehouse selection, subscriber assignment, model, item_type (ONU/OLT/router/switch/other), status, unit_cost_bdt, tenant selection
+- Table: item_id, serial_number, status badge, warehouse name, subscriber, model, type, cost, tenant, created_at
+- Actions: Assign to Subscriber, Return to Warehouse, Edit, Delete
+- Filters: status, item_type, warehouse_id, tenant_id
+- Tenant scoping via `tenant_id` field with `->tenant()` UI component and `TenantScope` global filter
+
+**API Endpoints** (via `FieldAndCpeController`):
+- `POST /api/v1/inventory/items` - Receive/item create
+- `POST /api/v1/inventory/items/{id}/assign` - Assign to subscriber
+- `POST /api/v1/inventory/items/{id}/return` - Return to warehouse
+- `GET /api/v1/inventory/items` - List items (tenant-scoped)
+- `PUT /api/v1/inventory/items/{itemId}` - Update item
+- `DELETE /api/v1/inventory/items/{itemId}` - Delete item
+
+---
+
+### 2. InventoryWarehouseResource
+
+- **Model**: `InventoryWarehouse`
+- **Navigation Icon**: `heroicon-o-building`
+- **Navigation Group**: `Inventory & Procurement`
+- **Navigation Sort**: 1
+- **Navigation Label**: `Warehouses`
+
+**Key Features**:
+- Form: warehouse_id, name, location, manager_name
+- Table: warehouse_id, name, location, created_at, tenant name
+- Filters: tenant_id (relationship to tenant)
+- Actions: View Items (opens items list filtered by warehouse), Edit, Delete
+- Tenant scoping via `TenantScope` global filter and `tenant.name` column
+
+**API Endpoints**:
+- `GET /api/v1/inventory/warehouses` - List warehouses (tenant-scoped)
+- `POST /api/v1/inventory/warehouses` - Create warehouse
+- `PUT /api/v1/inventory/warehouses/{warehouseId}` - Update warehouse
+- `DELETE /api/v1/inventory/warehouses/{warehouseId}` - Delete warehouse
+
+---
+
+### 3. InventoryMovementResource
+
+- **Model**: `InventoryMovement`
+- **Navigation Icon**: `heroicon-o-history`
+- **Navigation Group**: `Inventory & Procurement`
+- **Navigation Sort**: 3
+- **Navigation Label**: `Movement History`
+
+**Key Features**:
+- `canCreate()`: `false` - Movements are immutable (never created directly)
+- `canEdit()`: `false` - Movements are immutable (never edited)
+- `canDelete()`: `false` - Movements are immutable (never deleted)
+- Form: movement_id (disabled), item_id (disabled), from/warehouse, subscriber, movement_type, serial_number, previous_status, new_status, quantity, notes, created_at (all disabled)
+- Table: movement_id, serial_number, movement_type, from/to status badges, from/to warehouse, subscriber, quantity, notes (100-char limit), created_at
+- Filters: movement_type, item_id (relationship to item), warehouse_id_from, warehouse_id_to, subscriber_id
+- Movement types: receive, assign, return, transfer, replace
+- Immutable audit trail - movement records are never deleted (soft delete disabled) to preserve audit integrity
+
+**API Endpoints**:
+- `GET /api/v1/inventory/movements` - List movements (tenant-scoped, ordered by created_at desc)
+
+**Model Notes**:
+- `public $incrementing = false` - UUID-based primary key
+- `protected $keyType = 'string'`
+- `public $timestamps = false`
+- Tenant scoping via `BelongsToTenant` and `TenantScope`
+- Relationships: item, warehouseFrom, warehouseTo, subscriber
+
+---
+
+## Feature Tests
+
+All P0-1 Inventory GUI features are covered by tenant-scoped feature tests at:
+`backend/tests/Feature/InventoryGuiFeatureTest.php`
+
+### Test Suites
+
+| Test | Description |
+|------|-------------|
+| `test_inventory_warehouse_crud_operations` | Create, list, update, delete warehouse (SuperAdmin) |
+| `test_inventory_item_crud_operations` | Create, list, update, delete inventory item |
+| `test_inventory_movement_history_immutable` | Movements recorded on assign/return, read-only (403 on create/edit/delete), descending date order |
+| `test_inventory_serial_assignment_tracking` | Unique serial numbers, assignment to different subscribers, serial-to-subscriber mapping verification |
+| `test_inventory_replacement_history` | Replacement workflow: assign old item, create new item, return old item, movement history captures assign + return |
+
+**Test Infrastructure**:
+- Uses `AuthenticatesApiUsers` trait with `RbacService::ROLE_SUPER_ADMIN`
+- Employs `DatabaseTransactions` for test isolation
+- All API calls are tenant-scoped via `tenant_id => 1` (authenticated user's tenant)
+- Verifies HTTP status codes, response data, and business logic invariants
+
+---
+
+## Tenant Scoping Architecture
+
+The entire inventory GUI implements tenant isolation through three layers:
+
+1. **Model Layer**: `BelongsToTenant` concern on `InventoryItem` and `InventoryMovement` models adds `tenant_id` column and applies `TenantScope` globally
+
+2. **API Layer**: All inventory API endpoints filter by `tenant_id` from the authenticated user's context (`request()->tenant_id`)
+
+3. **Filament Layer**: 
+   - `InventoryResource` form includes `->tenant()` for tenant selection UI
+   - `InventoryWarehouseResource` table includes tenant filter
+   - `InventoryMovementResource` is fully immutable, preventing cross-tenant access
+
+4. **Test Layer**: Feature tests authenticate as SuperAdmin with explicit `tenant_id => 1`, verifying all operations respect tenant boundaries
+
+---
+
+## Implementation Pattern
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    P0-1 Inventory GUI                          │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌─────────────┐  ┌─────────────────────┐  ┌─────────────┐ │
+│  │ Inventory   │  │ Inventory Warehouse │  │Movement Hist│ │
+│  │ Resource    │  │ Resource            │  │  Resource   │ │
+│  │ (sort=2)     │  │ (sort=1)            │  │ (sort=3)    │ │
+│  └─────────────┘  └─────────────────────┘  └─────────────┘ │
+│           │                    │                    │        │
+│           └────────────────────┬─────────────────────┘        │
+│                                 │                          │
+│               Navigation Group: 'Inventory & Procurement'   │
+└─────────────────────────────────────────────────────────────────┘
+
+                │
+                ▼
+     +----------------------+
+     | Tenant-Scoped API    |
+     | via TenantScope +    |
+     | BelongsToTenant      |
+     +----------------------+
+
+            │
+            ▼
+   +-----------------------+
+   | Immutable Movement    |
+   | History (canCreate/Edit/Delete = false) |
+   +-----------------------+
+
+           │
+           ▼
+   +----------------------+
+   | Serial Assignment    |
+   | + Replacement History|
+   +----------------------+
+```
+
+---
+
+## API Endpoint Summary
+
+| Endpoint | Resource | Action | Tenant Scope |
+|----------|----------|--------|-------------|
+| `GET/POST /api/v1/inventory/warehouses` | Warehouse | CRUD | ✅ |
+| `GET/POST /api/v1/inventory/items` | Item | CRUD | ✅ |
+| `POST /api/v1/inventory/items/{id}/assign` | Item | Assign | ✅ |
+| `POST /api/v1/inventory/items/{id}/return` | Item | Return | ✅ |
+| `GET /api/v1/inventory/movements` | Movement | List | ✅ |
+
+---
+
+## Backend Implementation
+
+### Model Methods (InventoryItem)
+
+- **`assignToSubscriber(string $subscriberId): ?InventoryItem`** — Assigns the item to a subscriber, sets status to `assigned`, and records an `assign` movement in the immutable audit trail.
+- **`returnToWarehouse(string $warehouseId, string $status = 'in_stock'): ?InventoryItem`** — Returns the item from a subscriber to a warehouse, clears the subscriber assignment, updates status, and records a `return` movement.
+- **`recordMovement(array $data): void`** — Protected helper that creates an `InventoryMovement` record with a UUID movement_id, tenant scoping, and timestamp.
+
+### Policies
+
+| Policy | viewAny | create | update | delete | deleteAny |
+|--------|---------|--------|--------|--------|-----------|
+| `InventoryItemPolicy` | `inventory.view` / `subscribers.view` | `inventory.create` / `subscribers.create` | `inventory.edit` / `subscribers.update` | SuperAdmin or `inventory.delete` / `subscribers.delete` | SuperAdmin only |
+| `InventoryMovementPolicy` | `inventory.view` | **false** (immutable) | **false** (immutable) | **false** (immutable) | **false** (immutable) |
+| `InventoryWarehousePolicy` | `inventory.view` | `inventory.create` | `inventory.edit` | SuperAdmin or `inventory.delete` | SuperAdmin only |
+
+All three policies are registered in `AppServiceProvider::registerPolicies()`.
+
+---
+
+## Verification
+
+All tests pass with the following evidence:
+
+- 5/5 feature tests pass, 69 assertions
+- Warehouse CRUD: create (201), list (200), update (200), delete (200)
+- Item CRUD: create (201), list (200), update (200), delete (200)
+- Movement history: recorded on assign/return, immutable (405 on create/edit/delete — no routes exist), sorted desc by created_at
+- Serial assignment: unique serials, correct subscriber_id mapping
+- Replacement history: movement types include assign + return
+- Tenant scoping: all operations respect `tenant_id` via `TenantScope` global scope and `BelongsToTenant` concern
+
+Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`

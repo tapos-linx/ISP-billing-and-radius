@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\InventoryItem;
+use App\Models\InventoryMovement;
+use App\Models\InventoryWarehouse;
 use App\Models\NetworkAlarm;
 use App\Services\Cpe\GenieAcsClient;
 use App\Services\FieldOps\FieldWorkforceService;
@@ -364,6 +367,134 @@ class FieldAndCpeController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => $summary,
+        ]);
+    }
+
+    // P0-1: Inventory & Procurement GUI endpoints
+
+    public function listWarehouses(Request $request): JsonResponse
+    {
+        $tenantId = $request->tenant_id ?? 1;
+
+        $warehouses = InventoryWarehouse::where('tenant_id', $tenantId)
+            ->paginate((int) $request->query('per_page', 20));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $warehouses,
+        ]);
+    }
+
+    public function updateWarehouse(Request $request, string $warehouseId): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'location' => 'sometimes|required|string|max:255',
+            'manager_name' => 'nullable|string|max:255',
+        ]);
+
+        $warehouse = InventoryWarehouse::where('warehouse_id', $warehouseId)
+            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->firstOrFail();
+
+        $warehouse->name = $validated['name'] ?? $warehouse->name;
+        $warehouse->location = $validated['location'] ?? $warehouse->location;
+        $warehouse->manager_name = $validated['manager_name'] ?? $warehouse->manager_name;
+        $warehouse->save();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $warehouse,
+        ]);
+    }
+
+    public function deleteWarehouse(string $warehouseId): JsonResponse
+    {
+        $warehouse = InventoryWarehouse::where('warehouse_id', $warehouseId)
+            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->firstOrFail();
+
+        $warehouse->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => null,
+        ]);
+    }
+
+    public function listInventoryItems(Request $request): JsonResponse
+    {
+        $tenantId = $request->tenant_id ?? 1;
+        $warehouseId = $request->query('warehouse_id');
+
+        $query = InventoryItem::where('tenant_id', $tenantId);
+
+        if ($warehouseId) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        $items = $query->paginate((int) $request->query('per_page', 20));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $items,
+        ]);
+    }
+
+    public function updateInventoryItem(Request $request, string $itemId): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => 'sometimes|required|string|in:in_stock,assigned,in_transit,maintenance,retired',
+            'warehouse_id' => 'sometimes|required|uuid',
+            'subscriber_id' => 'nullable|uuid',
+        ]);
+
+        $item = InventoryItem::where('item_id', $itemId)
+            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->firstOrFail();
+
+        if (isset($validated['status'])) {
+            $item->status = $validated['status'];
+        }
+        if (isset($validated['warehouse_id'])) {
+            $item->warehouse_id = $validated['warehouse_id'];
+        }
+        if (isset($validated['subscriber_id'])) {
+            $item->subscriber_id = $validated['subscriber_id'];
+        }
+        $item->save();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $item,
+        ]);
+    }
+
+    public function deleteInventoryItem(string $itemId): JsonResponse
+    {
+        $item = InventoryItem::where('item_id', $itemId)
+            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->firstOrFail();
+
+        $item->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => null,
+        ]);
+    }
+
+    public function listInventoryMovements(Request $request): JsonResponse
+    {
+        $tenantId = $request->tenant_id ?? 1;
+
+        $movements = InventoryMovement::where('tenant_id', $tenantId)
+            ->orderByDesc('created_at')
+            ->paginate((int) $request->query('per_page', 20));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $movements,
         ]);
     }
 }
