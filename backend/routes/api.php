@@ -128,6 +128,15 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     Route::post('/stripe/webhook', [CardPaymentController::class, 'handleStripeWebhook'])->middleware('throttle:public-webhook');
     Route::post('/webhooks/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
 
+    // P0-3: IPAM Endpoints — Tenant-isolated IP address management
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/ipam')->group(function (): void {
+        Route::get('/pools', [IpamController::class, 'index'])->middleware('permission:ip_pools.view');
+        Route::post('/allocate', [IpamController::class, 'allocate'])->middleware('permission:ip_pools.manage');
+        Route::post('/assignment', [IpamController::class, 'createAssignment'])->middleware('permission:ip_pools.manage');
+        Route::post('/release', [IpamController::class, 'release'])->middleware('permission:ip_pools.manage');
+        Route::get('/conflict-check', [IpamController::class, 'checkConflict'])->middleware('permission:ip_pools.view');
+    });
+
     // P0-9 to P0-12: Network Operations, MikroTik, OLT, Polling & IPAM — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network')->group(function (): void {
         Route::get('/mikrotik/sessions', [NetworkOperationsController::class, 'getMikrotikSessions'])->middleware('permission:radius.view_sessions');
@@ -189,6 +198,29 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
     // Public warehouse stock lookup
     Route::get('/field-ops/inventory/warehouses/{id}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('throttle:public-api');
+
+    // P0-1: Inventory & Procurement GUI Endpoints — Tenant-scoped
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('inventory')->group(function (): void {
+        // Warehouses
+        Route::get('/warehouses', [FieldAndCpeController::class, 'listWarehouses'])->middleware('permission:inventory.view');
+        Route::post('/warehouses', [FieldAndCpeController::class, 'createWarehouse'])->middleware('permission:inventory.create');
+        Route::put('/warehouses/{warehouseId}', [FieldAndCpeController::class, 'updateWarehouse'])->middleware('permission:inventory.edit');
+        Route::delete('/warehouses/{warehouseId}', [FieldAndCpeController::class, 'deleteWarehouse'])->middleware('permission:inventory.delete');
+
+        // Items
+        Route::get('/items', [FieldAndCpeController::class, 'listInventoryItems'])->middleware('permission:inventory.view');
+        Route::post('/items', [FieldAndCpeController::class, 'receiveItem'])->middleware('permission:inventory.create');
+        Route::put('/items/{itemId}', [FieldAndCpeController::class, 'updateInventoryItem'])->middleware('permission:inventory.edit');
+        Route::delete('/items/{itemId}', [FieldAndCpeController::class, 'deleteInventoryItem'])->middleware('permission:inventory.delete');
+        Route::post('/items/{itemId}/assign', [FieldAndCpeController::class, 'assignItemToSubscriber'])->middleware('permission:inventory.assign');
+        Route::post('/items/{itemId}/return', [FieldAndCpeController::class, 'returnItemToWarehouse'])->middleware('permission:inventory.return');
+
+        // Movements (read-only history)
+        Route::get('/movements', [FieldAndCpeController::class, 'listInventoryMovements'])->middleware('permission:inventory.view');
+
+        // Stock lookup
+        Route::get('/warehouses/{warehouseId}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('throttle:public-api');
+    });
 
     // Phase 2 (P1 Batch 3): Commercial CRM, eKYC, Reseller & Self-Signup Endpoints — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('crm')->group(function (): void {

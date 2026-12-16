@@ -30,6 +30,9 @@
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/"
         },
+        "files": [
+            "app/Helpers/IpamHelper.php"
+        ],
         "classmap": [
             "database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php"
         ]

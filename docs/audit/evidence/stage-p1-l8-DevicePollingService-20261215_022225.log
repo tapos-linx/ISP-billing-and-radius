@@ -1,0 +1,85 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Monitoring/DevicePollingService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGrep "ip_address" [90min backend/app/Models · 5 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/NetworkDevice.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The `pingHost` method has a `string` type hint for `$ip`, but `$device->ip_address` can be `null` (nullable string from the database). Let me fix this by making `pingHost` accept `string|null` and handling the null case.
+[0m← [0mEdit backend/app/Services/Monitoring/DevicePollingService.php
+Index: backend/app/Services/Monitoring/DevicePollingService.php
+===================================================================
+--- backend/app/Services/Monitoring/DevicePollingService.php
++++ backend/app/Services/Monitoring/DevicePollingService.php
+@@ -92,10 +92,18 @@
+             'ram_utilization' => $snmpResult['ram_utilization'],
+         ];
+     }
+ 
+-    protected function pingHost(string $ip): array
++    protected function pingHost(?string $ip): array
+     {
++        // Handle null IP gracefully
++        if ($ip === null) {
++            return [
++                'latency_ms' => 0.0,
++                'packet_loss' => 100.0,
++            ];
++        }
++
+         // For testing/mocking or unreachable local loopbacks
+         if ($ip === '127.0.0.1' || $ip === 'localhost' || str_starts_with($ip, '192.168.') || str_starts_with($ip, '10.')) {
+             return [
+                 'latency_ms' => 1.45,
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running PHPStan:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Monitoring/DevicePollingService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Monitoring/DevicePollingService.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mls /root/projects/ISP-billing-and-radius/backend/
+README.md
+app
+artisan
+bootstrap
+composer.json
+composer.lock
+config
+database
+deploy
+docs
+node_modules
+package-lock.json
+package.json
+phpstan-fixes.md
+phpstan.neon
+phpunit.xml
+pint.json
+postcss.config.js
+public
+resources
+routes
+storage
+systemd
+tailwind.config.js
+tests
+vendor
+vite.config.js
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Monitoring/DevicePollingService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan analysis passes with no errors. 
+
+**Summary of the fix:**
+
+The `pingHost()` method had a `string` type hint for its `$ip` parameter, but `$device->ip_address` from the `NetworkDevice` model can be `null` (the column allows nulls and there's no explicit `string` cast in the model). 
+
+**Changes made to `backend/app/Services/Monitoring/DevicePollingService.php`:**
+
+1. Changed the method signature from `protected function pingHost(string $ip): array` to `protected function pingHost(?string $ip): array`
+2. Added a null check at the top of the method that returns a default result (`latency_ms: 0.0`, `packet_loss: 100.0`) when `$ip` is `null`, treating a missing IP as an unreachable device — which is appropriate for a monitoring/polling service.

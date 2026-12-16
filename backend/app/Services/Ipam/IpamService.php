@@ -128,14 +128,21 @@ class IpamService
     /**
      * Mark an IP assignment as released on PPPoE session termination
      */
-    public function releaseIpAssignment(string $framedIp, ?string $subscriberId = null): bool
+    public function releaseIpAssignment(string $framedIp, ?string $subscriberId = null, ?int $tenantId = null): bool
     {
-        $query = IpAssignmentHistory::withoutGlobalScopes()
-            ->where('framed_ip', $framedIp)
+        $query = IpAssignmentHistory::where('framed_ip', $framedIp)
+            ->where('status', 'allocated')
             ->whereNull('released_at');
 
-        if ($subscriberId !== null) {
-            $query->where('subscriber_id', $subscriberId);
+        // Tenant isolation: filter by tenant if provided
+        if ($tenantId !== null) {
+            $query->where('tenant_id', $tenantId);
+        } elseif ($subscriberId !== null) {
+            // If no tenantId but has subscriberId, look up the tenant from subscriber
+            $subscriber = Subscriber::where('subscriber_id', $subscriberId)->first();
+            if ($subscriber) {
+                $query->where('tenant_id', $subscriber->tenant_id);
+            }
         }
 
         $active = $query->latest('assigned_at')->first();

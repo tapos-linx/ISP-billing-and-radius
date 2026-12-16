@@ -11,10 +11,16 @@ use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteAction;
+use Filament\Tables\Actions\DeleteBulkAction;
+use Filament\Tables\Actions\EditAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -122,7 +128,6 @@ class InventoryResource extends Resource
 
                             Select::make('tenant_id')
                                 ->label('Tenant')
-                                ->tenant()
                                 ->required(),
                         ]),
                     ]),
@@ -200,7 +205,7 @@ class InventoryResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('status')
+                SelectFilter::make('status')
                     ->label('Status')
                     ->options([
                         'in_stock' => 'In Stock',
@@ -209,7 +214,7 @@ class InventoryResource extends Resource
                         'maintenance' => 'Under Maintenance',
                         'retired' => 'Retired',
                     ]),
-                Tables\Filters\SelectFilter::make('item_type')
+                SelectFilter::make('item_type')
                     ->label('Type')
                     ->options([
                         'onu' => 'ONU',
@@ -218,10 +223,10 @@ class InventoryResource extends Resource
                         'switch' => 'Switch',
                         'other' => 'Other',
                     ]),
-                Tables\Filters\SelectFilter::make('warehouse_id')
+                SelectFilter::make('warehouse_id')
                     ->label('Warehouse')
                     ->relationship('warehouse', 'name'),
-                Tables\Filters\SelectFilter::make('tenant_id')
+                SelectFilter::make('tenant_id')
                     ->label('Tenant')
                     ->relationship('tenant', 'name'),
             ])
@@ -277,12 +282,12 @@ class InventoryResource extends Resource
                     })
                     ->requiresConfirmation(),
 
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                EditAction::make(),
+                DeleteAction::make(),
             ])
             ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

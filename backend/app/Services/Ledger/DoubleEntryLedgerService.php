@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services\Ledger;
 
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\Payment;
+use App\Models\Tenant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -37,6 +39,16 @@ class DoubleEntryLedgerService
             if (abs($totalBdt - ($subtotalBdt + $vatBdt)) > 0.01) {
                 throw new InvalidArgumentException("Invoice total ({$totalBdt}) must equal subtotal ({$subtotalBdt}) + VAT ({$vatBdt})");
             }
+
+            // Create JournalEntry record
+            JournalEntry::create([
+                'journal_entry_id' => $journalId,
+                'tenant_id' => $invoice->tenant_id ?: 1,
+                'reference_type' => 'invoice_issuance',
+                'reference_id' => $invoice->invoice_id,
+                'description' => "Invoice #{$invoice->invoice_id} issuance to subscriber",
+                'posted_at' => now(),
+            ]);
 
             // 1. DR: Accounts Receivable
             LedgerEntry::create([
@@ -113,6 +125,16 @@ class DoubleEntryLedgerService
 
             $journalId = (string) Str::uuid();
 
+            // Create JournalEntry record
+            JournalEntry::create([
+                'journal_entry_id' => $journalId,
+                'tenant_id' => $tenantId,
+                'reference_type' => $referenceType,
+                'reference_id' => $referenceId,
+                'description' => $description,
+                'posted_at' => now(),
+            ]);
+
             // 1. DR Leg
             LedgerEntry::create([
                 'journal_entry_id' => $journalId,
@@ -165,6 +187,16 @@ class DoubleEntryLedgerService
                 throw new InvalidArgumentException('Payment amount must be greater than zero.');
             }
 
+            // Create JournalEntry record
+            JournalEntry::create([
+                'journal_entry_id' => $journalId,
+                'tenant_id' => $invoice->tenant_id ?: 1,
+                'reference_type' => 'payment_settlement',
+                'reference_id' => $payment->payment_id,
+                'description' => "MFS settlement ({$payment->gateway} - {$payment->trx_id}) for invoice #{$invoice->invoice_id}",
+                'posted_at' => $payment->paid_at ?: now(),
+            ]);
+
             // 1. DR: Cash / MFS Clearing
             LedgerEntry::create([
                 'journal_entry_id' => $journalId,
@@ -215,6 +247,315 @@ class DoubleEntryLedgerService
         if (abs($debit - $credit) > 0.01) {
             throw new RuntimeException("Double-entry balance check failed for journal {$journalId}: Debits ({$debit}) != Credits ({$credit})");
         }
+    }
+
+    /**
+     * Get per-tenant trial balance from ledger entries.
+     */
+    public function getTrialBalance(int $tenantId): array
+    {
+        $trialBalance = DB::table('ledger_entries')
+            ->join('ledger_accounts', 'ledger_entries.account_id', '=', 'ledger_accounts.id')
+            ->where('ledger_entries.tenant_id', $tenantId)
+            ->select('ledger_accounts.code', 'ledger_accounts.name', 'ledger_accounts.type', 'ledger_accounts.normal_balance')
+            ->selectRaw('SUM(ledger_entries.debit_bdt) as total_debit, SUM(ledger_entries.credit_bdt) as total_credit')
+            ->groupBy('ledger_accounts.code', 'ledger_accounts.name', 'ledger_accounts.type', 'ledger_accounts.normal_balance')
+            ->orderBy('ledger_accounts.code')
+            ->get();
+
+        return $trialBalance->toArray();
+    }
+
+    /**
+     * Get per-tenant P&L statement from ledger entries.
+     */
+    public function getProfitAndLoss(int $tenantId): array
+    {
+        $trialBalance = $this->getTrialBalance($tenantId);
+
+        $pnl = [
+            'revenue' => 0.00,
+            'expenses' => 0.00,
+            'net_profit' => 0.00,
+        ];
+
+        foreach ($trialBalance as $entry) {
+            $type = $entry['type'] ?? '';
+            $totalCredit = (float) ($entry['total_credit'] ?? 0);
+            $totalDebit = (float) ($entry['total_debit'] ?? 0);
+
+            if ($type === 'revenue') {
+                // Revenue normally has credit balance: revenue = credits - debits
+                $pnl['revenue'] += $totalCredit - $totalDebit;
+            }
+            if ($type === 'expense') {
+                // Expenses normally have debit balance: expenses = debits - credits
+                $pnl['expenses'] += $totalDebit - $totalCredit;
+            }
+        }
+
+        $pnl['net_profit'] = $pnl['revenue'] - $pnl['expenses'];
+
+        return $pnl;
+    }
+
+    /**
+     * Get per-tenant Balance Sheet from ledger entries.
+     */
+    public function getBalanceSheet(int $tenantId): array
+    {
+        $trialBalance = $this->getTrialBalance($tenantId);
+
+        $bs = [
+            'assets' => 0.00,
+            'liabilities' => 0.00,
+            'equity' => 0.00,
+        ];
+
+        foreach ($trialBalance as $entry) {
+            $code = $entry['code'] ?? '';
+            $normalBalance = $entry['normal_balance'] ?? 'debit';
+            $totalCredit = (float) ($entry['total_credit'] ?? 0);
+            $totalDebit = (float) ($entry['total_debit'] ?? 0);
+
+            // Asset accounts (normal balance: debit)
+            if (str_starts_with($code, '1')) {
+                if ($normalBalance === 'debit') {
+                    $bs['assets'] += $totalDebit - $totalCredit;
+                } else {
+                    $bs['assets'] += $totalCredit - $totalDebit;
+                }
+            }
+            // Liability accounts (normal balance: credit)
+            if (str_starts_with($code, '2')) {
+                if ($normalBalance === 'credit') {
+                    $bs['liabilities'] += $totalCredit - $totalDebit;
+                } else {
+                    $bs['liabilities'] += $totalDebit - $totalCredit;
+                }
+            }
+            // Equity accounts (normal balance: credit)
+            if (str_starts_with($code, '3') || str_starts_with($code, '49')) {
+                if ($normalBalance === 'credit') {
+                    $bs['equity'] += $totalCredit - $totalDebit;
+                } else {
+                    $bs['equity'] += $totalDebit - $totalCredit;
+                }
+            }
+        }
+
+        $bs['is_balanced'] = abs($bs['assets'] - ($bs['liabilities'] + $bs['equity'])) <= 0.01;
+
+        return $bs;
+    }
+
+    /**
+     * Get per-tenant Cash Flow statement from ledger entries.
+     */
+    public function getCashFlow(int $tenantId): array
+    {
+        $cf = [
+            'operating' => 0.00,
+            'investing' => 0.00,
+            'financing' => 0.00,
+            'net_change' => 0.00,
+        ];
+
+        // Operating activities: cash flow from core business operations
+        // Look at cash account (1010) and operating expense accounts
+        $cashAccount = LedgerAccount::where('code', '1010')->first();
+
+        if ($cashAccount) {
+            $cashEntries = DB::table('ledger_entries')
+                ->where('account_id', $cashAccount->id)
+                ->where('tenant_id', $tenantId)
+                ->get();
+
+            foreach ($cashEntries as $entry) {
+                if ($entry->debit_bdt > 0) {
+                    $cf['operating'] += $entry->debit_bdt;
+                }
+                if ($entry->credit_bdt > 0) {
+                    $cf['operating'] -= $entry->credit_bdt;
+                }
+            }
+        }
+
+        // Investing activities: look for capital expenditures, asset purchases
+        // Simplified: look at entries involving asset accounts (codes starting with 1)
+        $assetAccounts = LedgerAccount::where('type', 'asset')
+            ->where('is_active', true)
+            ->pluck('id');
+
+        if ($assetAccounts->isNotEmpty()) {
+            $investingEntries = DB::table('ledger_entries')
+                ->whereIn('account_id', $assetAccounts)
+                ->where('tenant_id', $tenantId)
+                ->get();
+
+            foreach ($investingEntries as $entry) {
+                // Capital expenditures typically credit cash/debit assets
+                if ($entry->debit_bdt > 0 && $entry->account_id !== $cashAccount?->id) {
+                    $cf['investing'] += $entry->debit_bdt;
+                }
+                if ($entry->credit_bdt > 0 && $entry->account_id !== $cashAccount?->id) {
+                    $cf['investing'] -= $entry->credit_bdt;
+                }
+            }
+        }
+
+        // Financing activities: look at liability and equity account movements
+        $liabilityAccounts = LedgerAccount::where('type', 'liability')
+            ->where('is_active', true)
+            ->pluck('id');
+
+        $equityAccounts = LedgerAccount::whereIn('code', ['3000', '4999', '4998'])
+            ->where('is_active', true)
+            ->pluck('id');
+
+        $combinedAccounts = $liabilityAccounts->merge($equityAccounts)->unique()->values();
+
+        if ($combinedAccounts->isNotEmpty()) {
+            $financingEntries = DB::table('ledger_entries')
+                ->whereIn('account_id', $combinedAccounts->toArray())
+                ->where('tenant_id', $tenantId)
+                ->get();
+
+            foreach ($financingEntries as $entry) {
+                if ($entry->debit_bdt > 0) {
+                    $cf['financing'] += $entry->debit_bdt;
+                }
+                if ($entry->credit_bdt > 0) {
+                    $cf['financing'] -= $entry->credit_bdt;
+                }
+            }
+        }
+
+        $cf['net_change'] = $cf['operating'] + $cf['investing'] + $cf['financing'];
+
+        return $cf;
+    }
+
+    /**
+     * Get AR aging report per tenant.
+     */
+    public function getArAging(int $tenantId): array
+    {
+        // AR aging: look at Accounts Receivable (1100) outstanding by age
+        $arAccount = LedgerAccount::where('code', '1100')->first();
+
+        $result = [
+            'current' => 0.00,
+            'days_1_30' => 0.00,
+            'days_31_60' => 0.00,
+            'days_61_90' => 0.00,
+            'over_90' => 0.00,
+            'total_outstanding' => 0.00,
+        ];
+
+        if (! $arAccount) {
+            return $result;
+        }
+
+        // Get all AR entries (debit balances in AR account)
+        $entries = DB::table('ledger_entries')
+            ->where('account_id', $arAccount->id)
+            ->where('tenant_id', $tenantId)
+            ->where('debit_bdt', '>', 0)
+            ->get();
+
+        // For simplicity, we'll use the invoice due dates to calculate aging
+        // In a full implementation, we'd join with invoices to get due dates
+        foreach ($entries as $entry) {
+            // Get the associated invoice for due date
+            if ($entry->invoice_id) {
+                $invoice = Invoice::where('invoice_id', $entry->invoice_id)->first();
+                if ($invoice) {
+                    $dueDate = $invoice->due_date ?? now();
+                    $daysOutstanding = now()->diffInDays($dueDate, false);
+
+                    $amount = (float) $entry->debit_bdt;
+
+                    if ($daysOutstanding <= 0) {
+                        $result['current'] += $amount;
+                    } elseif ($daysOutstanding <= 30) {
+                        $result['days_1_30'] += $amount;
+                    } elseif ($daysOutstanding <= 60) {
+                        $result['days_31_60'] += $amount;
+                    } elseif ($daysOutstanding <= 90) {
+                        $result['days_61_90'] += $amount;
+                    } else {
+                        $result['over_90'] += $amount;
+                    }
+
+                    $result['total_outstanding'] += $amount;
+                }
+            }
+        }
+
+        // Also add any entries that don't have invoices (manual journal AR entries)
+        // For now, we'll count all debit entries in AR as total outstanding
+        // and distribute them evenly or leave at 0 for age buckets without invoice data
+
+        return $result;
+    }
+
+    /**
+     * Get AP aging report per tenant.
+     */
+    public function getApAging(int $tenantId): array
+    {
+        // AP aging: look at Payment Gateway Processing Expense (5100) or vendor payables (2200)
+        // Accounts payable typically has credit balance (liability account 2200)
+        $apAccount = LedgerAccount::where('code', '2200')->first();
+
+        $result = [
+            'current' => 0.00,
+            'days_1_30' => 0.00,
+            'days_31_60' => 0.00,
+            'days_61_90' => 0.00,
+            'over_90' => 0.00,
+            'total_outstanding' => 0.00,
+        ];
+
+        if (! $apAccount) {
+            return $result;
+        }
+
+        // Get all entries in the AP/liability account with credit balances
+        $entries = DB::table('ledger_entries')
+            ->where('account_id', $apAccount->id)
+            ->where('tenant_id', $tenantId)
+            ->where('credit_bdt', '>', 0)
+            ->get();
+
+        foreach ($entries as $entry) {
+            if ($entry->invoice_id) {
+                $invoice = Invoice::where('invoice_id', $entry->invoice_id)->first();
+                if ($invoice) {
+                    $dueDate = $invoice->due_date ?? now();
+                    $daysOutstanding = now()->diffInDays($dueDate, false);
+
+                    $amount = (float) $entry->credit_bdt;
+
+                    if ($daysOutstanding <= 0) {
+                        $result['current'] += $amount;
+                    } elseif ($daysOutstanding <= 30) {
+                        $result['days_1_30'] += $amount;
+                    } elseif ($daysOutstanding <= 60) {
+                        $result['days_31_60'] += $amount;
+                    } elseif ($daysOutstanding <= 90) {
+                        $result['days_61_90'] += $amount;
+                    } else {
+                        $result['over_90'] += $amount;
+                    }
+
+                    $result['total_outstanding'] += $amount;
+                }
+            }
+        }
+
+        return $result;
     }
 
     /**

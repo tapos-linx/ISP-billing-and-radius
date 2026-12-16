@@ -1,0 +1,56 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Helpdesk/TicketService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me look at the `TicketUpdatedMail` class to understand the expected type:
+[0m✱ [0mGlob "**/TicketUpdatedMail.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Mail/TicketUpdatedMail.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The PHPStan error is about a type mismatch in the array passed to `TicketUpdatedMail` constructor. Let me analyze:
+
+- **Expected** (from `TicketUpdatedMail`): `array{ticket_id: int|string, subject: string, status: string, last_comment?: string, actor_name?: string}`
+- **Given** (from `TicketService.php`): `array{ticket_id: string|null, subject: string, status: string, last_comment: string, actor_name: non-falsy-string}`
+
+The mismatches are:
+1. `ticket_id: string|null` vs `int|string` - needs cast to `string`
+2. `last_comment: string` vs `last_comment?: string` - PHPStan expects optional
+3. `actor_name: non-falsy-string` vs `actor_name?: string` - PHPStan expects optional
+
+Let me fix the `TicketService.php`:
+[0m← [0mEdit backend/app/Services/Helpdesk/TicketService.php
+Index: backend/app/Services/Helpdesk/TicketService.php
+===================================================================
+--- backend/app/Services/Helpdesk/TicketService.php
++++ backend/app/Services/Helpdesk/TicketService.php
+@@ -110,9 +110,9 @@
+             if ($subscriber) {
+                 try {
+                     Mail::to($subscriber->username.'@taposlinx.net')
+                         ->send(new TicketUpdatedMail([
+-                            'ticket_id' => $ticket->ticket_number,
++                            'ticket_id' => (string) $ticket->ticket_number,
+                             'subject' => $ticket->subject,
+                             'status' => $ticket->status,
+                             'last_comment' => $comment,
+                             'actor_name' => $userId ? "NOC Engineer #{$userId}" : 'System Bot',
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify by running the exact PHPStan command specified:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Helpdesk/TicketService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan check passes with no errors.
+
+**Summary of the fix:**
+
+The PHPStan Level 8 error was a type mismatch in the array passed to `TicketUpdatedMail`'s constructor. The `ticket_id` parameter was inferred as `string|null` from the Ticket model relationship, but the constructor expects `int|string`.
+
+**Fix applied** in `backend/app/Services/Helpdesk/TicketService.php` line 114:
+- Changed `'ticket_id' => $ticket->ticket_number` to `'ticket_id' => (string) $ticket->ticket_number`
+
+The `(string)` cast ensures the type is `string`, making it compatible with the expected `int|string` type in `TicketUpdatedMail`. The other type differences (`last_comment: string` vs `?:string` and `actor_name: non-falsy-string` vs `?:string`) are assignable in PHPStan's type system and don't cause errors.
+
+The command `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Helpdesk/TicketService.php` now returns `[OK] No errors`.

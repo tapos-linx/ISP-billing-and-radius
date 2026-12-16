@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Filament\Resources\LedgerAccountResource\Pages;
 
 use App\Filament\Resources\LedgerAccountResource;
+use App\Models\LedgerAccount;
+use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables;
-use Filament\Tables\Actions\CreateAction;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListLedgerAccounts extends ListRecords
@@ -97,9 +98,8 @@ class ListLedgerAccounts extends ListRecords
                     'credit' => 'Credit',
                 ]),
 
-            Tables\Filters\SelectFilter::make('is_active')
-                ->label('Active')
-                ->boolean(),
+            Tables\Filters\TernaryFilter::make('is_active')
+                ->label('Active'),
         ];
     }
 }

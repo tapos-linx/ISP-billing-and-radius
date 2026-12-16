@@ -103,7 +103,7 @@ All P0-1 Inventory GUI features are covered by tenant-scoped feature tests at:
 |------|-------------|
 | `test_inventory_warehouse_crud_operations` | Create, list, update, delete warehouse (SuperAdmin) |
 | `test_inventory_item_crud_operations` | Create, list, update, delete inventory item |
-| `test_inventory_movement_history_immutable` | Movements recorded on assign/return, read-only (403 on create/edit/delete), descending date order |
+| `test_inventory_movement_history_immutable` | Movements recorded on assign/return, read-only (405 on create/edit/delete), descending date order |
 | `test_inventory_serial_assignment_tracking` | Unique serial numbers, assignment to different subscribers, serial-to-subscriber mapping verification |
 | `test_inventory_replacement_history` | Replacement workflow: assign old item, create new item, return old item, movement history captures assign + return |
 
@@ -157,19 +157,19 @@ The entire inventory GUI implements tenant isolation through three layers:
      | BelongsToTenant      |
      +----------------------+
 
-            │
-            ▼
-   +-----------------------+
-   | Immutable Movement    |
-   | History (canCreate/Edit/Delete = false) |
-   +-----------------------+
+             │
+             ▼
+    +-----------------------+
+    | Immutable Movement    |
+    | History (canCreate/Edit/Delete = false) |
+    +-----------------------+
 
            │
            ▼
-   +----------------------+
-   | Serial Assignment    |
-   | + Replacement History|
-   +----------------------+
+    +----------------------+
+    | Serial Assignment    |
+    | + Replacement History|
+    +----------------------+
 ```
 
 ---

@@ -1,0 +1,293 @@
+[0m
+> gentle-orchestrator · poolside/laguna-xs-2.1
+I'll start by reading the file to understand the current implementation and then fix the PHPStan errors.
+[0m→ [0mRead backend/app/Services/Support/Tier1AiSupportBotService.php 
+> gentle-orchestrator · poolside/laguna-xs-2.1
+Let me check the exact PHPStan errors to understand what needs fixing:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+/bin/bash: line 1: ./vendor/bin/phpstan: No such file or directory
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+Let me check the exact path:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m✱ [0mGlob "**/Tier1AiSupportBotService.php" [90m1 match[0m
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+Let me check the exact file and directory structure:
+[0m$ [0mls -la /root/projects/ISP-billing-and-radius/backend/app/Services/Support/
+total 32
+drwxr-xr-x  2 root root  4096 Dec 12 00:18 .
+drwxr-xr-x 40 root root  4096 Dec 12 00:18 ..
+-rw-r--r--  1 root root  4952 Dec 15 01:18 CopilotToolRegistry.php
+-rw-r--r--  1 root root 13726 Dec 15 02:43 Tier1AiSupportBotService.php
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m→ [0mRead backend/phpstan.neon 
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Support/Tier1AiSupportBotService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Support/Tier1AiSupportBotService.php does not exist

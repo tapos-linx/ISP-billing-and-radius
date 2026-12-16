@@ -1,0 +1,48 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/Olt.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check how Carbon is used in the project and what the correct FQCN should be.
+[0m✱ [0mGrep "use Carbon" [90min backend · 77 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+I can see the issue. The `Olt.php` model uses `Carbon` in the PHPDoc `@property` tag on line 26, but there's no `use Carbon\Carbon;` import statement. PHPStan interprets the unqualified `Carbon` as `App\Models\Carbon` which doesn't exist.
+
+The project throughout uses `use Carbon\Carbon;` imports. I need to add this import to the file.
+[0m← [0mEdit backend/app/Models/Olt.php
+Index: backend/app/Models/Olt.php
+===================================================================
+--- backend/app/Models/Olt.php
++++ backend/app/Models/Olt.php
+@@ -5,8 +5,9 @@
+ namespace App\Models;
+ 
+ use App\Models\Concerns\BelongsToTenant;
+ use App\Models\Scopes\TenantScope;
++use Carbon\Carbon;
+ use Illuminate\Database\Eloquent\Factories\HasFactory;
+ use Illuminate\Database\Eloquent\Model;
+ use Illuminate\Database\Eloquent\Relations\HasMany;
+ 
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running the PHPStan analysis:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Models/Olt.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan analysis passes with no errors. Let me verify the final state of the file:
+[0m→ [0mRead backend/app/Models/Olt.php [90m[limit=30][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. Here's what was done:
+
+**Problem:** PHPStan Level 8 error on line 28: `PHPDoc tag @property for property App\Models\Olt::$created_at contains unknown class App\Models\Carbon.`
+
+**Root cause:** The `Olt.php` model used `Carbon` in the PHPDoc `@property` tag without importing the `Carbon` class. PHPStan interpreted the unqualified `Carbon` as `App\Models\Carbon`, which doesn't exist.
+
+**Fix:** Added `use Carbon\Carbon;` import statement (line 9) to the model. This is consistent with how Carbon is imported throughout the rest of the project (77 other files use `use Carbon\Carbon;`).
+
+**Verification:** PHPStan now passes with `--no-progress` and no errors:
+```
+[OK] No errors
+```

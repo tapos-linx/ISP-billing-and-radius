@@ -6,15 +6,24 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\LedgerAccountResource\Pages;
 use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
+use App\Models\Tenant;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkAction;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteAction;
+use Filament\Tables\Actions\DeleteBulkAction;
+use Filament\Tables\Actions\EditAction;
 use Filament\Tables\Columns\BadgeColumn;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -95,9 +104,18 @@ class LedgerAccountResource extends Resource
                 TextInput::make('opening_balance_bdt')
                     ->label('Opening Balance BDT')
                     ->numeric()
+                    ->step(0.01)
                     ->prefix('৳')
-                    ->decimal(2)
                     ->default(0.00),
+
+                Select::make('tenant_id')
+                    ->label('Tenant')
+                    ->options(
+                        Tenant::pluck('name', 'id')
+                            ->toArray()
+                    )
+                    ->searchable()
+                    ->required(),
             ]);
     }
 
@@ -144,15 +162,19 @@ class LedgerAccountResource extends Resource
                         default => ucfirst($state),
                     }),
 
-                TextColumn::make('is_active')
+                IconColumn::make('is_active')
                     ->label('Status')
-                    ->badge()
                     ->boolean(),
 
                 TextColumn::make('opening_balance_bdt')
                     ->label('Opening Balance')
                     ->money('BDT')
                     ->sortable(),
+
+                TextColumn::make('tenant.name')
+                    ->label('Tenant')
+                    ->sortable()
+                    ->searchable(),
 
                 TextColumn::make('created_at')
                     ->label('Created')
@@ -161,7 +183,7 @@ class LedgerAccountResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('type')
+                SelectFilter::make('type')
                     ->label('Type')
                     ->options([
                         'asset' => 'Asset',
@@ -169,15 +191,24 @@ class LedgerAccountResource extends Resource
                         'revenue' => 'Revenue',
                         'expense' => 'Expense',
                     ]),
-                Tables\Filters\SelectFilter::make('normal_balance')
+                SelectFilter::make('normal_balance')
                     ->label('Normal Balance')
                     ->options([
                         'debit' => 'Debit',
                         'credit' => 'Credit',
                     ]),
-                Tables\Filters\SelectFilter::make('is_active')
+                SelectFilter::make('is_active')
                     ->label('Active')
-                    ->boolean(),
+                    ->options([
+                        '1' => 'Active',
+                        '0' => 'Inactive',
+                    ]),
+                SelectFilter::make('tenant_id')
+                    ->label('Tenant')
+                    ->options(
+                        Tenant::pluck('name', 'id')
+                            ->toArray()
+                    ),
             ])
             ->actions([
                 Action::make('viewEntries')
@@ -199,7 +230,8 @@ class LedgerAccountResource extends Resource
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
                     ->action(function (LedgerAccount $record): void {
-                        $record->toggleActive();
+                        $record->is_active = ! $record->is_active;
+                        $record->save();
                         Notification::make()
                             ->title('Account '.($record->is_active ? 'Activated' : 'Deactivated'))
                             ->body("Account {$record->code}: {$record->name} is now ".($record->is_active ? 'active' : 'inactive').'.')
@@ -207,18 +239,19 @@ class LedgerAccountResource extends Resource
                             ->send();
                     }),
 
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                EditAction::make(),
+                DeleteAction::make(),
             ])
             ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\BulkAction::make('toggleActive')
+                BulkActionGroup::make([
+                    BulkAction::make('toggleActive')
                         ->label('Toggle Active')
                         ->icon('heroicon-o-arrow-path')
                         ->color('warning')
                         ->action(function ($records) {
                             foreach ($records as $record) {
-                                $record->toggleActive();
+                                $record->is_active = ! $record->is_active;
+                                $record->save();
                             }
                             Notification::make()
                                 ->title('Bulk Updated')
@@ -227,12 +260,15 @@ class LedgerAccountResource extends Resource
                                 ->send();
                         }),
 
-                    Tables\Actions\BulkAction::make('viewEntries')
+                    BulkAction::make('viewEntries')
                         ->label('View All Entries')
                         ->icon('heroicon-o-document-text')
                         ->color('info')
                         ->action(function ($records) {
+                            $firstRecord = $records->first();
+                            $tenantId = $firstRecord->tenant_id ?? 1;
                             $journalIds = LedgerEntry::whereIn('account_id', $records->pluck('id'))
+                                ->where('tenant_id', $tenantId)
                                 ->distinct('journal_entry_id')
                                 ->pluck('journal_entry_id');
                             Notification::make()
@@ -242,7 +278,7 @@ class LedgerAccountResource extends Resource
                                 ->send();
                         }),
 
-                    Tables\Actions\DeleteBulkAction::make(),
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('code', 'asc');

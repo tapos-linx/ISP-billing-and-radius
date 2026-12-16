@@ -12,9 +12,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
-use Filament\Tables\Actions\Url;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteAction;
+use Filament\Tables\Actions\DeleteBulkAction;
+use Filament\Tables\Actions\EditAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -120,7 +124,7 @@ class InventoryWarehouseResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('tenant_id')
+                SelectFilter::make('tenant_id')
                     ->label('Tenant')
                     ->relationship('tenant', 'name'),
             ])
@@ -129,20 +133,19 @@ class InventoryWarehouseResource extends Resource
                     ->label('View Items')
                     ->icon('heroicon-o-document')
                     ->color('info')
-                    ->url(function (InventoryWarehouse $record): string {
-                        return Url::route(
-                            'filament.resources.inventory-items.index',
-                            ['warehouse_id' => $record->warehouse_id]
-                        );
-                    })
+                    ->url(fn (InventoryWarehouse $record): string => route(
+                        'filament.resources.inventory-items.index',
+                        ['warehouse_id' => $record->warehouse_id]
+                    )
+                    )
                     ->openUrlInNewTab(),
 
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                EditAction::make(),
+                DeleteAction::make(),
             ])
             ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

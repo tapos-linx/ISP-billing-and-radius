@@ -77,6 +77,6 @@ class InventoryMovement extends Model
 
     public function subscriber(): BelongsTo
     {
-        return $this->belongsTo('App\Models\Subscriber::class', 'subscriber_id', 'subscriber_id');
+        return $this->belongsTo(Subscriber::class, 'subscriber_id', 'subscriber_id');
     }
 }

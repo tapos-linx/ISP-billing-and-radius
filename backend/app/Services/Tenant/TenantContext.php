@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Tenant;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Phase 6: Thread-Safe & Request-Scoped Tenant Context
@@ -19,11 +20,47 @@ class TenantContext
     public function setTenantId(?int $tenantId): void
     {
         $this->tenantId = $tenantId;
+        $this->syncCurrentTenantId();
     }
 
     public function getTenantId(): ?int
     {
         return $this->tenantId;
+    }
+
+    /**
+     * Sync the PostgreSQL app.current_tenant_id GUC with the current tenant context.
+     *
+     * On pgsql only: sets the session-level configuration parameter
+     * app.current_tenant_id to the current tenant ID, or clears it when
+     * context is null. The RLS policy uses
+     * current_setting('app.current_tenant_id', true) to enforce tenant
+     * scoping on core tenant tables.
+     *
+     * This method is idempotent and safe to call from setTenantId(),
+     * setFromUser(), and reset(). It does nothing when the pgsql driver
+     * is not in use.
+     */
+    private function syncCurrentTenantId(): void
+    {
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver !== 'pgsql') {
+            return;
+        }
+
+        $tenantId = $this->tenantId;
+
+        if ($tenantId !== null) {
+            DB::statement(
+                "SET app.current_tenant_id = {$tenantId}"
+            );
+        } else {
+            // Clear the setting when tenant context is null.
+            DB::statement(
+                "SET app.current_tenant_id = ''"
+            );
+        }
     }
 
     public function setSuperAdmin(bool $isSuperAdmin): void
@@ -44,6 +81,7 @@ class TenantContext
         if ($user === null) {
             $this->tenantId = null;
             $this->isSuperAdmin = false;
+            $this->syncCurrentTenantId();
 
             return;
         }
@@ -60,6 +98,8 @@ class TenantContext
             // Strictly pinned to the user's tenant
             $this->tenantId = (int) $user->tenant_id;
         }
+
+        $this->syncCurrentTenantId();
     }
 
     /**
@@ -69,5 +109,6 @@ class TenantContext
     {
         $this->tenantId = null;
         $this->isSuperAdmin = false;
+        $this->syncCurrentTenantId();
     }
 }

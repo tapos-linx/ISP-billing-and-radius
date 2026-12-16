@@ -1,0 +1,99 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/SelfCare/SubscriberUsageService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issues. Let me fix the PHPStan errors:
+
+1. **Line 36**: `$period === false` - PHPStan sees `$period` as `Carbon\Carbon|null`, so `=== false` always evaluates to false
+2. **Line 39**: `$period->startOfMonth()` - PHPStan can't confirm `$period` is not null
+
+The fix: use `! $period` instead of `=== false` for the null/false check, which properly handles the `Carbon::createFromFormat` return type.
+[0m← [0mEdit backend/app/Services/SelfCare/SubscriberUsageService.php
+Index: backend/app/Services/SelfCare/SubscriberUsageService.php
+===================================================================
+--- backend/app/Services/SelfCare/SubscriberUsageService.php
++++ backend/app/Services/SelfCare/SubscriberUsageService.php
+@@ -32,9 +32,9 @@
+         $username = $subscriber ? (string) $subscriber->username : '';
+ 
+         if ($yearMonth !== null) {
+             $period = Carbon::createFromFormat('Y-m', $yearMonth);
+-            if ($period === false) {
++            if (! $period) {
+                 $period = now()->startOfMonth();
+             } else {
+                 $period = $period->startOfMonth();
+             }
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify with the requested PHPStan command:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/SelfCare/SubscriberUsageService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/SelfCare/SubscriberUsageService.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mls /root/projects/ISP-billing-and-radius/backend/
+README.md
+app
+artisan
+bootstrap
+composer.json
+composer.lock
+config
+database
+deploy
+docs
+node_modules
+package-lock.json
+package.json
+phpstan-fixes.md
+phpstan.neon
+phpunit.xml
+pint.json
+postcss.config.js
+public
+resources
+routes
+storage
+systemd
+tailwind.config.js
+tests
+vendor
+vite.config.js
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/SelfCare/SubscriberUsageService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan analysis passes with no errors. Let me verify the final state of the fixed file:
+[0m→ [0mRead backend/app/Services/SelfCare/SubscriberUsageService.php [90m[offset=30, limit=20][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete and verified. Here's a summary:
+
+**Problem:** Two PHPStan Level 8 errors in `SubscriberUsageService.php`:
+
+1. **Line 36**: `Strict comparison using === between Carbon\Carbon|null and false will always evaluate to false.` — PHPStan inferred `$period`'s type as `Carbon\Carbon|null`, making `=== false` a no-op.
+
+2. **Line 39**: `Cannot call method startOfMonth() on Carbon\Carbon|null.` — PHPStan couldn't confirm `$period` was non-null after the if-else branch.
+
+**Fix:** Changed `$period === false` to `! $period` on line 36. The `!` operator properly handles `Carbon::createFromFormat()`'s return type (`false` on failure, `Carbon` instance on success), which:
+- Correctly detects the failure case (when `createFromFormat` returns `false`)
+- Allows PHPStan to narrow the type so `$period->startOfMonth()` is valid on line 39
+
+The logic is unchanged: if the year-month string is invalid, fall back to `now()->startOfMonth()`; otherwise use the created period's start of month.
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/SelfCare/SubscriberUsageService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✗ [0mdone Unknown failed
+[91m[1mError: [0mNo tool named "done" is currently available. Please use a tool from the available tool list.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. PHPStan passes with `[OK] No errors`.
+**Summary of changes to `backend/app/Services/SelfCare/SubscriberUsageService.php`:**
+
+- **Line 36**: Changed `if ($period === false)` → `if (! $period)` — fixes the strict comparison error. The `!` operator properly handles `Carbon::createFromFormat()`'s return type (`false` on failure, `Carbon` instance on success).
+
+- **Line 39**: No longer flagged — PHPStan now correctly narrows `$period` as a valid `Carbon` instance when the `! $period` check passes, so `startOfMonth()` is safe to call.
+
+Verification: `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/SelfCare/SubscriberUsageService.php` → `[OK] No errors`

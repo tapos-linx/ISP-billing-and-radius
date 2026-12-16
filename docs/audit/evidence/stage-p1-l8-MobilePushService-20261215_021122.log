@@ -1,0 +1,71 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Mobile/MobilePushService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the SubscriberDevice model to understand the `fcm_token` field type:
+[0m✱ [0mGrep "fcm_token" [90min . · 8 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The `fcm_token` column in the `subscriber_devices` table is nullable (`->nullable()`), but `dispatchFcmMessage()` expects a non-nullable `string`. Let me fix this.
+
+The fix involves:
+1. Updating `dispatchFcmMessage()` to accept `?string $token`
+2. Adding a null guard in the method body
+[0m← [0mEdit backend/app/Services/Mobile/MobilePushService.php
+Index: backend/app/Services/Mobile/MobilePushService.php
+===================================================================
+--- backend/app/Services/Mobile/MobilePushService.php
++++ backend/app/Services/Mobile/MobilePushService.php
+@@ -144,10 +144,17 @@
+      *
+      * @param  array<string, mixed>  $payload
+      * @return array{success: bool, message_id?: string, error?: string}
+      */
+-    protected function dispatchFcmMessage(string $token, string $title, string $body, string $channel, array $payload): array
++    protected function dispatchFcmMessage(?string $token, string $title, string $body, string $channel, array $payload): array
+     {
++        if ($token === null) {
++            return [
++                'success' => false,
++                'error' => 'FCM token is null',
++            ];
++        }
++
+         $fcmServerKey = config('services.fcm.key');
+ 
+         if (! empty($fcmServerKey) && ! str_contains($fcmServerKey, 'mock')) {
+             try {
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running PHPStan:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Mobile/MobilePushService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Mobile/MobilePushService.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Mobile/MobilePushService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan analysis now passes with no errors.
+
+**Summary of the fix:**
+
+The `fcm_token` column in the `subscriber_devices` database table is defined as nullable (`->nullable()`), but `dispatchFcmMessage()` had a non-nullable `string $token` parameter. This caused the PHPStan Level 8 error: "Parameter #1 $token expects string, string|null given."
+
+**Changes made to `backend/app/Services/Mobile/MobilePushService.php`:**
+
+1. Changed the method signature from `string $token` to `?string $token` to accept nullable strings
+2. Added a null guard at the method entry that returns a failure result when the token is null, preventing the FCM API call with an invalid token
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Mobile/MobilePushService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is verified and confirmed — zero PHPStan errors.
+[0m✗ [0mfinish {"message":"Fixed the PHPStan Level 8 error in `backend/app/Services/Mobile/MobilePushService.php`.\n\n**Problem:** `dispatchFcmMessage()` expected `string $token`, but `$device->fcm_token` from the database could be `null` since the `fcm_token` column is defined as nullable in the migration.\n\n**Fix:** \n1. Changed the method signature from `string $token` to `?string $token` \n2. Added a null guard that returns a failure result when the token is null\n\nPHPStan now passes with `[OK] No errors`."} failed
+[91m[1mError: [0mNo tool named "finish" is currently available. Please use a tool from the available tool list.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete and verified. The PHPStan analysis passes with no errors.
+</parameter>
+</function>
+</tool_call>

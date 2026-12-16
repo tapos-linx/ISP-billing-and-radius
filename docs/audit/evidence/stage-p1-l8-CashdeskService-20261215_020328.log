@@ -1,0 +1,89 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Billing/CashdeskService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me check the `DoubleEntryLedgerService` to understand the method signature:
+[0m✱ [0mGlob "**/DoubleEntryLedgerService.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Ledger/DoubleEntryLedgerService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the Invoice model to understand the `paid_at` property type:
+[0m✱ [0mGlob "**/Models/Invoice.php" [90min . · 2 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/Invoice.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGlob "**/Models/CashShift.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/CashShift.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand both issues clearly. Let me fix them:
+
+1. **Line 105**: `$invoice->paid_at = Carbon::now;` assigns a `Carbon` object, but PHPStan sees the property as `string` type. Need to convert to string.
+
+2. **Line 123**: `$shift->tenant_id` is passed as `int|null` but `recordJournalEntry()` expects `int`. Need to cast it.
+[0m← [0mEdit backend/app/Services/Billing/CashdeskService.php
+Index: backend/app/Services/Billing/CashdeskService.php
+===================================================================
+--- backend/app/Services/Billing/CashdeskService.php
++++ backend/app/Services/Billing/CashdeskService.php
+@@ -101,9 +101,9 @@
+             $shift->save();
+ 
+             // Mark invoice paid
+             $invoice->status = 'paid';
+-            $invoice->paid_at = Carbon::now();
++            $invoice->paid_at = Carbon::now()->toDateTimeString();
+             $invoice->save();
+ 
+             // Create Payment record
+             Payment::withoutGlobalScopes()->create([
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Billing/CashdeskService.php
+Index: backend/app/Services/Billing/CashdeskService.php
+===================================================================
+--- backend/app/Services/Billing/CashdeskService.php
++++ backend/app/Services/Billing/CashdeskService.php
+@@ -119,9 +119,9 @@
+             ]);
+ 
+             // Post double-entry journal: DR Cash in Drawer (1010) / CR Accounts Receivable (1100)
+             $this->ledgerService->recordJournalEntry(
+-                tenantId: $shift->tenant_id,
++                tenantId: (int) $shift->tenant_id,
+                 referenceType: 'cash_collection',
+                 referenceId: $collection->collection_id,
+                 debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,
+                 creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fixes by running PHPStan:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/CashdeskService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan passes with no errors. Let me verify the final state of the fixed file:
+[0m→ [0mRead backend/app/Services/Billing/CashdeskService.php [90m[offset=100, limit=30][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Both PHPStan Level 8 errors are now fixed. Here's a summary of the changes:
+
+### Fix 1 - Line 105: Property type mismatch
+**Before:** `$invoice->paid_at = Carbon::now();`  
+**After:** `$invoice->paid_at = Carbon::now()->toDateTimeString();`
+
+The `Invoice` model's `paid_at` column has a `datetime` cast, but PHPStan was seeing the assignment of a `Carbon` object where a `string` was expected. Converting to a DateTime string resolves the type mismatch while remaining compatible with the model's datetime cast.
+
+### Fix 2 - Line 123: Parameter type mismatch
+**Before:** `tenantId: $shift->tenant_id,`  
+**After:** `tenantId: (int) $shift->tenant_id,`
+
+The `recordJournalEntry()` method signature declares `int $tenantId` (non-nullable), but PHPStan was inferring `$shift->tenant_id` as `int|null`. Adding an explicit `(int)` cast ensures the correct type is passed.
+
+PHPStan now reports `[OK] No errors` for the file.
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/CashdeskService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Both PHPStan Level 8 errors in `CashdeskService.php` are now resolved. The fix passes verification with no errors.

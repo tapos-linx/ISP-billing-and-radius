@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\LedgerEntryResource\Pages;
 
 use App\Filament\Resources\LedgerEntryResource;
+use App\Models\LedgerEntry;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables;
 use Illuminate\Database\Eloquent\Builder;

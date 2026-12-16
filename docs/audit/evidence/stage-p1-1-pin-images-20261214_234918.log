@@ -1,0 +1,30 @@
+[0m
+> gentle-orchestrator · poolside/laguna-xs-2.1
+I'll help you pin the container image versions to explicit tags. Let me first check the current state of both files.
+[0m→ [0mRead helm/isp-carrier-stack/values.yaml 
+> gentle-orchestrator · poolside/laguna-xs-2.1
+[0m→ [0mRead infra/monitoring/docker-compose.monitoring.yml 
+> gentle-orchestrator · poolside/laguna-xs-2.1
+I can see both files. Looking at them:
+
+1. **helm/isp-carrier-stack/values.yaml** (line 41): Already pinned to `freeradius/freeradius-server:3.2.5-alpine` ✅
+2. **infra/monitoring/docker-compose.monitoring.yml** (line 109): Already pinned to `esutwo/freeradius-exporter:v1.2.0` ✅
+
+Both images are **already pinned to explicit version tags** - neither uses `:latest`. Let me verify with grep to confirm:
+[0m✱ [0mGrep "freeradius.*:latest|freeradius-exporter.*:latest" [90min . · 9 matches[0m
+> gentle-orchestrator · poolside/laguna-xs-2.1
+The grep results show `:latest` references in **audit/documentation files**, not in the actual source configuration files. The current source files are already properly pinned. 
+
+Let me check if there are any other configuration files that might still use `:latest`:
+[0m✱ [0mGrep "freeradius.*:latest|freeradius-exporter.*:latest" [90min . · 0 matches[0m
+> gentle-orchestrator · poolside/laguna-xs-2.1
+**Verification Complete:**
+
+Both files are **already properly pinned** to explicit version tags:
+
+| File | Line | Image | Status |
+|------|------|-------|--------|
+| `helm/isp-carrier-stack/values.yaml` | 41 | `freeradius/freeradius-server:3.2.5-alpine` | ✅ Pinned |
+| `infra/monitoring/docker-compose.monitoring.yml` | 109 | `esutwo/freeradius-exporter:v1.2.0` | ✅ Pinned |
+
+**No changes required** - both images are already using explicit version tags instead of `:latest`. The only `:latest` references found were in audit documentation and reports, which are historical records of previous states.

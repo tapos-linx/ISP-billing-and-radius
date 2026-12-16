@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -38,6 +39,11 @@ class LedgerEntry extends Model
         return $this->belongsTo(LedgerAccount::class, 'account_id');
     }
 
+    public function journal(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'journal_entry_id', 'journal_entry_id');
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class, 'invoice_id', 'invoice_id');
@@ -46,5 +52,20 @@ class LedgerEntry extends Model
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class, 'payment_id', 'payment_id');
+    }
+
+    public function scopeForTenant(Builder $query, int $tenantId): Builder
+    {
+        return $query->where('tenant_id', $tenantId);
+    }
+
+    public function scopeDebits(Builder $query): Builder
+    {
+        return $query->where('debit_bdt', '>', 0);
+    }
+
+    public function scopeCredits(Builder $query): Builder
+    {
+        return $query->where('credit_bdt', '>', 0);
     }
 }

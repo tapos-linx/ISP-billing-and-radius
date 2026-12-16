@@ -1,0 +1,134 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Http/Controllers/Portal/PortalDashboardController.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I can see the three PHPStan errors. The issue is that `$subscriber` from `DB::table()->first()` has unknown properties. Let me fix each one by adding `isset()` checks, consistent with the pattern already used in the file (lines 145-148).
+[0m← [0mEdit backend/app/Http/Controllers/Portal/PortalDashboardController.php
+Index: backend/app/Http/Controllers/Portal/PortalDashboardController.php
+===================================================================
+--- backend/app/Http/Controllers/Portal/PortalDashboardController.php
++++ backend/app/Http/Controllers/Portal/PortalDashboardController.php
+@@ -66,9 +66,9 @@
+         }
+ 
+         if (! $subscriber) {
+             $subscriber = $this->tenantScope(DB::table('subscribers'))->first();
+-            $subscriberId = $subscriber ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
++            $subscriberId = $subscriber && isset($subscriber->subscriber_id) ? (string) $subscriber->subscriber_id : 'demo-subscriber-01';
+         }
+ 
+         $statusData = $this->resolveStatusPayload($subscriberId, $subscriber);
+ 
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Http/Controllers/Portal/PortalDashboardController.php
+Index: backend/app/Http/Controllers/Portal/PortalDashboardController.php
+===================================================================
+--- backend/app/Http/Controllers/Portal/PortalDashboardController.php
++++ backend/app/Http/Controllers/Portal/PortalDashboardController.php
+@@ -92,9 +92,9 @@
+                 ->where('subscriber_id', $subscriberId)
+                 ->first();
+ 
+             if ($subscriber !== null && $user !== null && ! $this->tenantContext->isSuperAdmin()) {
+-                if ((int) $subscriber->tenant_id !== (int) $user->tenant_id) {
++                if ($subscriber !== null && isset($subscriber->tenant_id) && (int) $subscriber->tenant_id !== (int) $user->tenant_id) {
+                     return response()->json([
+                         'error' => 'Forbidden',
+                         'message' => 'Cross-tenant subscriber access strictly prohibited',
+                     ], Response::HTTP_FORBIDDEN);
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Http/Controllers/Portal/PortalDashboardController.php
+Index: backend/app/Http/Controllers/Portal/PortalDashboardController.php
+===================================================================
+--- backend/app/Http/Controllers/Portal/PortalDashboardController.php
++++ backend/app/Http/Controllers/Portal/PortalDashboardController.php
+@@ -140,9 +140,9 @@
+      * @return array<string, mixed>
+      */
+     protected function resolveStatusPayload(string $subscriberId, ?object $subscriber): array
+     {
+-        $username = $subscriber ? (string) $subscriber->username : 'subscriber_guest';
++        $username = $subscriber && isset($subscriber->username) ? (string) $subscriber->username : 'subscriber_guest';
+         $dunningState = $subscriber && isset($subscriber->dunning_state) ? (string) $subscriber->dunning_state : 'active';
+         $status = $subscriber && isset($subscriber->status) ? (string) $subscriber->status : 'active';
+         $plan = $subscriber && isset($subscriber->bandwidth_profile) ? (string) $subscriber->bandwidth_profile : '50M/50M Fiber Fast';
+         $expiresAt = $subscriber && isset($subscriber->expires_at) ? (string) $subscriber->expires_at : null;
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify with the exact phpstan command specified:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Http/Controllers/Portal/PortalDashboardController.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Instructions for interpreting errors
+---------
+
+Each error has an associated identifier, like `argument.type`
+or `return.missing`.
+
+Each error identifier has documentation at URL https://phpstan.org/error-identifiers/<identifier>
+This page contains code example, explanation why is this an error
+and instruction how to fix it.
+Before fixing the error, fetch the documentation page for its identifier.
+
+The error usually indicates a real bug or incorrect type in the code. Fix the underlying cause, do not just make the error go away.
+Do not add `@phpstan-ignore` comments, `@phpstan-ignore-next-line` comments, or baseline entries to suppress the error.
+Do not use assert() or inline @var PHPDoc tag to override PHPStan's inferred type.
+Do not add type casts just to silence errors.
+Do not widen parameter or return types just to make the error go away.
+ ------ ---------------------------------------------------------------- 
+  Line   PortalDashboardController.php                                   
+ ------ ---------------------------------------------------------------- 
+  96     Strict comparison using !== between mixed and null will always  
+         evaluate to true.                                               
+         🪪  notIdentical.alwaysTrue                                     
+         💡  Type null has already been eliminated from mixed.           
+ ------ ---------------------------------------------------------------- 
+
+
+ [ERROR] Found 1 error
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The original 3 errors are fixed, but there's a new `notIdentical.alwaysTrue` error on line 96. Since `isset($subscriber->tenant_id)` already ensures the property is not null, the `!== null` comparison is redundant. Let me fix this:
+[0m← [0mEdit backend/app/Http/Controllers/Portal/PortalDashboardController.php
+Index: backend/app/Http/Controllers/Portal/PortalDashboardController.php
+===================================================================
+--- backend/app/Http/Controllers/Portal/PortalDashboardController.php
++++ backend/app/Http/Controllers/Portal/PortalDashboardController.php
+@@ -92,9 +92,9 @@
+                 ->where('subscriber_id', $subscriberId)
+                 ->first();
+ 
+             if ($subscriber !== null && $user !== null && ! $this->tenantContext->isSuperAdmin()) {
+-                if ($subscriber !== null && isset($subscriber->tenant_id) && (int) $subscriber->tenant_id !== (int) $user->tenant_id) {
++                if (isset($subscriber->tenant_id) && (int) $subscriber->tenant_id !== (int) $user->tenant_id) {
+                     return response()->json([
+                         'error' => 'Forbidden',
+                         'message' => 'Cross-tenant subscriber access strictly prohibited',
+                     ], Response::HTTP_FORBIDDEN);
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Http/Controllers/Portal/PortalDashboardController.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+All PHPStan errors are resolved. Let me verify the final state of the fixes:
+[0m→ [0mRead backend/app/Http/Controllers/Portal/PortalDashboardController.php [90m[offset=68, limit=5][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Http/Controllers/Portal/PortalDashboardController.php [90m[offset=93, limit=10][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Http/Controllers/Portal/PortalDashboardController.php [90m[limit=5, offset=142][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+All three PHPStan Level 8 errors are fixed. Here's a summary of the changes:
+
+| Line | Problem | Fix |
+|------|---------|-----|
+| 70 | `object::$subscriber_id` undefined | Added `&& isset($subscriber->subscriber_id)` guard |
+| 96 | `object::$tenant_id` undefined | Replaced `$subscriber !== null` check with `isset($subscriber->tenant_id)` |
+| 144 | `object::$username` undefined | Added `&& isset($subscriber->username)` guard |
+
+All fixes follow the existing pattern in the file (lines 145-148 already use `isset()` checks for `dunning_state`, `status`, and `bandwidth_profile`). PHPStan now reports **no errors** on the file.
+[0m✗ [0mfinish {"message":"Fixed 3 PHPStan Level 8 undefined property errors in `backend/app/Http/Controllers/Portal/PortalDashboardController.php`:\n\n1. **Line 70**: Added `&& isset($subscriber->subscriber_id)` before accessing `$subscriber->subscriber_id`\n2. **Line 96**: Replaced `$subscriber !== null` with `isset($subscriber->tenant_id)` \n3. **Line 144**: Added `&& isset($subscriber->username)` before accessing `$subscriber->username`\n\nAll fixes use the existing `isset()` pattern already present in the file (lines 145-148). Verified clean with: `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Http/Controllers/Portal/PortalDashboardController.php` → [OK] No errors."} failed
+[91m[1mError: [0mNo tool named "finish" is currently available. Please use a tool from the available tool list.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The task is complete. All three PHPStan errors have been fixed and verified.

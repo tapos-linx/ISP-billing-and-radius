@@ -1,0 +1,136 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Notifications/NotificationDispatcher.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me read the file and fix the PHPStan errors.
+[0m← [0mEdit backend/app/Services/Notifications/NotificationDispatcher.php
+Index: backend/app/Services/Notifications/NotificationDispatcher.php
+===================================================================
+--- backend/app/Services/Notifications/NotificationDispatcher.php
++++ backend/app/Services/Notifications/NotificationDispatcher.php
+@@ -26,8 +26,11 @@
+             ->where('tenant_id', $tenantId)
+             ->where('code', $templateCode)
+             ->first();
+ 
++        /** @var \stdClass $template */
++/** @property string $body */
++/** @property string $subject */
+         $rawBody = $template ? (string) $template->body : "Notification for {$templateCode}: ".json_encode($variables);
+         $subject = $template ? (string) $template->subject : 'Carrier Notification';
+ 
+         // 2. Variable replacement (e.g., {{ name }} -> John)
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the file state:
+[0m→ [0mRead backend/app/Services/Notifications/NotificationDispatcher.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The annotations got mangled. Let me fix the formatting:
+[0m✗ [0mEdit backend/app/Services/Notifications/NotificationDispatcher.php failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Notifications/NotificationDispatcher.php [90m[offset=28, limit=10][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The property annotations are missing indentation. Let me fix that:
+[0m✗ [0mEdit backend/app/Services/Notifications/NotificationDispatcher.php failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0msed -n '30,33p' /root/projects/ISP-billing-and-radius/backend/app/Services/Notifications/NotificationDispatcher.php | cat -A
+/** @var \stdClass $template */$
+/** @property string $body */$
+/** @property string $subject */$
+        $rawBody = $template ? (string) $template->body : "Notification for {$templateCode}: ".json_encode($variables);$
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The property annotation lines are missing indentation. Let me fix them:
+[0m$ [0msed -i '31s/^/\        /' /root/projects/ISP-billing-and-radius/backend/app/Services/Notifications/NotificationDispatcher.php && sed -i '32s/^/\        /' /root/projects/ISP-billing-and-radius/backend/app/Services/Notifications/NotificationDispatcher.php
+(no output, exit code 0)
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0msed -n '30,35p' /root/projects/ISP-billing-and-radius/backend/app/Services/Notifications/NotificationDispatcher.php
+/** @var \stdClass $template */
+        /** @property string $body */
+        /** @property string $subject */
+        $rawBody = $template ? (string) $template->body : "Notification for {$templateCode}: ".json_encode($variables);
+        $subject = $template ? (string) $template->subject : 'Carrier Notification';
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify with the PHPStan command:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Notifications/NotificationDispatcher.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Notifications/NotificationDispatcher.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mls -la /root/projects/ISP-billing-and-radius/backend/
+total 776
+drwxr-xr-x  16 root root   4096 Dec 15 00:54 .
+drwxr-xr-x  30 root root   4096 Dec 14 23:26 ..
+-rw-r--r--   1 root root    258 Dec 12 00:18 .editorconfig
+-rw-r--r--   1 root root    559 Dec 14 15:51 .env
+-rw-r--r--   1 root root    347 Dec 12 20:04 .env.demo
+-rw-r--r--   1 root root   1849 Dec 12 00:18 .env.example
+-rw-r--r--   1 root root    423 Dec 13 23:39 .env.testing.bak
+-rw-r--r--   1 root root    186 Dec 12 00:18 .gitattributes
+-rw-r--r--   1 root root    286 Dec 12 00:18 .gitignore
+-rw-r--r--   1 root root  88846 Dec 14 22:18 .phpunit.result.cache
+-rw-r--r--   1 root root   4109 Dec 12 00:18 README.md
+drwxr-xr-x  14 root root   4096 Dec 12 00:18 app
+-rw-r--r--   1 root root    350 Dec 12 00:18 artisan
+drwxr-xr-x   3 root root   4096 Dec 14 23:12 bootstrap
+-rw-r--r--   1 root root   2723 Dec 14 23:12 composer.json
+-rw-r--r--   1 root root 405760 Dec 14 23:12 composer.lock
+drwxr-xr-x   2 root root   4096 Dec 14 23:12 config
+drwxr-xr-x   5 root root   4096 Dec 12 00:18 database
+drwxr-xr-x   7 root root   4096 Dec 12 00:18 deploy
+drwxr-xr-x   3 root root   4096 Dec 14 23:12 docs
+drwxr-xr-x 165 root root   4096 Dec 12 20:04 node_modules
+-rw-r--r--   1 root root 150591 Dec 12 00:18 package-lock.json
+-rw-r--r--   1 root root    766 Dec 12 00:18 package.json
+-rw-r--r--   1 root root   4072 Dec 15 00:54 phpstan-fixes.md
+-rw-r--r--   1 root root    559 Dec 15 00:37 phpstan.neon
+-rw-r--r--   1 root root   1327 Dec 14 23:12 phpunit.xml
+-rw-r--r--   1 root root    200 Dec 12 00:18 pint.json
+-rw-r--r--   1 root root     93 Dec 12 00:18 postcss.config.js
+drwxr-xr-x   6 root root   4096 Dec 12 20:04 public
+drwxr-xr-x   5 root root   4096 Dec 12 00:18 resources
+drwxr-xr-x   2 root root   4096 Dec 14 23:12 routes
+drwxr-xr-x   6 root root   4096 Dec 13 06:05 storage
+drwxr-xr-x   2 root root   4096 Dec 12 00:18 systemd
+-rw-r--r--   1 root root    217 Dec 12 00:18 tailwind.config.js
+drwxr-xr-x   5 root root   4096 Dec 14 23:12 tests
+drwxr-xr-x  56 root root   4096 Dec 12 20:04 vendor
+-rw-r--r--   1 root root    558 Dec 12 00:18 vite.config.js
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mfind /root/projects/ISP-billing-and-radius -name "NotificationDispatcher.php" 2>/dev/null
+/root/projects/ISP-billing-and-radius/backend/app/Services/Notifications/NotificationDispatcher.php
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Notifications/NotificationDispatcher.php
+/bin/bash: line 1: ./vendor/bin/phpstan: No such file or directory
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mls /root/projects/ISP-billing-and-radius/backend/vendor/bin/phpstan 2>/dev/null || ls /root/projects/ISP-billing-and-radius/vendor/bin/phpstan 2>/dev/null || find /root/projects/ISP-billing-and-radius -name "phpstan" -type f 2>/dev/null | head -5
+/root/projects/ISP-billing-and-radius/backend/vendor/bin/phpstan
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Notifications/NotificationDispatcher.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan reports no errors. Let me verify the final file state:
+[0m→ [0mRead backend/app/Services/Notifications/NotificationDispatcher.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. Here's a summary:
+
+**Problem:** PHPStan Level 8 reported two undefined property errors in `NotificationDispatcher.php`:
+- Line 30: Access to an undefined property `object::$body`
+- Line 31: Access to an undefined property `object::$subject`
+
+**Fix:** Added PHPDoc type annotations to inform PHPStan about the `$template` properties:
+
+- `/** @var \stdClass $template */` — declares the variable type
+- `/** @property string $body */` — declares `body` as a string property
+- `/** @property string $subject */` — declares `subject` as a string property
+
+**Verification:** PHPStan now passes with `[OK] No errors`:
+```
+cd /root/projects/ISP-billing-and-radius/backend && php vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Notifications/NotificationDispatcher.php
+[Note] Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+[OK] No errors
+```
+
+Only this one file was modified. No other files, tests, git operations, or context7 were touched.

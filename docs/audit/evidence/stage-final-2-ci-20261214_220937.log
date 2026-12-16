@@ -1,0 +1,193 @@
+[0m
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m→ [0mSkill "systematic-debugging" 
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m→ [0mSkill "test-driven-development" 
+[0m→ [0mSkill "isp-billing-radius-ops" 
+[0m→ [0mSkill "brainstorming" 
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+Using systematic debugging to isolate both root causes, test-driven development to pin each regression, and the ISP billing operations skill to respect the CI and safety constraints. I’ll keep the investigation and verification strictly within the files and commands you authorized.
+[0m⚙ [0mexecute {"code":"const matches = await search({ query: \"mem_current_project\", namespace: \"engram\", limit: 10 });\nreturn matches.items;"} 
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m⚙ [0mexecute {"code":"return await tools.engram.mem_current_project({ cwd: \"/root/projects/ISP-billing-and-radius\" });"} 
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m⚙ [0mexecute {"code":"return await tools.engram.mem_search({ project: \"isp-billing-and-radius\", query: \"composer dependencies package discover Redis password ClickHouse ingestion CI\", match_mode: \"any\", limit: 10, response_format: \"compact\" });"} 
+[0m$ [0mprintf '%s\n' '=== STATUS ==='; git status --short --branch; printf '%s\n' '=== COMMIT 682360d FILES ==='; git show --format='%H%n%P%n%s' --name-only --no-renames 682360d; printf '%s\n' '=== DIFF STAT ==='; git diff --stat 83fa198..682360d
+=== STATUS ===
+## audit/enterprise-remediation-final-gates...origin/audit/enterprise-remediation-final-gates
+ M .github/workflows/ci-quality-and-test.yml
+ M backend/config/database.php
+ M backend/phpstan.neon
+ M backend/phpunit.xml
+ M backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php
+ M backend/tests/Feature/Filament/PaymentResourceTest.php
+?? docs/audit/evidence/stage-ci-env-fix-20261214_185519.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_193322.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_195802.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_203657.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_204241.log
+?? docs/audit/evidence/stage-final-2-ci-20261214_220937.log
+?? docs/audit/evidence/stage-loop-ci-20261214_181527.log
+=== COMMIT 682360d FILES ===
+682360d0a4602865e13383d8ea105abb4f3caa97
+83fa198c8d5032146a81da2ea96d1be7b9b81a82
+fix(ci): align CI workflow/env with GitHub Actions PHPUnit runner (iter 1)
+
+backend/config/database.php
+=== DIFF STAT ===
+ backend/config/database.php | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m→ [0mRead backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php [90m[offset=1, limit=320][0m
+[0m→ [0mRead backend/config/database.php [90m[offset=1, limit=260][0m
+[0m→ [0mRead backend/app/Jobs/IngestAccountingBatchToClickHouseJob.php [90m[offset=1, limit=320][0m
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m→ [0mRead .github/workflows/ci-quality-and-test.yml [90m[offset=1, limit=400][0m
+[0m$ [0mgit diff -- backend/config/database.php .github/workflows/ci-quality-and-test.yml backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php backend/app/Jobs/IngestAccountingBatchToClickHouseJob.php
+diff --git a/.github/workflows/ci-quality-and-test.yml b/.github/workflows/ci-quality-and-test.yml
+index 3f8e4b0..bf6d023 100644
+--- a/.github/workflows/ci-quality-and-test.yml
++++ b/.github/workflows/ci-quality-and-test.yml
+@@ -136,7 +136,6 @@ jobs:
+           DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
+           REDIS_HOST: 127.0.0.1
+           REDIS_PORT: 6379
+-          REDIS_PASSWORD: ""
+           CLICKHOUSE_HOST: 127.0.0.1
+           CLICKHOUSE_PORT: 8123
+         run: ./vendor/bin/phpunit --testdox
+diff --git a/backend/config/database.php b/backend/config/database.php
+index b58bc66..9be4675 100644
+--- a/backend/config/database.php
++++ b/backend/config/database.php
+@@ -156,7 +156,7 @@
+             'url' => env('REDIS_URL'),
+             'host' => env('REDIS_HOST', '127.0.0.1'),
+             'username' => env('REDIS_USERNAME'),
+-            'password' => ltrim(env('REDIS_PASSWORD')) !== ''
++            'password' => ltrim(env('REDIS_PASSWORD') ?? '') !== ''
+                 ? (file_exists('/run/secrets/redis_password') ? str_replace(['r', "\r", "\n"], '', (string) file_get_contents('/run/secrets/redis_password')) : env('REDIS_PASSWORD'))
+                 : null,
+             'port' => env('REDIS_PORT', '6379'),
+@@ -167,7 +167,7 @@
+             'url' => env('REDIS_URL'),
+             'host' => env('REDIS_HOST', '127.0.0.1'),
+             'username' => env('REDIS_USERNAME'),
+-            'password' => ltrim(env('REDIS_PASSWORD')) !== ''
++            'password' => ltrim(env('REDIS_PASSWORD') ?? '') !== ''
+                 ? (file_exists('/run/secrets/redis_password') ? str_replace(['r', "\r", "\n"], '', (string) file_get_contents('/run/secrets/redis_password')) : env('REDIS_PASSWORD'))
+                 : null,
+             'port' => env('REDIS_PORT', '6379'),
+diff --git a/backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php b/backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php
+index b5685f4..6f0a21b 100644
+--- a/backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php
++++ b/backend/tests/Feature/ClickHouse/IngestAccountingBatchToClickHouseTest.php
+@@ -48,11 +48,7 @@ public function test_dispatches_accounting_batch_job_to_horizon_queue(): void
+ 
+     public function test_executes_batch_ingestion_successfully_with_http_fake(): void
+     {
+-        Http::fake([
+-            'http://clickhouse:8123/*' => Http::response('Ok.', 200),
+-            'http://localhost:8123/*' => Http::response('Ok.', 200),
+-            'http://127.0.0.1:8123/*' => Http::response('Ok.', 200),
+-        ]);
++        Http::fake();
+ 
+         $clickHouseService = app(ClickHouseService::class);
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+The first root cause is confirmed: `682360d` passes a nullable environment value directly to `ltrim()`, so package discovery crashes whenever `REDIS_PASSWORD` is absent. The current worktree already contains a minimal null-safe change and a host-agnostic `Http::fake()`; I’m now validating those uncommitted fixes rather than overwriting them.
+[0m⚙ [0mexecute {"code":"const results = await Promise.all([\n  tools.engram.mem_get_observation({ id: 8, project: \"isp-billing-and-radius\" }),\n  tools.engram.mem_get_observation({ id: 7, project: \"isp-billing-and-radius\" })\n]);\nreturn results;"} 
+[0m$ [0mgit log -3 --format='%h %s' -- .github/workflows/ci-quality-and-test.yml; printf '%s\n' '=== last workflow patch ==='; git log -1 -p -- .github/workflows/ci-quality-and-test.yml
+daa898b fix(ci): remove invalid --maxmemory-policy docker option from redis service and add ClickHouse PHPUnit env
+46b5022 fix(ci): resolve failing step from Run 49136972277 in ci-quality-and-test.yml
+81f61a4 fix(ci): resolve failing step in ci-quality-and-test.yml from Run 49135324381
+=== last workflow patch ===
+commit daa898bdc5ca635be5183b639341cc90ceb959ae
+Author: tapos-linux <tapos.cpl@gmail.com>
+Date:   Mon Dec 14 16:03:29 2026 +0600
+
+    fix(ci): remove invalid --maxmemory-policy docker option from redis service and add ClickHouse PHPUnit env
+
+diff --git a/.github/workflows/ci-quality-and-test.yml b/.github/workflows/ci-quality-and-test.yml
+index 6a5d85a..3f8e4b0 100644
+--- a/.github/workflows/ci-quality-and-test.yml
++++ b/.github/workflows/ci-quality-and-test.yml
+@@ -83,14 +83,13 @@ jobs:
+           --health-interval 5s
+           --health-timeout 5s
+           --health-retries 5
+-          --maxmemory-policy noeviction
+ 
+       clickhouse:
+         image: clickhouse/clickhouse-server:24.3-alpine
+         ports:
+           - 8123:8123
+         options: >-
+-          --health-cmd "wget --no-verbose --tries=1 --spider http://127.0.0.1:8123/ping || exit 1"
++          --health-cmd "wget -qO- http://127.0.0.1:8123/ping || clickhouse-client --query 'SELECT 1' || exit 1"
+           --health-interval 5s
+           --health-timeout 5s
+           --health-retries 5
+@@ -138,6 +137,8 @@ jobs:
+           REDIS_HOST: 127.0.0.1
+           REDIS_PORT: 6379
+           REDIS_PASSWORD: ""
++          CLICKHOUSE_HOST: 127.0.0.1
++          CLICKHOUSE_PORT: 8123
+         run: ./vendor/bin/phpunit --testdox
+ 
+       - name: Execute Containerlab Virtual CHR Drill
+[0m$ [0mif [ -f .env ]; then echo '.env PRESENT'; else echo '.env ABSENT'; fi; env -u REDIS_PASSWORD php artisan package:discover --ansi
+.env PRESENT
+
+  [37;44m INFO [39;49m Discovering packages.  
+
+  anourvalar/eloquent-serialize [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  barryvdh/laravel-dompdf [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  blade-ui-kit/blade-heroicons [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  blade-ui-kit/blade-icons [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/actions [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/filament [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/forms [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/infolists [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/notifications [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/support [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/tables [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  filament/widgets [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  inertiajs/inertia-laravel [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  kirschbaum-development/eloquent-power-joins [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  laravel/pail [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  laravel/sail [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  laravel/tinker [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  livewire/livewire [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  nesbot/carbon [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  nunomaduro/collision [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  nunomaduro/termwind [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+  ryangjchandler/blade-capture-directive [90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m[90m.[39m [32;1mDONE[39;22m
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m$ [0mCLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=8123 ./vendor/bin/phpunit --filter=IngestAccountingBatchToClickHouseTest
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+.....                                                               5 / 5 (100%)
+
+Time: 00:00.361, Memory: 52.50 MB
+
+OK, but there were issues!
+Tests: 5, Assertions: 8, PHPUnit Deprecations: 42.
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash
+[0m$ [0mCLICKHOUSE_HOST=clickhouse-ci-mirror CLICKHOUSE_PORT=18123 ./vendor/bin/phpunit --filter=IngestAccountingBatchToClickHouseTest
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.4
+Configuration: /root/projects/ISP-billing-and-radius/backend/phpunit.xml
+
+.....                                                               5 / 5 (100%)
+
+Time: 00:00.330, Memory: 54.50 MB
+
+OK, but there were issues!
+Tests: 5, Assertions: 8, PHPUnit Deprecations: 42.
+> gentle-orchestrator · minimaxai/minimax-m3.1-flash

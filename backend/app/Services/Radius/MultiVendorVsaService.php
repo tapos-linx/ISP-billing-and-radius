@@ -6,6 +6,7 @@ namespace App\Services\Radius;
 
 use App\Models\VendorProfile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use RuntimeException;
 
@@ -495,6 +496,12 @@ class MultiVendorVsaService
                 ],
             ],
         ];
+
+        if (! array_key_exists($vendorKey, $fallbacks)) {
+            Log::warning('Unknown vendor key, using MikroTik fallback', [
+                'vendor_key' => $vendorKey,
+            ]);
+        }
 
         $data = $fallbacks[$vendorKey] ?? $fallbacks['mikrotik'];
         $profile = new VendorProfile;

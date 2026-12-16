@@ -12,6 +12,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -172,7 +173,7 @@ class InventoryMovementResource extends Resource
                     ->sortable(),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('movement_type')
+                SelectFilter::make('movement_type')
                     ->label('Type')
                     ->options([
                         'receive' => 'Receive Item',
@@ -181,16 +182,16 @@ class InventoryMovementResource extends Resource
                         'transfer' => 'Transfer Between Warehouses',
                         'replace' => 'Replacement',
                     ]),
-                Tables\Filters\SelectFilter::make('item_id')
+                SelectFilter::make('item_id')
                     ->label('Item')
                     ->relationship('item', 'serial_number'),
-                Tables\Filters\SelectFilter::make('warehouse_id_from')
+                SelectFilter::make('warehouse_id_from')
                     ->label('From Warehouse')
                     ->relationship('warehouseFrom', 'name'),
-                Tables\Filters\SelectFilter::make('warehouse_id_to')
+                SelectFilter::make('warehouse_id_to')
                     ->label('To Warehouse')
                     ->relationship('warehouseTo', 'name'),
-                Tables\Filters\SelectFilter::make('subscriber_id')
+                SelectFilter::make('subscriber_id')
                     ->label('Subscriber')
                     ->relationship('subscriber', 'username'),
             ])

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\JournalEntryResource\Pages;
 
 use App\Filament\Resources\JournalEntryResource;
-use App\Services\Ledger\DoubleEntryLedgerService;
+use App\Models\JournalEntry;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -15,7 +15,7 @@ class ListJournalEntries extends ListRecords
 
     protected function getTableQuery(): Builder
     {
-        return DoubleEntryLedgerService::class; // placeholder
+        return JournalEntry::query();
     }
 
     protected function getTableColumns(): array

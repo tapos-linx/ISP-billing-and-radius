@@ -1,0 +1,118 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Billing/PlanChangeService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me check the Subscriber model to understand the `$tariff_id` property definition:
+[0m✱ [0mGrep "tariff_id" [90min backend/app/Models/Subscriber.php · 4 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/Subscriber.php [90m[limit=100][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the migration for the `tariff_id` column:
+[0m✱ [0mGrep "tariff_id" [90min backend/database/migrations · 6 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/database/migrations/2026_11_28_000000_create_subscribers_table.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The `tariff_id` column in the subscribers table is `unsignedInteger` and **nullable** (from the migration), but the Subscriber model's docblock says `int|string` and the cast says `integer` (non-nullable). Line 116 in PlanChangeService.php assigns `int|null` (via `?? null`) to this property, causing the PHPStan error.
+
+Let me fix both the model and the service:
+[0m← [0mEdit backend/app/Models/Subscriber.php
+Index: backend/app/Models/Subscriber.php
+===================================================================
+--- backend/app/Models/Subscriber.php
++++ backend/app/Models/Subscriber.php
+@@ -16,9 +16,9 @@
+  * Phase 6: Multi-Tenant Scoped Subscriber Model
+  *
+  * @property string $username
+  * @property int $tenant_id
+- * @property int|string $tariff_id
++ * @property int|string|null $tariff_id
+  * @property string $mac_address
+  * @property int $vlan_id
+  * @property string $bandwidth_profile
+  * @property string $status
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Models/Subscriber.php
+Index: backend/app/Models/Subscriber.php
+===================================================================
+--- backend/app/Models/Subscriber.php
++++ backend/app/Models/Subscriber.php
+@@ -62,9 +62,9 @@
+     protected function casts(): array
+     {
+         return [
+             'tenant_id' => 'integer',
+-            'tariff_id' => 'integer',
++            'tariff_id' => '?integer',
+             'vlan_id' => 'integer',
+             'auto_pay_enabled' => 'boolean',
+             'pro_rata_balance' => 'float',
+             'expires_at' => 'datetime',
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me fix the assignment in PlanChangeService.php. The `?? null` creates `int|null` which PHPStan previously flagged. Now that the model accepts `?integer`, it should work, but let me also simplify the assignment since `$newTariff->tariff_id` from `findOrFail` is always an int:
+[0m← [0mEdit backend/app/Services/Billing/PlanChangeService.php
+Index: backend/app/Services/Billing/PlanChangeService.php
+===================================================================
+--- backend/app/Services/Billing/PlanChangeService.php
++++ backend/app/Services/Billing/PlanChangeService.php
+@@ -112,9 +112,9 @@
+             }
+ 
+             // 2. Update subscriber tariff and bandwidth profile
+             $oldProfile = $subscriber->bandwidth_profile;
+-            $subscriber->tariff_id = $newTariff->tariff_id ?? null;
++            $subscriber->tariff_id = $newTariff->tariff_id;
+             $subscriber->bandwidth_profile = $newTariff->rate_limit;
+             $subscriber->save();
+ 
+             // 3. Sync FreeRADIUS radreply
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify with the PHPStan command:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Billing/PlanChangeService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Billing/PlanChangeService.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/PlanChangeService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan passes with no errors. Let me verify the changes are correct:
+[0m→ [0mRead backend/app/Models/Subscriber.php [90m[offset=63, limit=5][0m
+[0m→ [0mRead backend/app/Models/Subscriber.php [90m[offset=18, limit=5][0m
+[0m→ [0mRead backend/app/Services/Billing/PlanChangeService.php [90m[offset=114, limit=5][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. Here's a summary of the three changes made:
+
+1. **`backend/app/Models/Subscriber.php` line 20**: Updated the `@property` docblock from `int|string` to `int|string|null` to reflect that `tariff_id` can be null in the model.
+
+2. **`backend/app/Models/Subscriber.php` line 66**: Updated the Eloquent cast from `'integer'` to `'?integer'` so Laravel properly handles the nullable integer from the database.
+
+3. **`backend/app/Services/Billing/PlanChangeService.php` line 116**: Changed `$subscriber->tariff_id = $newTariff->tariff_id ?? null;` to `$subscriber->tariff_id = $newTariff->tariff_id;` — removed the `?? null` which PHPStan was analyzing as `int|null`, since `$newTariff->tariff_id` from `findOrFail` is always an `int`.
+
+The root cause was a type mismatch: the database column `tariff_id` is `unsignedInteger` **nullable**, but the model didn't declare nullability, and the service was assigning `int|null` to a property the model typed as `int|string`. PHPStan now passes with no errors.
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/PlanChangeService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✗ [0mfinish {"message":"Fixed PHPStan Level 8 error in `backend/app/Services/Billing/PlanChangeService.php` line 116.\n\n**Changes made:**\n\n1. **`backend/app/Models/Subscriber.php` line 20**: Updated `@property` docblock from `int|string` to `int|string|null` — the `tariff_id` column in the DB is nullable.\n\n2. **`backend/app/Models/Subscriber.php` line 66**: Updated Eloquent cast from `'integer'` to `'?integer'` — properly declares the property accepts null.\n\n3. **`backend/app/Services/Billing/PlanChangeService.php` line 116**: Removed `?? null` from the assignment. The `?? null` was causing PHPStan to analyze the RHS as `int|null`, which wasn't compatible with the property type. Since `$newTariff->tariff_id` from `findOrFail` is always an `int`, the null-coalescing was unnecessary.\n\nPHPStan now passes with `[OK] No errors`."} failed
+[91m[1mError: [0mNo tool named "finish" is currently available. Please use a tool from the available tool list.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. PHPStan passes with no errors:
+
+```
+./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/PlanChangeService.php
+[OK] No errors
+```
+
+Summary of the three changes that fixed the `Property App\Models\Subscriber::$tariff_id (int|string) does not accept int|null` error:
+
+| File | Change | Why |
+|------|--------|-----|
+| `Subscriber.php` line 20 | `int|string` → `int|string|null` | Docblock must match DB column which is nullable |
+| `Subscriber.php` line 66 | `'integer'` → `'?integer'` | Eloquent cast must accept null |
+| `PlanChangeService.php` line 116 | Removed `?? null` | PHPStan analyzed `?? null` as `int|null`, incompatible with `int|string` |

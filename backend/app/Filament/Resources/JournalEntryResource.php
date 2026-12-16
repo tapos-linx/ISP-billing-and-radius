@@ -6,13 +6,20 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\JournalEntryResource\Pages;
 use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\Tenant;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteAction;
 use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -96,10 +103,10 @@ class JournalEntryResource extends Resource
 
                 TextInput::make('amount_bdt')
                     ->label('Amount BDT')
-                    ->numeric()
                     ->prefix('৳')
                     ->required()
-                    ->decimal(2),
+                    ->step(0.01)
+                    ->numeric(),
 
                 TextInput::make('description')
                     ->label('Description')
@@ -123,7 +130,7 @@ class JournalEntryResource extends Resource
                 Select::make('reversal_of')
                     ->label('Reverse Original Journal')
                     ->options(function (?callable $getOptionsFromCachedData = null): array {
-                        return \App\Models\LedgerEntry::select('journal_entry_id', DB::raw('CONCAT(journal_entry_id, \' - \', description) as display'))
+                        return LedgerEntry::select('journal_entry_id', DB::raw('CONCAT(journal_entry_id, \' - \', description) as display'))
                             ->whereNotNull('description')
                             ->distinct()
                             ->pluck('display', 'journal_entry_id')
@@ -188,7 +195,7 @@ class JournalEntryResource extends Resource
                     ->sortable(),
             ])
             ->filters([
-                Tables\Filters\SelectFilter::make('reference_type')
+                SelectFilter::make('reference_type')
                     ->label('Reference Type')
                     ->options([
                         'invoice_issuance' => 'Invoice Issuance',
@@ -196,18 +203,24 @@ class JournalEntryResource extends Resource
                         'payment_settlement' => 'Payment Settlement',
                         'reversing_entry' => 'Reversing Entry',
                     ]),
-                Tables\Filters\SelectFilter::make('tenant_id')
+                SelectFilter::make('tenant_id')
                     ->label('Tenant')
                     ->options(
                         Tenant::pluck('name', 'id')
                             ->toArray()
                     ),
-                Tables\Filters\SelectFilter::make('posted_at')
+                SelectFilter::make('posted_at')
                     ->label('Posted At')
-                    ->dates(),
+                    ->options([
+                        'today' => 'Today',
+                        'yesterday' => 'Yesterday',
+                        'this_week' => 'This Week',
+                        'this_month' => 'This Month',
+                        'last_month' => 'Last Month',
+                    ]),
             ])
             ->actions([
-                Tables\Actions\Action::make('createEntry')
+                Action::make('createEntry')
                     ->label('Create Journal Entry')
                     ->icon('heroicon-o-plus')
                     ->color('success')
@@ -234,9 +247,7 @@ class JournalEntryResource extends Resource
                                 ->success()
                                 ->send();
 
-                            return \Livewire::redirect(
-                                'app.filament.resources.ledger-entry-resource.pages.list-ledger-entries'
-                            );
+                            return (string) route('filament.admin.resources.ledger-entries.index');
                         } catch (\Exception $e) {
                             Notification::make()
                                 ->title('Error')
@@ -244,15 +255,15 @@ class JournalEntryResource extends Resource
                                 ->danger()
                                 ->send();
 
-                            return null;
+                            return (string) route('filament.admin.resources.ledger-entries.index');
                         }
                     }),
 
-                Tables\Actions\Action::make('reconcile')
+                Action::make('reconcile')
                     ->label('Reconcile Ledger')
                     ->icon('heroicon-o-refresh')
                     ->color('primary')
-                    ->action(function (): array {
+                    ->action(function (): string {
                         $ledgerService = app(DoubleEntryLedgerService::class);
                         $report = $ledgerService->reconcileLedger();
 
@@ -267,10 +278,10 @@ class JournalEntryResource extends Resource
                             ->info()
                             ->send();
 
-                        return $report;
+                        return (string) json_encode($report, JSON_THROW_ON_ERROR);
                     }),
 
-                Tables\Actions\Action::make('closePeriod')
+                Action::make('closePeriod')
                     ->label('Close Period')
                     ->icon('heroicon-o-calendar-x')
                     ->color('info')
@@ -406,36 +417,14 @@ class JournalEntryResource extends Resource
                         return $ledgerService->reconcileLedger();
                     }),
 
-                Tables\Actions\Action::make('generateP&L')
+                Action::make('generateP&L')
                     ->label('Generate P&L')
                     ->icon('heroicon-o-chart-line')
                     ->color('success')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $report = $ledgerService->reconcileLedger();
-
-                        // Generate P&L from trial balance
-                        $pnl = [
-                            'revenue' => 0.00,
-                            'expenses' => 0.00,
-                            'net_profit' => 0.00,
-                        ];
-
-                        // Get revenue accounts from trial balance
-                        $trialBalance = $report['trial_balance'] ?? collect();
-
-                        foreach ($trialBalance as $entry) {
-                            if ($entry['type'] === 'revenue') {
-                                $pnl['revenue'] += $entry['total_credit'] ?? 0;
-                                $pnl['revenue'] -= $entry['total_debit'] ?? 0;
-                            }
-                            if ($entry['type'] === 'expense') {
-                                $pnl['expenses'] += $entry['total_debit'] ?? 0;
-                                $pnl['expenses'] -= $entry['total_credit'] ?? 0;
-                            }
-                        }
-
-                        $pnl['net_profit'] = $pnl['revenue'] - $pnl['expenses'];
+                        $tenantId = request()->tenant_id ?? 1;
+                        $pnl = $ledgerService->getProfitAndLoss($tenantId);
 
                         Notification::make()
                             ->title('P&L Statement')
@@ -450,54 +439,14 @@ class JournalEntryResource extends Resource
                         return $pnl;
                     }),
 
-                Tables\Actions\Action::make('generateBalanceSheet')
+                Action::make('generateBalanceSheet')
                     ->label('Generate Balance Sheet')
                     ->icon('heroicon-o-square')
                     ->color('primary')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $report = $ledgerService->reconcileLedger();
-
-                        // Generate Balance Sheet from trial balance
-                        $bs = [
-                            'assets' => 0.00,
-                            'liabilities' => 0.00,
-                            'equity' => 0.00,
-                        ];
-
-                        $trialBalance = $report['trial_balance'] ?? collect();
-
-                        foreach ($trialBalance as $entry) {
-                            $code = $entry['code'] ?? '';
-                            $normalBalance = $entry['normal_balance'] ?? 'debit';
-                            $totalCredit = $entry['total_credit'] ?? 0;
-                            $totalDebit = $entry['total_debit'] ?? 0;
-
-                            if (str_starts_with($code, '1')) {
-                                // Asset accounts (normal balance: debit)
-                                if ($normalBalance === 'debit') {
-                                    $bs['assets'] += $totalDebit - $totalCredit;
-                                } else {
-                                    $bs['assets'] += $totalCredit - $totalDebit;
-                                }
-                            }
-                            if (str_starts_with($code, '2')) {
-                                // Liability accounts (normal balance: credit)
-                                if ($normalBalance === 'credit') {
-                                    $bs['liabilities'] += $totalCredit - $totalDebit;
-                                } else {
-                                    $bs['liabilities'] += $totalDebit - $totalCredit;
-                                }
-                            }
-                            if (str_starts_with($code, '3') || str_starts_with($code, '49')) {
-                                // Equity accounts (normal balance: credit)
-                                if ($normalBalance === 'credit') {
-                                    $bs['equity'] += $totalCredit - $totalDebit;
-                                } else {
-                                    $bs['equity'] += $totalDebit - $totalCredit;
-                                }
-                            }
-                        }
+                        $tenantId = request()->tenant_id ?? 1;
+                        $bs = $ledgerService->getBalanceSheet($tenantId);
 
                         // Basic check: Assets = Liabilities + Equity
                         $bsDifference = $bs['assets'] - ($bs['liabilities'] + $bs['equity']);
@@ -516,39 +465,14 @@ class JournalEntryResource extends Resource
                         return $bs;
                     }),
 
-                Tables\Actions\Action::make('generateCashFlow')
+                Action::make('generateCashFlow')
                     ->label('Generate Cash Flow')
                     ->icon('heroicon-o-flame')
                     ->color('info')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $report = $ledgerService->reconcileLedger();
-
-                        // Generate Cash Flow from ledger entries
-                        $cf = [
-                            'operating' => 0.00,
-                            'investing' => 0.00,
-                            'financing' => 0.00,
-                        ];
-
-                        // Simplified: look at cash flow related entries
-                        $cashAccount = LedgerAccount::where('code', '1010')->first();
-
-                        if ($cashAccount) {
-                            $cashEntries = DB::table('ledger_entries')
-                                ->where('account_id', $cashAccount->id)
-                                ->where('posted_at', '>=', now()->subMonth())
-                                ->get();
-
-                            foreach ($cashEntries as $entry) {
-                                if ($entry->debit_bdt > 0) {
-                                    $cf['operating'] += $entry->debit_bdt;
-                                }
-                                if ($entry->credit_bdt > 0) {
-                                    $cf['operating'] -= $entry->credit_bdt;
-                                }
-                            }
-                        }
+                        $tenantId = request()->tenant_id ?? 1;
+                        $cf = $ledgerService->getCashFlow($tenantId);
 
                         Notification::make()
                             ->title('Cash Flow')
@@ -563,10 +487,60 @@ class JournalEntryResource extends Resource
                         return $cf;
                     }),
 
-                Tables\Actions\DeleteAction::make(),
+                Action::make('generateARAging')
+                    ->label('AR Aging Report')
+                    ->icon('heroicon-o-clock')
+                    ->color('success')
+                    ->action(function (): array {
+                        $ledgerService = app(DoubleEntryLedgerService::class);
+                        $tenantId = request()->tenant_id ?? 1;
+                        $report = $ledgerService->getArAging($tenantId);
+
+                        Notification::make()
+                            ->title('AR Aging Report')
+                            ->body(
+                                'Current: '.number_format($report['current'], 2)." BDT\n".
+                                '1-30 days: '.number_format($report['days_1_30'], 2)." BDT\n".
+                                '31-60 days: '.number_format($report['days_31_60'], 2)." BDT\n".
+                                '61-90 days: '.number_format($report['days_61_90'], 2)." BDT\n".
+                                'Over 90 days: '.number_format($report['over_90'], 2)." BDT\n".
+                                'Total Outstanding: '.number_format($report['total_outstanding'], 2).' BDT'
+                            )
+                            ->success()
+                            ->send();
+
+                        return $report;
+                    }),
+
+                Action::make('generateAPAging')
+                    ->label('AP Aging Report')
+                    ->icon('heroicon-o-clock')
+                    ->color('warning')
+                    ->action(function (): array {
+                        $ledgerService = app(DoubleEntryLedgerService::class);
+                        $tenantId = request()->tenant_id ?? 1;
+                        $report = $ledgerService->getApAging($tenantId);
+
+                        Notification::make()
+                            ->title('AP Aging Report')
+                            ->body(
+                                'Current: '.number_format($report['current'], 2)." BDT\n".
+                                '1-30 days: '.number_format($report['days_1_30'], 2)." BDT\n".
+                                '31-60 days: '.number_format($report['days_31_60'], 2)." BDT\n".
+                                '61-90 days: '.number_format($report['days_61_90'], 2)." BDT\n".
+                                'Over 90 days: '.number_format($report['over_90'], 2)." BDT\n".
+                                'Total Outstanding: '.number_format($report['total_outstanding'], 2).' BDT'
+                            )
+                            ->warning()
+                            ->send();
+
+                        return $report;
+                    }),
+
+                DeleteAction::make(),
             ])
             ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
+                BulkActionGroup::make([
                     //
                 ]),
             ])
