@@ -2,26 +2,37 @@
 
 declare(strict_types=1);
 
-use App\Http\Controllers\Api\V1\GeographicHierarchyController;
 use App\Http\Controllers\Api\V1\AiCopilotController;
+use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
 use App\Http\Controllers\Api\V1\CardPaymentController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
+use App\Http\Controllers\Api\V1\DesignationController;
+use App\Http\Controllers\Api\V1\EmployeeAdvanceController;
+use App\Http\Controllers\Api\V1\EmployeeLoanController;
+use App\Http\Controllers\Api\V1\EmployeeController;
+use App\Http\Controllers\Api\V1\EmployeeDepartmentController;
+use App\Http\Controllers\Api\V1\AgentController;
+use App\Http\Controllers\Api\V1\AgentCommissionController;
 use App\Http\Controllers\Api\V1\EnterpriseAndVoipController;
 use App\Http\Controllers\Api\V1\FieldAndCpeController;
 use App\Http\Controllers\Api\V1\FinOpsAndBiController;
+use App\Http\Controllers\Api\V1\GeographicHierarchyController;
 use App\Http\Controllers\Api\V1\HaAndBankingController;
 use App\Http\Controllers\Api\V1\HelpdeskController;
 use App\Http\Controllers\Api\V1\HotspotVoucherController;
 use App\Http\Controllers\Api\V1\InvoiceController;
 use App\Http\Controllers\Api\V1\IpdrController;
 use App\Http\Controllers\Api\V1\IpPoolController;
+use App\Http\Controllers\Api\V1\LeaveController;
 use App\Http\Controllers\Api\V1\MetricsController;
 use App\Http\Controllers\Api\V1\MfsWebhookController;
 use App\Http\Controllers\Api\V1\MobileSelfCareController;
 use App\Http\Controllers\Api\V1\NetworkAndFieldIntelligenceController;
 use App\Http\Controllers\Api\V1\NetworkOperationsController;
+use App\Http\Controllers\Api\V1\PayrollController;
+use App\Http\Controllers\Api\V1\SalaryStructureController;
 use App\Http\Controllers\Api\V1\SipSignalingController;
 use App\Http\Controllers\Api\V1\SslCommerzWebhookController;
 use App\Http\Controllers\Api\V1\SubscriberController;
@@ -463,6 +474,91 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
             Route::post('/speed-boost', [MobileSelfCareController::class, 'boost'])->middleware('permission:subscribers.update');
             Route::post('/device/register', [MobileSelfCareController::class, 'registerDevice'])->middleware('permission:subscribers.update');
         });
+    });
+
+    // P0-11: HRM & Payroll (Menu #8) — Authenticated + RBAC.
+    // SalaryStructure & Payroll are confidential: only billing roles may access,
+    // so technicians (NocEngineer, ResellerAgent) receive 403 on these endpoints.
+    Route::middleware(['auth.token', 'throttle:api-v1'])->group(function (): void {
+        // Employees (basic info only — salary/compensation never exposed here)
+        Route::get('/employees', [EmployeeController::class, 'index'])->middleware('permission:employees.view');
+        Route::post('/employees', [EmployeeController::class, 'store'])->middleware('permission:employees.create');
+        Route::get('/employees/{id}', [EmployeeController::class, 'show'])->middleware('permission:employees.view');
+        Route::put('/employees/{id}', [EmployeeController::class, 'update'])->middleware('permission:employees.update');
+        Route::delete('/employees/{id}', [EmployeeController::class, 'destroy'])->middleware('permission:employees.delete');
+
+        // Designations
+        Route::get('/designations', [DesignationController::class, 'index'])->middleware('permission:designations.view');
+        Route::post('/designations', [DesignationController::class, 'store'])->middleware('permission:designations.create');
+        Route::get('/designations/{id}', [DesignationController::class, 'show'])->middleware('permission:designations.view');
+        Route::put('/designations/{id}', [DesignationController::class, 'update'])->middleware('permission:designations.update');
+        Route::delete('/designations/{id}', [DesignationController::class, 'destroy'])->middleware('permission:designations.delete');
+
+        // Employee Departments
+        Route::get('/employee-departments', [EmployeeDepartmentController::class, 'index'])->middleware('permission:employee_departments.view');
+        Route::post('/employee-departments', [EmployeeDepartmentController::class, 'store'])->middleware('permission:employee_departments.create');
+        Route::get('/employee-departments/{id}', [EmployeeDepartmentController::class, 'show'])->middleware('permission:employee_departments.view');
+        Route::put('/employee-departments/{id}', [EmployeeDepartmentController::class, 'update'])->middleware('permission:employee_departments.update');
+        Route::delete('/employee-departments/{id}', [EmployeeDepartmentController::class, 'destroy'])->middleware('permission:employee_departments.delete');
+
+        // Attendance
+        Route::get('/attendances', [AttendanceController::class, 'index'])->middleware('permission:attendance.view');
+        Route::post('/attendances', [AttendanceController::class, 'store'])->middleware('permission:attendance.create');
+        Route::get('/attendances/{id}', [AttendanceController::class, 'show'])->middleware('permission:attendance.view');
+        Route::put('/attendances/{id}', [AttendanceController::class, 'update'])->middleware('permission:attendance.update');
+        Route::delete('/attendances/{id}', [AttendanceController::class, 'destroy'])->middleware('permission:attendance.delete');
+
+        // Leaves
+        Route::get('/leaves', [LeaveController::class, 'index'])->middleware('permission:leaves.view');
+        Route::post('/leaves', [LeaveController::class, 'store'])->middleware('permission:leaves.create');
+        Route::get('/leaves/{id}', [LeaveController::class, 'show'])->middleware('permission:leaves.view');
+        Route::put('/leaves/{id}', [LeaveController::class, 'update'])->middleware('permission:leaves.update');
+        Route::delete('/leaves/{id}', [LeaveController::class, 'destroy'])->middleware('permission:leaves.delete');
+
+        // Salary Structures — CONFIDENTIAL (billing roles only)
+        Route::get('/salary-structures', [SalaryStructureController::class, 'index'])->middleware('permission:salary_structures.view');
+        Route::post('/salary-structures', [SalaryStructureController::class, 'store'])->middleware('permission:salary_structures.create');
+        Route::get('/salary-structures/{id}', [SalaryStructureController::class, 'show'])->middleware('permission:salary_structures.view');
+        Route::put('/salary-structures/{id}', [SalaryStructureController::class, 'update'])->middleware('permission:salary_structures.update');
+        Route::delete('/salary-structures/{id}', [SalaryStructureController::class, 'destroy'])->middleware('permission:salary_structures.delete');
+
+        // Payroll — CONFIDENTIAL (billing roles only)
+        Route::get('/payrolls', [PayrollController::class, 'index'])->middleware('permission:payrolls.view');
+        Route::post('/payrolls', [PayrollController::class, 'store'])->middleware('permission:payrolls.create');
+        Route::get('/payrolls/{id}', [PayrollController::class, 'show'])->middleware('permission:payrolls.view');
+        Route::put('/payrolls/{id}', [PayrollController::class, 'update'])->middleware('permission:payrolls.update');
+        Route::delete('/payrolls/{id}', [PayrollController::class, 'destroy'])->middleware('permission:payrolls.delete');
+    });
+
+    // P0-12: Loan, Advance & Agent Management (Menus #6 & #7)
+    Route::middleware(['auth.token', 'throttle:api-v1'])->group(function (): void {
+        // Employee Loans
+        Route::get('/employee-loans', [EmployeeLoanController::class, 'index'])->middleware('permission:employee_loans.view');
+        Route::post('/employee-loans', [EmployeeLoanController::class, 'store'])->middleware('permission:employee_loans.create');
+        Route::get('/employee-loans/{id}', [EmployeeLoanController::class, 'show'])->middleware('permission:employee_loans.view');
+        Route::put('/employee-loans/{id}', [EmployeeLoanController::class, 'update'])->middleware('permission:employee_loans.update');
+        Route::delete('/employee-loans/{id}', [EmployeeLoanController::class, 'destroy'])->middleware('permission:employee_loans.delete');
+
+        // Employee Advances
+        Route::get('/employee-advances', [EmployeeAdvanceController::class, 'index'])->middleware('permission:employee_advances.view');
+        Route::post('/employee-advances', [EmployeeAdvanceController::class, 'store'])->middleware('permission:employee_advances.create');
+        Route::get('/employee-advances/{id}', [EmployeeAdvanceController::class, 'show'])->middleware('permission:employee_advances.view');
+        Route::put('/employee-advances/{id}', [EmployeeAdvanceController::class, 'update'])->middleware('permission:employee_advances.update');
+        Route::delete('/employee-advances/{id}', [EmployeeAdvanceController::class, 'destroy'])->middleware('permission:employee_advances.delete');
+
+        // Agents
+        Route::get('/agents', [AgentController::class, 'index'])->middleware('permission:agents.view');
+        Route::post('/agents', [AgentController::class, 'store'])->middleware('permission:agents.create');
+        Route::get('/agents/{id}', [AgentController::class, 'show'])->middleware('permission:agents.view');
+        Route::put('/agents/{id}', [AgentController::class, 'update'])->middleware('permission:agents.update');
+        Route::delete('/agents/{id}', [AgentController::class, 'destroy'])->middleware('permission:agents.delete');
+
+        // Agent Commissions
+        Route::get('/agent-commissions', [AgentCommissionController::class, 'index'])->middleware('permission:agent_commissions.view');
+        Route::post('/agent-commissions', [AgentCommissionController::class, 'store'])->middleware('permission:agent_commissions.create');
+        Route::get('/agent-commissions/{id}', [AgentCommissionController::class, 'show'])->middleware('permission:agent_commissions.view');
+        Route::put('/agent-commissions/{id}', [AgentCommissionController::class, 'update'])->middleware('permission:agent_commissions.update');
+        Route::delete('/agent-commissions/{id}', [AgentCommissionController::class, 'destroy'])->middleware('permission:agent_commissions.delete');
     });
 
     // Release 2.3: Tier-1 AI Autonomous Support Bot (WhatsApp & Web Copilot) — Authenticated + RBAC

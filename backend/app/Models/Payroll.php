@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Payroll extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'employee_id',
+        'salary_structure_id',
+        'period_start',
+        'period_end',
+        'gross_salary',
+        'net_salary',
+        'tax_amount',
+        'status',
+        'paid_at',
+        'payment_method',
+    };
+
+    protected $casts = [
+        'gross_salary' => 'decimal:2',
+        'net_salary' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
+        'period_start' => 'date',
+        'period_end' => 'date',
+        'paid_at' => 'date',
+    ];
+
+    public function employee()
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
+    public function salaryStructure()
+    {
+        return $this->belongsTo(SalaryStructure::class);
+    }
+}

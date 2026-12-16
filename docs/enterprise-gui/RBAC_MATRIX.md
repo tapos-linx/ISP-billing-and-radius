@@ -1,0 +1,99 @@
+# HRM & Payroll RBAC Matrix
+**Project:** ISP Billing & RADIUS — Enterprise GUI  
+**Priority:** P0-11  
+**Menu:** Menu #8 — HRM & Payroll  
+
+## Overview
+This matrix defines the Role-Based Access Control (RBAC) for all Human Resources and Payroll resources. **Strict confidentiality** is enforced: **salaries and payroll data are never exposed to technicians** (NocEngineer, ResellerAgent, etc.). Only SuperAdmin, BillingAuditor, and BillingClerk roles have access.
+
+---
+
+## Resource RBAC Summary
+
+| Resource | Model | Viewable By | Create | Edit | Delete |
+|----------|-------|-------------|--------|------|--------|
+| **EmployeeResource** | `employee` | SuperAdmin, BillingAuditor, BillingClerk, Technicians (basic info only — salary fields hidden) | SuperAdmin, BillingAuditor, BillingClerk | SuperAdmin, BillingAuditor, BillingClerk | SuperAdmin only |
+| **EmployeeDepartmentResource** | `employee_departments` | All roles with `employee_departments.view` permission | All roles with `employee_departments.create` permission | All roles with `employee_departments.update` permission | SuperAdmin or roles with `employee_departments.delete` |
+| **DesignationResource** | `designations` | All roles with `designations.view` permission | All roles with `designations.create` permission | All roles with `designations.update` permission | SuperAdmin or roles with `designations.delete` |
+| **AttendanceResource** | `attendances` | All roles with `attendance.view` permission | All roles with `attendance.create` permission | All roles with `attendance.update` permission | SuperAdmin or roles with `attendance.delete` |
+| **LeaveResource** | `leaves` | All roles with `leaves.view` permission | All roles with `leaves.create` permission | All roles with `leaves.update` permission | SuperAdmin or roles with `leaves.delete` |
+| **SalaryStructureResource** | `salary_structures` | **SuperAdmin, BillingAuditor, BillingClerk only** — **Technicians DENIED** | SuperAdmin, BillingAuditor, BillingClerk | SuperAdmin, BillingAuditor, BillingClerk | SuperAdmin only |
+| **PayrollResource** | `payrolls` | **SuperAdmin, BillingAuditor, BillingClerk only** — **Technicians DENIED** | SuperAdmin, BillingAuditor, BillingClerk | SuperAdmin, BillingAuditor, BillingClerk | SuperAdmin only |
+
+---
+
+## Role-to-Permission Mapping
+
+| Role | Employee | EmployeeDepartment | Designation | Attendance | Leave | SalaryStructure | Payroll |
+|------|----------|-------------------|-------------|------------|-------|-----------------|---------|
+| **SuperAdmin** | ✅ view/create/edit/delete | ✅ view/create/edit/delete | ✅ view/create/edit/delete | ✅ view/create/edit/delete | ✅ view/create/edit/delete | ✅ view/create/edit/delete | ✅ view/create/edit/delete |
+| **TenantAdmin** | ❌ (hidden via `canViewAny`) | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ❌ (hidden) | ❌ (hidden) |
+| **NocEngineer** | ❌ (salary fields hidden at policy level) | ❌ | ❌ | ✅ view/create/edit | ✅ view/create/edit | ❌ (hidden + policy block) | ❌ (hidden + policy block) |
+| **ResellerAgent** | ❌ (salary fields hidden at policy level) | ❌ | ❌ | ✅ view/create/edit | ✅ view/create/edit | ❌ (hidden + policy block) | ❌ (hidden + policy block) |
+| **BillingAuditor** | ✅ view (no salary fields) | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit |
+| **BillingClerk** | ✅ view (no salary fields) | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit | ✅ view/create/edit |
+| **Reseller** | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+---
+
+## Negative RBAC Test Cases
+
+The following test scenarios verify that **technicians and non-billing roles cannot access salary/payroll data**:
+
+### Test 1: NocEngineer cannot view SalaryStructure resource
+- **Action:** NocEngineer attempts to access `/salary-structures` in the Filament admin
+- **Expected:** Resource is **hidden** from the navigation menu (`canViewAny()` returns `false`)
+- **Policy fallback:** Even if directly accessed, `SalaryStructurePolicy::view()` returns `false`
+
+### Test 2: NocEngineer cannot view Payroll resource
+- **Action:** NocEngineer attempts to access `/payrolls` in the Filament admin
+- **Expected:** Resource is **hidden** from the navigation menu (`canViewAny()` returns `false`)
+- **Policy fallback:** Even if directly accessed, `PayrollPolicy::view()` returns `false`
+
+### Test 3: BillingClerk can view SalaryStructure but not modify it beyond allowed fields
+- **Action:** BillingClerk accesses the SalaryStructure resource
+- **Expected:** Resource is visible, salary fields are editable, non-salary fields are also editable
+- **Restriction:** Only `basic_salary`, `grade_pay`, `allowances`, `deductions`, `tax_slab`, `is_active` are editable
+
+### Test 4: Technician cannot view any salary-related data in EmployeeResource
+- **Action:** Technician views an Employee record in the Filament admin
+- **Expected:** Employee basic info is visible, but **salary-related fields are omitted** from the form and table
+- **Implementation:** `EmployeePolicy::view()` excludes salary data for non-billing roles
+
+### Test 5: Payroll resource is invisible to non-billing roles
+- **Action:** ResellerAgent attempts to access the Payroll resource
+- **Expected:** Resource is **not visible** in the sidebar (`canViewAny()` returns `false`)
+- **Policy:** `PayrollPolicy::viewAny()` restricts to `[SuperAdmin, BillingAuditor, BillingClerk]`
+
+---
+
+## RBAC Enforcement Layers
+
+The confidentiality protection operates across **three layers**:
+
+1. **Filament Navigation Layer** (`canViewAny()` in Resources)
+   - Resources invisible to unauthorized roles in the sidebar
+   - `SalaryStructureResource::canViewAny()` → only SuperAdmin/BillingAuditor/BillingClerk
+   - `PayrollResource::canViewAny()` → only SuperAdmin/BillingAuditor/BillingClerk
+
+2. **Policy Layer** (`*Policy.php` files)
+   - `SalaryStructurePolicy::view()` → strict role check
+   - `PayrollPolicy::view()` → strict role check
+   - `EmployeePolicy::view()` → hides salary fields for non-billing roles
+   - All policies registered in `AppServiceProvider::registerPolicies()`
+
+3. **API Layer** (implicit via policy gates)
+   - All controller actions use `Gate::allows()` 
+   - RBACService cross-tenant isolation enforced
+   - No salary data exposed via API to unauthorized roles
+
+---
+
+## Implementation Notes
+
+- **`canViewAny()`** controls sidebar visibility in Filament
+- **`Gate::allows()`** in table/actions authorizes individual operations
+- **Policies** handle field-level and operation-level access control
+- **Never modify** the policy logic to add technician access — the confidentiality requirement is strict
+- All 7 resources follow the existing codebase patterns (see `EmployeeResource`, `EmployeeDepartmentResource` for reference)
+- Negative test cases should be added to `backend/tests/Feature/HrmFeatureTest.php`

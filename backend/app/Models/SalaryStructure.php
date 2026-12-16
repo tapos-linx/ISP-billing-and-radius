@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class SalaryStructure extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'designation_id',
+        'basic_salary',
+        'grade_pay',
+        'allowances',
+        'deductions',
+        'tax_slab',
+        'effective_from',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'basic_salary' => 'decimal:2',
+        'grade_pay' => 'decimal:2',
+        'allowances' => 'decimal:2',
+        'deductions' => 'decimal:2',
+        'effective_from' => 'date',
+    ];
+
+    public function designation()
+    {
+        return $this->belongsTo(Designation::class);
+    }
+}

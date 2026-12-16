@@ -8,28 +8,50 @@ use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Contracts\Billing\ProrataCalculatorInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Payments\WebhookIdempotencyInterface;
+use App\Models\Attendance;
+use App\Models\Agent;
+use App\Models\AgentCommission;
 use App\Models\CgnatBinding;
+use App\Models\Designation;
+use App\Models\Employee;
+use App\Models\EmployeeAdvance;
+use App\Models\EmployeeDepartment;
+use App\Models\EmployeeLoan;
 use App\Models\HotspotVoucher;
 use App\Models\InventoryItem;
 use App\Models\InventoryMovement;
 use App\Models\InventoryWarehouse;
 use App\Models\Invoice;
+use App\Models\Leave;
 use App\Models\Nas;
 use App\Models\OltDevice;
 use App\Models\Payment;
+use App\Models\Payroll;
+use App\Models\SalaryStructure;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\WebhookSubscription;
+use App\Policies\AgentCommissionPolicy;
+use App\Policies\AgentPolicy;
+use App\Policies\AttendancePolicy;
 use App\Policies\CgnatBindingPolicy;
+use App\Policies\DesignationPolicy;
+use App\Policies\EmployeeAdvancePolicy;
+use App\Policies\EmployeeDepartmentPolicy;
+use App\Policies\EmployeeLoanPolicy;
+use App\Policies\EmployeePolicy;
 use App\Policies\InventoryItemPolicy;
 use App\Policies\InventoryMovementPolicy;
 use App\Policies\InventoryWarehousePolicy;
 use App\Policies\InvoicePolicy;
+use App\Policies\LeavePolicy;
 use App\Policies\NasPolicy;
 use App\Policies\OltDevicePolicy;
 use App\Policies\PaymentPolicy;
+use App\Policies\PayrollPolicy;
+use App\Policies\SalaryStructurePolicy;
 use App\Policies\SubscriberPolicy;
 use App\Policies\TenantPolicy;
 use App\Policies\TicketPolicy;
@@ -142,5 +164,20 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(Vendor::class, VendorPolicy::class);
         Gate::policy(PurchaseOrder::class, PurchaseOrderPolicy::class);
         Gate::policy(SupplierInvoice::class, SupplierInvoicePolicy::class);
+
+        // P0-11: HRM & Payroll — strict confidentiality RBAC (salaries never exposed to technicians)
+        Gate::policy(Attendance::class, AttendancePolicy::class);
+        Gate::policy(Designation::class, DesignationPolicy::class);
+        Gate::policy(Employee::class, EmployeePolicy::class);
+        Gate::policy(EmployeeDepartment::class, EmployeeDepartmentPolicy::class);
+        Gate::policy(Leave::class, LeavePolicy::class);
+        Gate::policy(Payroll::class, PayrollPolicy::class);
+        Gate::policy(SalaryStructure::class, SalaryStructurePolicy::class);
+
+        // P0-12: Loan, Advance & Agent Management — HR-confidential RBAC
+        Gate::policy(EmployeeLoan::class, EmployeeLoanPolicy::class);
+        Gate::policy(EmployeeAdvance::class, EmployeeAdvancePolicy::class);
+        Gate::policy(Agent::class, AgentPolicy::class);
+        Gate::policy(AgentCommission::class, AgentCommissionPolicy::class);
     }
 }
