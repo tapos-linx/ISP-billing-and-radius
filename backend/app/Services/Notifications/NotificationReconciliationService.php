@@ -8,6 +8,7 @@ use App\Models\EmailDelivery;
 use App\Models\SmsDelivery;
 use App\Services\Email\EmailDeliveryService;
 use App\Services\Sms\SmsDeliveryService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -112,7 +113,7 @@ class NotificationReconciliationService
                 $mappedStatus = $statusMap[$newStatus] ?? $newStatus;
 
                 DB::table('notification_logs')
-                    ->where('id', $log->id)
+                    ->where('id', $log['id'])
                     ->update([
                         'status' => $mappedStatus,
                         'error_message' => $report['error'] ?? null,
@@ -155,7 +156,7 @@ class NotificationReconciliationService
                 $mappedStatus = $statusMap[$newStatus] ?? $newStatus;
 
                 DB::table('notification_logs')
-                    ->where('id', $log->id)
+                    ->where('id', $log['id'])
                     ->update([
                         'status' => $mappedStatus,
                         'error_message' => $report['error'] ?? null,
@@ -259,7 +260,7 @@ class NotificationReconciliationService
     /**
      * Get failed deliveries that still can be retried across all channels.
      *
-     * @return array{sms: Collection, email: Collection}
+     * @return array{sms: Collection<int, App\Models\SmsDelivery>, email: Collection<int, App\Models\EmailDelivery>}
      */
     public function getRetryableDeliveries(): array
     {

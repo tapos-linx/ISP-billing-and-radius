@@ -63,7 +63,6 @@ class BankStatementLineResource extends Resource
                     ->label('Bank Statement')
                     ->relationship('statement', 'statement_id')
                     ->searchable()
-                    ->prepend('Select Statement')
                     ->required(),
 
                 TextInput::make('reference_number')
@@ -95,7 +94,6 @@ class BankStatementLineResource extends Resource
                     ->Label('Matched Invoice')
                     ->relationship('matchedInvoice', 'invoice_id')
                     ->searchable()
-                    ->prepend('Select Invoice')
                     ->nullable(),
             ]);
     }

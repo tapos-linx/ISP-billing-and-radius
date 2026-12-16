@@ -62,12 +62,19 @@ class GenericHttpSmsDriver implements SmsGatewayInterface
             $success = $response->successful();
             $msgId = 'SMS-'.strtoupper(Str::random(10));
 
+            if ($success) {
+                return [
+                    'success' => true,
+                    'message_id' => $msgId,
+                    'recipient' => $normalizedMobile,
+                    'status' => 'delivered',
+                ];
+            }
+
             return [
-                'success' => $success,
-                'message_id' => $success ? $msgId : null,
-                'recipient' => $normalizedMobile,
-                'status' => $success ? 'delivered' : 'failed',
-                'response' => $response->json() ?: $response->body(),
+                'success' => false,
+                'message_id' => null,
+                'error' => $response->json()['message'] ?? $response->body(),
             ];
         } catch (Throwable $e) {
             Log::error('GenericHttpSmsDriver send failure: '.$e->getMessage(), [
@@ -78,11 +85,46 @@ class GenericHttpSmsDriver implements SmsGatewayInterface
             return [
                 'success' => false,
                 'message_id' => null,
-                'recipient' => $normalizedMobile,
-                'status' => 'error',
-                'response' => $e->getMessage(),
+                'error' => $e->getMessage(),
             ];
         }
+    }
+
+    public function status(string $messageId): array
+    {
+        // For generic HTTP driver, check status by querying the endpoint
+        // or return a default status based on message_id patterns
+        $url = $this->endpoint ?? 'https://api.sms-aggregator.com/status';
+
+        try {
+            $response = Http::timeout(5)->get("$url/{$messageId}");
+
+            if ($response->successful()) {
+                $data = $response->json();
+
+                return [
+                    'status' => $data['status'] ?? 'unknown',
+                    'delivered' => $data['status'] ?? 'unknown' === 'delivered',
+                ];
+            }
+
+            return [
+                'status' => 'error',
+                'delivered' => false,
+                'error' => $response->json()['message'] ?? $response->body(),
+            ];
+        } catch (Throwable $e) {
+            return [
+                'status' => 'error',
+                'delivered' => false,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    public function name(): string
+    {
+        return 'generic_http';
     }
 
     protected function normalizeMsisdn(string $mobile): string

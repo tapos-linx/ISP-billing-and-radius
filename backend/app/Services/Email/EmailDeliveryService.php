@@ -69,7 +69,7 @@ class EmailDeliveryService
             $delivery->markAsFailed($sendResult['error'] ?? 'Unknown sending error');
             Log::error('Email send failed', [
                 'email' => $email,
-                'error' => $sendResult['error'],
+                'error' => $sendResult['error'] ?? null,
                 'email_delivery_id' => $delivery->email_delivery_id,
             ]);
         }
@@ -117,7 +117,7 @@ class EmailDeliveryService
      */
     public function sendBulk(array $recipients): array
     {
-        $deliveries = collect();
+        $deliveries = new Collection;
         $delivered = 0;
         $failed = 0;
 

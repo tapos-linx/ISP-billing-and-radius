@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Services\Finance\FinancialAnomalyService;
 use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -117,7 +118,7 @@ class FinancialAnomalyController extends Controller
                 'financial_impact_bdt' => (float) $anomaly->financial_impact_bdt,
                 'severity' => $anomaly->severity,
                 'status' => $anomaly->status,
-                'detected_at' => $anomaly->detected_at?->toISOString(),
+                'detected_at' => is_null($anomaly->detected_at) ? null : ($anomaly->detected_at instanceof Carbon ? $anomaly->detected_at->toISOString() : $anomaly->detected_at),
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -153,7 +154,7 @@ class FinancialAnomalyController extends Controller
                 'anomaly_id' => $anomaly->anomaly_id,
                 'status' => $anomaly->status,
                 'resolution' => $anomaly->resolution,
-                'resolved_at' => $anomaly->resolved_at?->toISOString(),
+                'resolved_at' => is_null($anomaly->resolved_at) ? null : ($anomaly->resolved_at instanceof Carbon ? $anomaly->resolved_at->toISOString() : $anomaly->resolved_at),
             ],
             'error' => null,
         ]);
@@ -188,7 +189,7 @@ class FinancialAnomalyController extends Controller
                 'leakage_category' => $tracker->leakage_category,
                 'estimated_monthly_loss_bdt' => (float) $tracker->estimated_monthly_loss_bdt,
                 'status' => $tracker->status,
-                'detected_at' => $tracker->detected_at?->toISOString(),
+                'detected_at' => is_null($tracker->detected_at) ? null : ($tracker->detected_at instanceof Carbon ? $tracker->detected_at->toISOString() : $tracker->detected_at),
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -228,7 +229,7 @@ class FinancialAnomalyController extends Controller
                 'variance_bdt' => (float) $gap->variance_bdt,
                 'variance_pct' => (float) $gap->variance_pct,
                 'status' => $gap->status,
-                'detected_at' => $gap->detected_at?->toISOString(),
+                'detected_at' => is_null($gap->detected_at) ? null : ($gap->detected_at instanceof Carbon ? $gap->detected_at->toISOString() : $gap->detected_at),
             ],
             'error' => null,
         ], Response::HTTP_CREATED);

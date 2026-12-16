@@ -18,11 +18,14 @@ class BrandingService
     /**
      * Get branding configuration for the current tenant.
      */
-    public function getBranding(): ?Branding
+    public function getBranding(): Branding
     {
         $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
 
-        return Branding::forTenant($tenantId);
+        /** @var Branding $branding */
+        $branding = Branding::forTenant($tenantId);
+
+        return $branding;
     }
 
     /**
@@ -32,7 +35,10 @@ class BrandingService
      */
     public function getBrandingArray(): array
     {
-        return $this->getBranding()->toBrandingArray();
+        /** @var Branding $branding */
+        $branding = $this->getBranding();
+
+        return $branding->toBrandingArray();
     }
 
     /**
@@ -44,6 +50,7 @@ class BrandingService
     {
         $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
 
+        /** @var Branding $branding */
         $branding = Branding::forTenant($tenantId);
 
         $allowed = [
@@ -66,6 +73,9 @@ class BrandingService
 
         $branding->update($updateData);
 
-        return $branding->fresh();
+        /** @var Branding $fresh */
+        $fresh = $branding->fresh() ?? $branding;
+
+        return $fresh;
     }
 }

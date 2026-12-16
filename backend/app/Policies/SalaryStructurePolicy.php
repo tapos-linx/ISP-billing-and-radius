@@ -12,11 +12,18 @@ class SalaryStructurePolicy
 {
     use HandlesAuthorization;
 
-    public function viewAny($user)
+    private RbacService $rbacService;
+
+    public function __construct()
+    {
+        $this->rbacService = new RbacService;
+    }
+
+    public function viewAny(User $user): bool
     {
         // Only SuperAdmin, BillingAuditor, and BillingClerk can view salary structures
         // Technicians and other roles are strictly denied
-        $role = RbacService::normalizeRole($user->role);
+        $role = $this->rbacService->normalizeRole($user->role);
 
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
@@ -25,10 +32,10 @@ class SalaryStructurePolicy
         ]);
     }
 
-    public function view($user, SalaryStructure $salaryStructure)
+    public function view(User $user, SalaryStructure $salaryStructure): bool
     {
         // Same strict restriction - only allowed roles can view salary data
-        $role = RbacService::normalizeRole($user->role);
+        $role = $this->rbacService->normalizeRole($user->role);
 
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
@@ -37,10 +44,10 @@ class SalaryStructurePolicy
         ]);
     }
 
-    public function create($user)
+    public function create(User $user): bool
     {
         // Only SuperAdmin and Billing roles can create salary structures
-        $role = RbacService::normalizeRole($user->role);
+        $role = $this->rbacService->normalizeRole($user->role);
 
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
@@ -49,10 +56,10 @@ class SalaryStructurePolicy
         ]);
     }
 
-    public function update($user, SalaryStructure $salaryStructure)
+    public function update(User $user, SalaryStructure $salaryStructure): bool
     {
         // Only SuperAdmin and Billing roles can update salary structures
-        $role = RbacService::normalizeRole($user->role);
+        $role = $this->rbacService->normalizeRole($user->role);
 
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
@@ -61,14 +68,14 @@ class SalaryStructurePolicy
         ]);
     }
 
-    public function delete($user, SalaryStructure $salaryStructure)
+    public function delete(User $user, SalaryStructure $salaryStructure): bool
     {
         // Only SuperAdmin can delete salary structures
-        return RbacService::can($user, 'super-admin.delete') || RbacService::normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbacService->can($user, 'super-admin.delete') || $this->rbacService->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
     }
 
-    public function deleteAny($user)
+    public function deleteAny(User $user): bool
     {
-        return RbacService::normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+        return $this->rbacService->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
     }
 }

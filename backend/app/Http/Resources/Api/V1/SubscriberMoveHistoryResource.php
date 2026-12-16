@@ -4,12 +4,40 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Api\V1;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Carbon\Carbon;
 
 /**
  * P0-4: Geographic Hierarchy - Subscriber Move History API Resource
  *
  * Tracks subscriber location changes across the geographic hierarchy.
+ *
+ * @property int $move_id
+ * @property int $tenant_id
+ * @property string $subscriber_id
+ * @property int|null $from_zone_id
+ * @property int|null $from_subzone_id
+ * @property int|null $from_branch_id
+ * @property int|null $from_box_id
+ * @property int|null $to_zone_id
+ * @property int|null $to_subzone_id
+ * @property int|null $to_branch_id
+ * @property int|null $to_box_id
+ * @property string $reason
+ * @property string|null $notes
+ * @property int|null $requested_by_user_id
+ * @property int|null $approved_by_user_id
+ * @property string $status
+ * @property Carbon|null $scheduled_at
+ * @property Carbon|null $completed_at
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ *
+ * @method string getReasonLabel()
+ * @method string getStatusLabel()
+ * @method bool isPending()
+ * @method bool isApproved()
+ * @method bool isCompleted()
+ * @method bool canBeCancelled()
  */
 class SubscriberMoveHistoryResource extends JsonResource
 {

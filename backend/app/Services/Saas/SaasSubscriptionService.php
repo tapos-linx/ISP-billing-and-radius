@@ -184,7 +184,7 @@ class SaasSubscriptionService
             'subscription_id' => $subscription->subscription_id,
             'total_bdt' => $invoice->total_bdt,
             'status' => $invoice->status,
-            'due_at' => $invoice->due_at?->toISOString(),
+            'due_at' => $invoice->due_at,
             'simulated' => false,
         ];
     }
@@ -239,15 +239,13 @@ class SaasSubscriptionService
             'simulated' => true,
             'note' => 'Usage roll-up is a simulation of metering aggregation — wire a live usage collector for production billing.',
             'records_count' => $records->count(),
-            'records' => $records->map(function ($r) {
-                return [
-                    'usage_id' => $r->usage_id,
-                    'metric_name' => $r->metric_name,
-                    'quantity' => (float) $r->quantity,
-                    'unit' => $r->unit,
-                    'recorded_at' => $r->recorded_at?->toISOString(),
-                ];
-            })->toArray(),
+            'records' => $records->map(fn ($r: App\Models\SaasUsageRecord) => [
+                'usage_id' => $r->usage_id,
+                'metric_name' => $r->metric_name,
+                'quantity' => (float) $r->quantity,
+                'unit' => $r->unit,
+                'recorded_at' => $r->recorded_at,
+            ])->toArray(),
         ];
     }
 }

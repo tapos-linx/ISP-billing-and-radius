@@ -279,8 +279,8 @@ class NocCommandCenter extends Page implements HasForms, HasTable
      */
     protected function getNetworkDevicesWithMetrics(): Collection
     {
-        return NetworkDevice::with(['metrics' => function (Builder $q): Builder {
-            return $q->latest('polled_at')->limit(1);
+        return NetworkDevice::with(['metrics' => function ($query) {
+            $query->latest('polled_at')->limit(1);
         }])
             ->get()
             ->map(function (NetworkDevice $device): array {
@@ -304,13 +304,15 @@ class NocCommandCenter extends Page implements HasForms, HasTable
 
     /**
      * Get OLTs with ONU counts and status.
+     *
+     * @return Collection<int, array{id: int, olt_id: string, name: string, vendor: string|null, ip_address: string|null, status: string, active_onus: int, total_onus: int, utilization_pct: float}>
      */
     protected function getOltsWithOnus(): Collection
     {
         return Olt::withCount(['onuses as active_onus_count' => fn (Builder $q) => $q->where('status', 'provisioned')])
             ->withCount(['onuses as total_onus_count'])
             ->get()
-            ->map(function (Olt $olt) {
+            ->map(function (Olt $olt): array {
                 return [
                     'id' => $olt->id,
                     'olt_id' => $olt->olt_id,
@@ -322,7 +324,7 @@ class NocCommandCenter extends Page implements HasForms, HasTable
                     'total_onus' => $olt->total_onus_count,
                     'utilization_pct' => $olt->total_onus_count > 0
                         ? round(($olt->active_onus_count / $olt->total_onus_count) * 100, 1)
-                        : 0,
+                        : 0.0,
                 ];
             });
     }
@@ -454,6 +456,6 @@ class NocCommandCenter extends Page implements HasForms, HasTable
      */
     public function getTopologyDataProperty(): array
     {
-        return $this->topologyData;
+        return $this->topologyData ?? [];
     }
 }

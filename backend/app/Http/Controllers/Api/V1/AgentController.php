@@ -11,6 +11,7 @@ use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule as ValidationRule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -55,7 +56,7 @@ class AgentController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:191'],
             'code' => ['required', 'string', 'max:32',
-                Rule::unique('agents', 'code')],
+                ValidationRule::unique('agents', 'code')],
             'employee_id' => ['nullable', 'exists:employees,employee_id'],
             'commission_rate_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['required', 'in:active,inactive,suspended'],
@@ -91,7 +92,8 @@ class AgentController extends Controller
     {
         $user = Auth::user();
 
-        $agent = Agent::with('employee.user', 'commissions')->find($id);
+        /** @var Agent $agent */
+        $agent = Agent::with('employee.user')->find($id);
 
         if ($agent === null) {
             return response()->json([
@@ -130,7 +132,7 @@ class AgentController extends Controller
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:191'],
             'code' => ['sometimes', 'string', 'max:32',
-                Rule::unique('agents', 'code')->ignore($agent->id)],
+                ValidationRule::unique('agents', 'code')->ignore($agent->id)],
             'employee_id' => ['sometimes', 'exists:employees,employee_id'],
             'commission_rate_percent' => ['sometimes', 'numeric', 'min:0', 'max:100'],
             'status' => ['sometimes', 'in:active,inactive,suspended'],

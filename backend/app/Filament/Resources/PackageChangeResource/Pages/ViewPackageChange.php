@@ -18,13 +18,13 @@ class ViewPackageChange extends ViewRecord
             Actions\Action::make('edit')
                 ->label('Edit')
                 ->icon('heroicon-o-pencil')
-                ->url(fn (): string => static::getUrl('edit')),
+                ->url(fn (): string => static::getUrl(['edit'])),
 
             Actions\Action::make('delete')
                 ->label('Delete')
                 ->icon('heroicon-o-trash')
                 ->color('danger')
-                ->confirm(),
+                ->confirm('Are you sure?'),
         ];
     }
 }

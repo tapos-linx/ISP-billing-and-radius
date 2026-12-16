@@ -20,7 +20,7 @@ class Attendance extends Model
         'notes',
     ];
 
-    public function employee()
+    public function employee(): Employee
     {
         return $this->belongsTo(Employee::class);
     }

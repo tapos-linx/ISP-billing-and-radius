@@ -42,7 +42,7 @@ class TwilioSmsGateway implements SmsGatewayInterface
         $url = "https://api.twilio.com/2010-04-01/Accounts/{$this->accountSid}/Messages.json";
 
         try {
-            $response = Http::withBasicAuth($this->accountSid, $this->authToken)
+            $response = Http::withBasicAuth((string) $this->accountSid, (string) $this->authToken)
                 ->timeout(10)
                 ->asForm()
                 ->post($url, [
@@ -62,7 +62,7 @@ class TwilioSmsGateway implements SmsGatewayInterface
                 ];
             }
 
-            $error = $response->json()['message'] ?? $response->body();
+            $error = $response->json()['message'] ?? $response->body() ?? '';
 
             Log::error('Twilio SMS send failed', [
                 'phone' => $normalizedPhone,
@@ -100,7 +100,7 @@ class TwilioSmsGateway implements SmsGatewayInterface
         $url = "https://api.twilio.com/2010-04-01/Accounts/{$this->accountSid}/Messages/{$messageId}.json";
 
         try {
-            $response = Http::withBasicAuth($this->accountSid, $this->authToken)
+            $response = Http::withBasicAuth((string) $this->accountSid, (string) $this->authToken)
                 ->timeout(10)
                 ->get($url);
 

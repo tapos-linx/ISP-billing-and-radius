@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\Employee;
+use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
@@ -12,20 +13,27 @@ class EmployeePolicy
 {
     use HandlesAuthorization;
 
-    public function viewAny($user)
+    private RbacService $rbacService;
+
+    public function __construct()
     {
-        return RbacService::can($user, 'employees.view');
+        $this->rbacService = new RbacService;
     }
 
-    public function view($user, Employee $employee)
+    public function viewAny(User $user): bool
+    {
+        return $this->rbacService->can($user, 'employees.view');
+    }
+
+    public function view(User $user, Employee $employee): bool
     {
         // Technicians can view employee basic info but NOT salary-related fields
-        if (! RbacService::can($user, 'employees.view')) {
+        if (! $this->rbacService->can($user, 'employees.view')) {
             return false;
         }
 
         // Check if user can access salary data - only SuperAdmin and BillingAuditor/BillingClerk
-        $role = RbacService::normalizeRole($user->role);
+        $role = $this->rbacService->normalizeRole($user->role);
         $allowedRoles = [RbacService::ROLE_SUPER_ADMIN, RbacService::ROLE_BILLING_AUDITOR, RbacService::ROLE_BILLING_CLERK];
 
         if (! in_array($role, $allowedRoles)) {
@@ -36,16 +44,16 @@ class EmployeePolicy
         return true;
     }
 
-    public function create($user)
+    public function create(User $user): bool
     {
-        return RbacService::can($user, 'employees.create');
+        return $this->rbacService->can($user, 'employees.create');
     }
 
-    public function update($user, Employee $employee)
+    public function update(User $user, Employee $employee): bool
     {
         // Only allow updating non-sensitive fields for non-admin roles
         // Salary structure updates require BillingAuditor/BillingClerk/SuperAdmin
-        if (! RbacService::can($user, 'employees.update')) {
+        if (! $this->rbacService->can($user, 'employees.update')) {
             return false;
         }
 
@@ -55,13 +63,13 @@ class EmployeePolicy
         return true;
     }
 
-    public function delete($user, Employee $employee)
+    public function delete(User $user, Employee $employee): bool
     {
-        return RbacService::can($user, 'employees.delete');
+        return $this->rbacService->can($user, 'employees.delete');
     }
 
-    public function deleteAny($user)
+    public function deleteAny(User $user): bool
     {
-        return RbacService::can($user, 'employees.deleteAny');
+        return $this->rbacService->can($user, 'employees.deleteAny');
     }
 }

@@ -9,6 +9,7 @@ use App\Models\Leave;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
@@ -76,8 +77,7 @@ class LeaveResource extends Resource
                 DatePicker::make('end_date')
                     ->label('End Date')
                     ->required()
-                    ->displayFormat('Y-m-d')
-                    ->afterStartDate('start_date'),
+                    ->displayFormat('Y-m-d'),
 
                 Select::make('leave_type')
                     ->label('Leave Type')

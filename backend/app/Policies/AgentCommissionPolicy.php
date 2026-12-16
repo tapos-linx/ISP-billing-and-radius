@@ -15,31 +15,31 @@ class AgentCommissionPolicy
 
     public function viewAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'agent_commissions.view');
+        return $user !== null && app(RbacService::class)->can($user, 'agent_commissions.view');
     }
 
     public function view(?User $user, AgentCommission $commission): bool
     {
-        return $user !== null && RbacService::can($user, 'agent_commissions.view', $commission);
+        return $user !== null && app(RbacService::class)->can($user, 'agent_commissions.view', $commission);
     }
 
     public function create(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'agent_commissions.create');
+        return $user !== null && app(RbacService::class)->can($user, 'agent_commissions.create');
     }
 
     public function update(?User $user, AgentCommission $commission): bool
     {
-        return $user !== null && RbacService::can($user, 'agent_commissions.update', $commission);
+        return $user !== null && app(RbacService::class)->can($user, 'agent_commissions.update', $commission);
     }
 
     public function delete(?User $user, AgentCommission $commission): bool
     {
-        return $user !== null && RbacService::can($user, 'agent_commissions.delete', $commission);
+        return $user !== null && app(RbacService::class)->can($user, 'agent_commissions.delete', $commission);
     }
 
     public function deleteAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'agent_commissions.deleteAny');
+        return $user !== null && app(RbacService::class)->can($user, 'agent_commissions.deleteAny');
     }
 }

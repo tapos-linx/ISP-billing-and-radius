@@ -6,10 +6,11 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\SupplierInvoiceResource\Pages;
 use App\Models\SupplierInvoice;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
-use Filament\Forms\Sections\Section;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -90,28 +91,28 @@ class SupplierInvoiceResource extends Resource
                         TextInput::make('subtotal_bdt')
                             ->label('Subtotal (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->required(),
 
                         TextInput::make('discount_amount_bdt')
                             ->label('Discount Amount (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->required(),
 
                         TextInput::make('vat_amount_bdt')
                             ->label('VAT Amount (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->required(),
 
                         TextInput::make('total_bdt')
                             ->label('Total (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->required(),
 
                         TextInput::make('description')
@@ -131,20 +132,17 @@ class SupplierInvoiceResource extends Resource
                             ->required()
                             ->default('cash'),
 
-                        Select::make('invoice_date')
+                        DatePicker::make('invoice_date')
                             ->label('Invoice Date')
-                            ->date()
                             ->required()
                             ->default(now()),
 
-                        Select::make('due_date')
+                        DatePicker::make('due_date')
                             ->label('Due Date')
-                            ->date()
                             ->required(),
 
-                        Select::make('paid_date')
+                        DatePicker::make('paid_date')
                             ->label('Paid Date')
-                            ->date()
                             ->nullable(),
 
                         Select::make('status')

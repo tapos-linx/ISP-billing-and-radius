@@ -52,7 +52,7 @@ class Customer360Resource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
-        $tenantId = auth()->user()?->tenant_id ?? null;
+        $tenantId = auth()->user()?->tenant_id;
 
         if ($tenantId !== null) {
             return $query->where('tenant_id', $tenantId);

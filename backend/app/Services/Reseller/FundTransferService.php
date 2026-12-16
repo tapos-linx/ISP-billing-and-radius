@@ -9,6 +9,7 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\ResellerWallet;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -103,9 +104,9 @@ class FundTransferService
             $toWallet = ResellerWallet::withoutGlobalScopes()->lockForUpdate()->findOrFail($transfer->to_wallet_id);
 
             // Debit from source wallet
-            $fromWallet->balance_bdt = bcmul($fromWallet->balance_bdt, 1, 2) - $transfer->amount_bdt;
+            $fromWallet->balance_bdt = (float) bcmul((string) $fromWallet->balance_bdt, '1', 2) - (float) $transfer->amount_bdt;
             // Credit to destination wallet
-            $toWallet->balance_bdt = bcadd($toWallet->balance_bdt, $transfer->amount_bdt, 2);
+            $toWallet->balance_bdt = (float) bcadd((string) $toWallet->balance_bdt, (string) $transfer->amount_bdt, 2);
 
             $fromWallet->updated_at = Carbon::now();
             $fromWallet->save();
@@ -135,10 +136,11 @@ class FundTransferService
             throw new RuntimeException("Transfer #{$transfer->transfer_id} is not in pending status (current: {$transfer->status})");
         }
 
-        return $transfer->update([
-            'status' => 'rejected',
-            'checker_id' => null,
-        ]);
+        $transfer->status = 'rejected';
+        $transfer->checker_id = null;
+        $transfer->save();
+
+        return $transfer;
     }
 
     /**
@@ -191,7 +193,7 @@ class FundTransferService
         // Link the transfer to both ledger entries
         // We need to update the fund_transfers with the journal_entry_ids
         // But FundTransfer has a single journal_entry_id - let's use the debit entry's ID
-        $transfer->journal_entry_id = $debitEntry->entry_id;
+        $transfer->journal_entry_id = (string) $debitEntry->entry_id;
         $transfer->save();
     }
 

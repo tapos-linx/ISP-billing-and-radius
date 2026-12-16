@@ -7,6 +7,8 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\EmployeeLoanResource\Pages;
 use App\Models\EmployeeLoan;
 use Filament\Forms\Components\DatePicker;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Gate;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -173,7 +175,7 @@ class EmployeeLoanResource extends Resource
                     ->action(function (EmployeeLoan $record): void {
                         Notification::make()
                             ->title('Loan Details')
-                            ->body("Employee: {$record->employee->user->name}\nAmount: {$record->loan_amount_bdt} BDT\nStatus: {$record->status}")
+                            ->body("Employee: {$record->employee?->user?->name ?? 'N/A'}\nAmount: {$record->loan_amount_bdt} BDT\nStatus: {$record->status}")
                             ->info()
                             ->send();
                     }),

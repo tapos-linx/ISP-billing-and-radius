@@ -60,7 +60,6 @@ class ProvisionOnu extends CreateRecord
 
                         Select::make('pon_port')
                             ->label('PON Port')
-                            ->numeric()
                             ->required()
                             ->minValue(1)
                             ->maxValue(16),
@@ -125,7 +124,7 @@ class ProvisionOnu extends CreateRecord
     {
         // Set default values for provisioning
         $data['status'] = 'provisioning';
-        $data['tenant_id'] = auth()->user()?->tenant_id ?? 1;
+        $data['tenant_id'] = auth()->user()->tenant_id ?? 1;
 
         // Auto-fill vendor from selected OLT
         if (empty($data['vendor']) && ! empty($data['olt_id'])) {
@@ -158,6 +157,7 @@ class ProvisionOnu extends CreateRecord
         // Provision via OltManagerService (dry-run mode by default)
         $olt = Olt::find($data['olt_id']);
         if ($olt) {
+            /** @var Olt $olt */
             $manager = app(OltManagerService::class);
             $result = $manager->provision($olt, $onu);
 

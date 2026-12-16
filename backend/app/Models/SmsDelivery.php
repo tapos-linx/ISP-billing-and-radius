@@ -93,7 +93,7 @@ class SmsDelivery extends Model
      * @param  string  $message  The SMS message content
      * @param  string  $batchId  Optional batch ID for grouping
      */
-    public static function queue(string $gateway, string $phoneNumber, string $message, ?string $batchId = null): static
+    public static function queue(string $gateway, string $phoneNumber, string $message, ?string $batchId = null): SmsDelivery
     {
         return static::create([
             'sms_delivery_id' => (string) uniqid('sms_', true),

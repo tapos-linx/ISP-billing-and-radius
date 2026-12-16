@@ -31,7 +31,8 @@ class NotificationController extends Controller
      */
     public function templatesIndex(): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        $tenantId = $user ? (int) $user->tenant_id : 0;
 
         $channel = request('channel');
 
@@ -60,7 +61,8 @@ class NotificationController extends Controller
     public function templatesStore(NotificationTemplateRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        $tenantId = $user ? (int) $user->tenant_id : 0;
 
         $template = $this->templateManager->saveTemplate(
             $tenantId,
@@ -88,7 +90,8 @@ class NotificationController extends Controller
      */
     public function templatesDestroy(string $channel, string $code): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        $tenantId = $user ? (int) $user->tenant_id : 0;
 
         $deleted = $this->templateManager->deleteTemplate($tenantId, $channel, $code);
 
@@ -104,7 +107,8 @@ class NotificationController extends Controller
      */
     public function preferencesIndex(string $subscriberId): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        $tenantId = $user ? (int) $user->tenant_id : 0;
 
         $preferences = NotificationPreference::where('tenant_id', $tenantId)
             ->where('subscriber_id', $subscriberId)
@@ -131,7 +135,8 @@ class NotificationController extends Controller
     public function preferencesStore(NotificationPreferenceRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        $tenantId = $user ? (int) $user->tenant_id : 0;
 
         $preference = NotificationPreference::updateOrCreate(
             [
@@ -163,7 +168,8 @@ class NotificationController extends Controller
      */
     public function availableChannels(string $subscriberId): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        $tenantId = $user ? (int) $user->tenant_id : 0;
 
         $channels = $this->templateManager->getAvailableChannels($tenantId, $subscriberId);
 

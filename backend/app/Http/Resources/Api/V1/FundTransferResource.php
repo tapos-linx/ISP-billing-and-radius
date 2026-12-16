@@ -4,26 +4,27 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Models\FundTransfer;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * P2-01: Fund Transfer API Resource
  *
  * Standardized API response format for fund transfers with maker-checker status.
+ *
+ * @mixin FundTransfer
  */
 class FundTransferResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     *
-     * @param  request  $request
-     * @return array<string, mixed>
-     */
-    public function toArray($request): array
+    public function toArray(Request $request): array
     {
         return [
             'status' => $this->status,
-            'data' => $this->whenLoaded(['fromWallet', 'toWallet', 'ledgerEntry']),
+            'data' => $this->whenLoaded('fromWallet')
+                ->whenLoaded('toWallet')
+                ->whenLoaded('ledgerEntry'),
             'error' => null,
             'meta' => [
                 'transfer_id' => $this->transfer_id,
@@ -36,8 +37,8 @@ class FundTransferResource extends JsonResource
                 'maker_id' => $this->maker_id,
                 'checker_id' => $this->checker_id,
                 'description' => $this->description,
-                'created_at' => $this->created_at?->toISOString(),
-                'approved_at' => $this->approvedAt()?->toISOString(),
+                'created_at' => $this->created_at?->toIso8601String(),
+                'approved_at' => $this->approvedAt()?->toIso8601String(),
             ],
         ];
     }
@@ -45,7 +46,7 @@ class FundTransferResource extends JsonResource
     /**
      * Get the approved at timestamp.
      */
-    protected function approvedAt(): ?string
+    protected function approvedAt(): ?Carbon
     {
         if ($this->status !== 'approved') {
             return null;

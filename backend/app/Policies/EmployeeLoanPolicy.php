@@ -15,31 +15,31 @@ class EmployeeLoanPolicy
 
     public function viewAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_loans.view');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_loans.view');
     }
 
     public function view(?User $user, EmployeeLoan $loan): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_loans.view', $loan);
+        return $user !== null && app(RbacService::class)->can($user, 'employee_loans.view', $loan);
     }
 
     public function create(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_loans.create');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_loans.create');
     }
 
     public function update(?User $user, EmployeeLoan $loan): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_loans.update', $loan);
+        return $user !== null && app(RbacService::class)->can($user, 'employee_loans.update', $loan);
     }
 
     public function delete(?User $user, EmployeeLoan $loan): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_loans.delete', $loan);
+        return $user !== null && app(RbacService::class)->can($user, 'employee_loans.delete', $loan);
     }
 
     public function deleteAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_loans.deleteAny');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_loans.deleteAny');
     }
 }

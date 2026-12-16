@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Scopes;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 
 /**
@@ -25,9 +26,9 @@ class CustomerSearchScope implements Scope
      * Apply the scope to a given Eloquent query builder.
      *
      * @param  Builder  $builder  The query builder
-     * @param  string  $model  The model name
+     * @param  Model  $model  The model name
      */
-    public function apply(Builder $builder, string $model): void
+    public function apply(Builder $builder, Model $model): void
     {
         // Base tenant scoping is handled by TenantScope
         // This scope adds search-specific WHERE clauses
@@ -94,7 +95,7 @@ class CustomerSearchScope implements Scope
      Build a geo-location filter for a subscriber.
      *
      * @param  Builder  $query  The query builder
-     * @param  int|string  $locationLevel  The level (zone, subzone, branch, box)
+     * @param  string  $locationLevel  The level (zone, subzone, branch, box)
      * @param  int|string  $locationId  The location ID
      * @return Builder The modified query builder
      */

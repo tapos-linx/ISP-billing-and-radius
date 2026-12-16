@@ -7,11 +7,11 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\ExpenseResource\Pages;
 use App\Models\Expense;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
-use Filament\Forms\Sections\Section;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -79,21 +79,21 @@ class ExpenseResource extends Resource
                         TextInput::make('amount_bdt')
                             ->label('Amount (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->required()
                             ->placeholder('0.00'),
 
                         TextInput::make('vat_amount_bdt')
                             ->label('VAT Amount (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->placeholder('0.00'),
 
                         TextInput::make('total_bdt')
                             ->label('Total (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->required()
                             ->placeholder('0.00'),
 

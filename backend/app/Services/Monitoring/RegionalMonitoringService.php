@@ -94,7 +94,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'availability_degraded',
                 'severity' => $snapshot->overall_availability_pct < 95.0 ? 'critical' : 'high',
-                'title' => "Availability degraded in {$snapshot->region->name}",
+                'title' => "Availability degraded in {$snapshot->region?->name}",
                 'description' => "Overall availability dropped to {$snapshot->overall_availability_pct}%",
                 'affected_resources' => ['availability'],
                 'threshold_breached' => [
@@ -112,7 +112,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'high_latency',
                 'severity' => $snapshot->avg_latency_ms > 300 ? 'critical' : 'high',
-                'title' => "High latency detected in {$snapshot->region->name}",
+                'title' => "High latency detected in {$snapshot->region?->name}",
                 'description' => "Average latency is {$snapshot->avg_latency_ms}ms",
                 'affected_resources' => ['latency'],
                 'threshold_breached' => [
@@ -130,7 +130,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'packet_loss',
                 'severity' => $snapshot->avg_packet_loss_pct > 5.0 ? 'critical' : 'high',
-                'title' => "Packet loss detected in {$snapshot->region->name}",
+                'title' => "Packet loss detected in {$snapshot->region?->name}",
                 'description' => "Average packet loss is {$snapshot->avg_packet_loss_pct}%",
                 'affected_resources' => ['packet_loss'],
                 'threshold_breached' => [
@@ -148,7 +148,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'bandwidth_saturation',
                 'severity' => $snapshot->bandwidth_utilization_pct > 95.0 ? 'critical' : 'high',
-                'title' => "Bandwidth saturation in {$snapshot->region->name}",
+                'title' => "Bandwidth saturation in {$snapshot->region?->name}",
                 'description' => "Bandwidth utilization at {$snapshot->bandwidth_utilization_pct}%",
                 'affected_resources' => ['bandwidth'],
                 'threshold_breached' => [
@@ -166,7 +166,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'critical_alarms',
                 'severity' => 'critical',
-                'title' => "Critical alarms active in {$snapshot->region->name}",
+                'title' => "Critical alarms active in {$snapshot->region?->name}",
                 'description' => "{$snapshot->critical_alarms} critical alarms active",
                 'affected_resources' => ['alarms'],
                 'threshold_breached' => [
@@ -374,7 +374,7 @@ class RegionalMonitoringService
 
         if (isset($data['timeline'])) {
             $timeline = $incident->timeline ?? [];
-            $timeline = array_merge($timeline, $data['timeline']);
+            $timeline = array_merge($timeline, $data['timeline'] ?? []);
             $updateData['timeline'] = $timeline;
         }
 
@@ -569,7 +569,7 @@ class RegionalMonitoringService
                 'region_name' => $region->name,
                 'region_code' => $region->code,
                 'latest_snapshot' => $latestSnapshot ? [
-                    'captured_at' => $latestSnapshot->captured_at?->toISOString(),
+                    'captured_at' => $latestSnapshot->captured_at ? Carbon::parse($latestSnapshot->captured_at)->toISOString() : null,
                     'total_subscribers' => $latestSnapshot->total_subscribers,
                     'active_subscribers' => $latestSnapshot->active_subscribers,
                     'offline_subscribers' => $latestSnapshot->offline_subscribers,

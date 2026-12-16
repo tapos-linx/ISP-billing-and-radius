@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\AgentCommissionResource\Pages;
 
 use App\Filament\Resources\AgentCommissionResource;
+use App\Models\AgentCommission;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables;

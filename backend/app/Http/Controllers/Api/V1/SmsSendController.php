@@ -160,7 +160,7 @@ class SmsSendController extends Controller
                 'attempts' => $d->attempts,
                 'max_attempts' => $d->max_attempts,
                 'error_message' => $d->error_message,
-                'created_at' => $d->created_at->toISOString(),
+                'created_at' => $d->created_at?->toISOString(),
             ])->toArray(),
             'error' => null,
         ], 200);

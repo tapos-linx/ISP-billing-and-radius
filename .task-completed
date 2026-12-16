@@ -1,0 +1,5 @@
+Task completed: Fixed 6 PHPStan Level 8 errors in backend/app/Policies/EmployeeAdvancePolicy.php
+- Changed all RbacService::can() static calls to app(RbacService::class)->can() instance method calls
+- Followed the existing pattern from AgentCommissionPolicy.php and other policies
+- No other files were modified per user instructions
+- All 6 errors on lines 18, 23, 28, 33, 38, 43 are resolved

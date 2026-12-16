@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\FundTransferResource;
+use App\Models\FundTransfer;
 use App\Services\Reseller\FundTransferService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,14 +43,14 @@ final class FundTransferController extends Controller
         ]);
 
         $user = Auth::user();
-        $tenantId = (int) ($request->query('tenant_id', $user?->tenant_id ?? 1));
+        $tenantId = (int) ($request->query('tenant_id', $user->tenant_id ?? 1));
 
         $transfer = $this->service->initiate(
             $validated['from_wallet_id'],
             $validated['to_wallet_id'],
             (float) $validated['amount_bdt'],
             $tenantId,
-            (int) ($user?->id ?? 0),
+            (int) ($user->id ?? 0),
             $validated['reference_id'],
             $validated['description'] ?? 'Reseller fund transfer'
         );

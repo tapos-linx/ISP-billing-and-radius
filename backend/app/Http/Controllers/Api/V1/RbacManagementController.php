@@ -8,8 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\PermissionRequest;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\User;
 use App\Services\Rbac\RbacManagementService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Collection;
 
 /**
  * RBAC Management Controller
@@ -33,11 +35,12 @@ class RbacManagementController extends Controller
      */
     public function rolesIndex(): JsonResponse
     {
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Role> $roles */
         $roles = $this->rbacManagement->getAllRoles();
 
         return response()->json([
             'success' => true,
-            'data' => $roles->map(function ($role) {
+            'data' => $roles->map(function (Role $role) {
                 return [
                     'id' => $role->id,
                     'name' => $role->name,
@@ -45,14 +48,14 @@ class RbacManagementController extends Controller
                     'description' => $role->description,
                     'is_system' => $role->is_system,
                     'tenant_id' => $role->tenant_id,
-                    'permissions' => $role->permissions->map(fn ($p) => [
+                    'permissions' => $role->permissions->map(fn (Permission $p) => [
                         'id' => $p->id,
                         'name' => $p->name,
                         'display_name' => $p->display_name,
                         'category' => $p->category,
                     ]),
                     'users_count' => $role->users()->count(),
-                    'created_at' => $role->created_at->toISOString(),
+                    'created_at' => $role->created_at?->toIso8601String(),
                 ];
             }),
             'error' => null,
@@ -64,6 +67,7 @@ class RbacManagementController extends Controller
      */
     public function rolesShow(int $roleId): JsonResponse
     {
+        /** @var Role|null $role */
         $role = $this->rbacManagement->getRole($roleId);
 
         if (! $role) {
@@ -83,18 +87,18 @@ class RbacManagementController extends Controller
                 'description' => $role->description,
                 'is_system' => $role->is_system,
                 'tenant_id' => $role->tenant_id,
-                'permissions' => $role->permissions->map(fn ($p) => [
+                'permissions' => $role->permissions->map(fn (Permission $p) => [
                     'id' => $p->id,
                     'name' => $p->name,
                     'display_name' => $p->display_name,
                     'category' => $p->category,
                 ]),
-                'users' => $role->users->map(fn ($u) => [
+                'users' => $role->users->map(fn (User $u) => [
                     'id' => $u->id,
                     'name' => $u->name,
                     'email' => $u->email,
                 ]),
-                'created_at' => $role->created_at->toISOString(),
+                'created_at' => $role->created_at?->toIso8601String(),
             ],
             'error' => null,
         ], 200);
@@ -185,11 +189,12 @@ class RbacManagementController extends Controller
      */
     public function permissionsIndex(): JsonResponse
     {
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Permission> $permissions */
         $permissions = $this->rbacManagement->getAllPermissions();
 
         return response()->json([
             'success' => true,
-            'data' => $permissions->map(function ($perm) {
+            'data' => $permissions->map(function (Permission $perm) {
                 return [
                     'id' => $perm->id,
                     'name' => $perm->name,
@@ -198,7 +203,7 @@ class RbacManagementController extends Controller
                     'category' => $perm->category,
                     'is_system' => $perm->is_system,
                     'roles_count' => $perm->roles()->count(),
-                    'created_at' => $perm->created_at->toISOString(),
+                    'created_at' => $perm->created_at?->toIso8601String(),
                 ];
             }),
             'error' => null,
@@ -210,6 +215,7 @@ class RbacManagementController extends Controller
      */
     public function permissionsShow(int $permissionId): JsonResponse
     {
+        /** @var Permission|null $permission */
         $permission = $this->rbacManagement->getPermission($permissionId);
 
         if (! $permission) {
@@ -229,12 +235,12 @@ class RbacManagementController extends Controller
                 'description' => $permission->description,
                 'category' => $permission->category,
                 'is_system' => $permission->is_system,
-                'roles' => $permission->roles->map(fn ($r) => [
+                'roles' => $permission->roles->map(fn (Role $r) => [
                     'id' => $r->id,
                     'name' => $r->name,
                     'display_name' => $r->display_name,
                 ]),
-                'created_at' => $permission->created_at->toISOString(),
+                'created_at' => $permission->created_at?->toIso8601String(),
             ],
             'error' => null,
         ], 200);
@@ -383,22 +389,23 @@ class RbacManagementController extends Controller
      */
     public function usersIndex(): JsonResponse
     {
+        /** @var \Illuminate\Database\Eloquent\Collection<int, User> $users */
         $users = $this->rbacManagement->getAllUsersWithRoles();
 
         return response()->json([
             'success' => true,
-            'data' => $users->map(function ($user) {
+            'data' => $users->map(function (User $user) {
                 return [
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
                     'tenant_id' => $user->tenant_id,
-                    'roles' => $user->roles->map(fn ($r) => [
+                    'roles' => $user->roles->map(fn (Role $r) => [
                         'id' => $r->id,
                         'name' => $r->name,
                         'display_name' => $r->display_name,
                     ]),
-                    'created_at' => $user->created_at->toISOString(),
+                    'created_at' => $user->created_at?->toIso8601String(),
                 ];
             }),
             'error' => null,
@@ -494,17 +501,18 @@ class RbacManagementController extends Controller
     public function auditTrail(): JsonResponse
     {
         $limit = (int) request('limit', 100);
+        /** @var Collection<int, \stdClass> $audit */
         $audit = $this->rbacManagement->getAuditTrail($limit);
 
         return response()->json([
             'success' => true,
-            'data' => $audit->map(function ($log) {
+            'data' => $audit->map(function (\stdClass $log) {
                 return [
                     'id' => $log->id,
                     'action' => $log->action,
                     'entity_type' => $log->entity_type,
                     'entity_id' => $log->entity_id,
-                    'details' => json_decode($log->details, true),
+                    'details' => json_decode((string) $log->details, true),
                     'user_id' => $log->user_id,
                     'tenant_id' => $log->tenant_id,
                     'created_at' => $log->created_at,

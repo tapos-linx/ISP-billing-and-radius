@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class NetworkSyncEvent extends Model
 {
@@ -41,7 +43,7 @@ class NetworkSyncEvent extends Model
     /**
      * Get the tenant associated with the sync event.
      */
-    public function tenant()
+    public function tenant(): ?BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
     }
@@ -49,7 +51,7 @@ class NetworkSyncEvent extends Model
     /**
      * Scope to completed events.
      */
-    public function scopeCompleted($query)
+    public function scopeCompleted(Builder $query): Builder
     {
         return $query->where('status', 'completed');
     }
@@ -57,7 +59,7 @@ class NetworkSyncEvent extends Model
     /**
      * Scope to failed events.
      */
-    public function scopeFailed($query)
+    public function scopeFailed(Builder $query): Builder
     {
         return $query->where('status', 'failed');
     }
@@ -65,7 +67,7 @@ class NetworkSyncEvent extends Model
     /**
      * Scope to processing events.
      */
-    public function scopeProcessing($query)
+    public function scopeProcessing(Builder $query): Builder
     {
         return $query->where('status', 'processing');
     }
@@ -73,7 +75,7 @@ class NetworkSyncEvent extends Model
     /**
      * Scope to events by device type.
      */
-    public function scopeByDeviceType($query, string $deviceType)
+    public function scopeByDeviceType(Builder $query, string $deviceType): Builder
     {
         return $query->where('device_type', $deviceType);
     }
@@ -81,7 +83,7 @@ class NetworkSyncEvent extends Model
     /**
      * Scope to retryable events.
      */
-    public function scopeRetryable($query)
+    public function scopeRetryable(Builder $query): Builder
     {
         return $query->where('status', 'failed')
             ->whereNotNull('error_message');

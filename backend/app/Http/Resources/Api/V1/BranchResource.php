@@ -4,12 +4,33 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Api\V1;
 
-use Illuminate\Http\Resources\Json\JsonResource;
-
 /**
  * P0-4: Geographic Hierarchy - Branch API Resource
  *
  * Third-level geographic division within a subzone.
+ *
+ * @property int $branch_id
+ * @property int $tenant_id
+ * @property int $subzone_id
+ * @property string $code
+ * @property string $name
+ * @property string|null $address
+ * @property string|null $phone
+ * @property string|null $email
+ * @property string|null $manager_name
+ * @property string $status
+ * @property float|null $latitude
+ * @property float|null $longitude
+ * @property array|null $metadata
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ * @property-read Collection<int, DistributionBox> $distributionBoxes
+ * @property int $active_boxes_count
+ * @property int $total_ports
+ * @property int $used_ports
+ * @property int $available_ports
+ * @property float $utilization_percentage
+ * @property bool $is_full
  */
 class BranchResource extends JsonResource
 {

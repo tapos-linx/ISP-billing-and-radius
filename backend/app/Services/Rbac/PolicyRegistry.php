@@ -72,7 +72,17 @@ class PolicyRegistry
         }
 
         // Role hierarchy inheritance: check if any inherited role grants the permission
-        $normalizedRole = $rbac->normalizeRole($user->role);
+        $role = $user->role;
+        $normalizedRole = mb_strtolower($role);
+        $map = [
+            'super-admin' => 'SuperAdmin',
+            'tenant-admin' => 'TenantAdmin',
+            'reseller-agent' => 'ResellerAgent',
+            'noc-engineer' => 'NocEngineer',
+            'billing-auditor' => 'BillingAuditor',
+            'billing-clerk' => 'BillingClerk',
+        ];
+        $normalizedRole = $map[$normalizedRole] ?? $role;
         $inheritedRoles = self::ROLE_HIERARCHY[$normalizedRole] ?? [$normalizedRole];
 
         foreach ($inheritedRoles as $role) {
@@ -94,7 +104,17 @@ class PolicyRegistry
     public function getEffectivePermissions(User $user): array
     {
         $rbac = app(RbacService::class);
-        $normalizedRole = $rbac->normalizeRole($user->role);
+        $role = $user->role;
+        $normalizedRole = mb_strtolower($role);
+        $map = [
+            'super-admin' => 'SuperAdmin',
+            'tenant-admin' => 'TenantAdmin',
+            'reseller-agent' => 'ResellerAgent',
+            'noc-engineer' => 'NocEngineer',
+            'billing-auditor' => 'BillingAuditor',
+            'billing-clerk' => 'BillingClerk',
+        ];
+        $normalizedRole = $map[$normalizedRole] ?? $role;
         $inheritedRoles = self::ROLE_HIERARCHY[$normalizedRole] ?? [$normalizedRole];
 
         $permissions = [];
@@ -119,7 +139,16 @@ class PolicyRegistry
         $result = [];
 
         foreach ($rbac->getRoles() as $role) {
-            $normalizedRole = $rbac->normalizeRole($role);
+            $normalizedRole = mb_strtolower($role);
+            $map = [
+                'super-admin' => 'SuperAdmin',
+                'tenant-admin' => 'TenantAdmin',
+                'reseller-agent' => 'ResellerAgent',
+                'noc-engineer' => 'NocEngineer',
+                'billing-auditor' => 'BillingAuditor',
+                'billing-clerk' => 'BillingClerk',
+            ];
+            $normalizedRole = $map[$normalizedRole] ?? $role;
             $inheritedRoles = self::ROLE_HIERARCHY[$normalizedRole] ?? [$normalizedRole];
 
             $permissions = [];

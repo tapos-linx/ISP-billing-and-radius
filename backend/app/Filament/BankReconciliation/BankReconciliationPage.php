@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Filament\BankReconciliation;
 
-use App\Filament\Resources\BankStatementLineResource;
 use App\Models\BankStatement;
+use App\Models\BankStatementLine;
 use App\Services\Billing\BankReconciliationService;
-use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -15,12 +14,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Actions\Action as TableAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
 /**
@@ -109,7 +109,6 @@ class BankReconciliationPage extends Page
     public function table(Table $table): Table
     {
         return $table
-            ->model(BankStatement::class)
             ->recordUrl(null)
             ->emptyStateHeading('No bank statements imported yet')
             ->emptyStateDescription('Upload a bank statement CSV file to begin reconciliation')
@@ -149,9 +148,9 @@ class BankReconciliationPage extends Page
                     ->money('BDT')
                     ->sortable(),
 
-                TextColumn::make('lines')
+                TextColumn::make('lines_count')
                     ->label('Lines')
-                    ->counts()
+                    ->getStateUsing(fn (BankStatement $record): int => $record->lines()->count())
                     ->sortable(),
 
                 BadgeColumn::make('reconciliation_status')
@@ -186,7 +185,6 @@ class BankReconciliationPage extends Page
                     ->label('Auto-Reconcile')
                     ->icon('heroicon-o-arrow-path')
                     ->color('primary')
-                    ->requiresSelection()
                     ->action(function (array $records): void {
                         $service = app(BankReconciliationService::class);
                         $reconciled = 0;
@@ -225,13 +223,12 @@ class BankReconciliationPage extends Page
                     ->icon('heroicon-o-document-text')
                     ->color('secondary')
                     ->url(function (BankStatement $record): string {
-                        return BankStatementLineResource::getUrl('index', ['query' => FilamentView::getTenant() ? null : null])
-                            .'?'.http_build_query(['statement' => $record->statement_id]);
+                        return BankStatementLineResource::getUrl('index', ['statement' => $record->statement_id]);
                     }),
             ])
             ->bulkActions([
                 ActionGroup::make([
-                    Action::make('reconcile_selected')
+                    TableAction::make('reconcile_selected')
                         ->label('Reconcile Selected')
                         ->icon('heroicon-o-arrow-path')
                         ->color('primary')
@@ -253,7 +250,7 @@ class BankReconciliationPage extends Page
                                 ->send();
                         }),
 
-                    Action::make('manual_match_selected')
+                    TableAction::make('manual_match_selected')
                         ->label('Manual Match Selected')
                         ->icon('heroicon-o-pencil')
                         ->color('warning')
@@ -365,24 +362,31 @@ class BankReconciliationPage extends Page
         }
     }
 
-    protected function refreshReconciliationStatus(BankStatement $statement): void
+    /**
+     * @param  BankStatement|Collection<int, BankStatement>  $statement
+     */
+    protected function refreshReconciliationStatus(BankStatement|Collection $statement): void
     {
-        $lines = $statement->lines;
-        $total = $lines->count();
-        if ($total === 0) {
-            return;
+        $statements = $statement instanceof Collection ? $statement : collect([$statement]);
+
+        foreach ($statements as $stmt) {
+            $lines = $stmt->lines;
+            $total = $lines->count();
+            if ($total === 0) {
+                continue;
+            }
+
+            $reconciled = $lines->where('match_status', 'reconciled')->count();
+            $pending = $lines->whereIn('match_status', ['pending', 'unmatched'])->count();
+
+            $stmt->reconciliation_status = $pending === 0
+                ? BankStatement::STATUS_FULLY_RECONCILED
+                : ($reconciled > 0 ? BankStatement::STATUS_PARTIALLY_RECONCILED : BankStatement::STATUS_UPLOADED);
+            $stmt->save();
         }
-
-        $reconciled = $lines->where('match_status', 'reconciled')->count();
-        $pending = $lines->whereIn('match_status', ['pending', 'unmatched'])->count();
-
-        $statement->reconciliation_status = $pending === 0
-            ? BankStatement::STATUS_FULLY_RECONCILED
-            : ($reconciled > 0 ? BankStatement::STATUS_PARTIALLY_RECONCILED : BankStatement::STATUS_UPLOADED);
-        $statement->save();
     }
 
-    protected function reconcileStatement($record): void
+    protected function reconcileStatement(mixed $record): void
     {
         $statement = BankStatement::withoutGlobalScopes()->find($record->getKey() ?? $record->statement_id ?? null);
         if ($statement === null) {
@@ -400,7 +404,7 @@ class BankReconciliationPage extends Page
             ->send();
     }
 
-    protected function triggerManualMatch($record): void
+    protected function triggerManualMatch(mixed $record): void
     {
         $statement = BankStatement::withoutGlobalScopes()->find($record->getKey() ?? $record->statement_id ?? null);
         if ($statement === null) {

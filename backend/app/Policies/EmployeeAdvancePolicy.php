@@ -15,31 +15,31 @@ class EmployeeAdvancePolicy
 
     public function viewAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_advances.view');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_advances.view');
     }
 
     public function view(?User $user, EmployeeAdvance $advance): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_advances.view', $advance);
+        return $user !== null && app(RbacService::class)->can($user, 'employee_advances.view', $advance);
     }
 
     public function create(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_advances.create');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_advances.create');
     }
 
     public function update(?User $user, EmployeeAdvance $advance): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_advances.update', $advance);
+        return $user !== null && app(RbacService::class)->can($user, 'employee_advances.update', $advance);
     }
 
     public function delete(?User $user, EmployeeAdvance $advance): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_advances.delete', $advance);
+        return $user !== null && app(RbacService::class)->can($user, 'employee_advances.delete', $advance);
     }
 
     public function deleteAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'employee_advances.deleteAny');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_advances.deleteAny');
     }
 }

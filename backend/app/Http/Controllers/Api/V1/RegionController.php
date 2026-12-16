@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Region;
 use App\Services\Monitoring\RegionalMonitoringService;
 use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -124,7 +125,7 @@ class RegionController extends Controller
                 'mrr_bdt' => (float) $snapshot->mrr_bdt,
                 'new_connections_today' => $snapshot->new_connections_today,
                 'churn_today' => $snapshot->churn_today,
-                'captured_at' => $snapshot->captured_at?->toISOString(),
+                'captured_at' => $snapshot->captured_at instanceof Carbon ? $snapshot->captured_at->toISOString() : (string) $snapshot->captured_at,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -202,7 +203,7 @@ class RegionController extends Controller
             'data' => [
                 'alert_id' => $alert->alert_id,
                 'acknowledged' => $alert->acknowledged,
-                'acknowledged_at' => $alert->acknowledged_at?->toISOString(),
+                'acknowledged_at' => $alert->acknowledged_at instanceof Carbon ? $alert->acknowledged_at->toISOString() : (string) $alert->acknowledged_at,
             ],
             'error' => null,
         ]);
@@ -247,9 +248,18 @@ class RegionController extends Controller
 
         $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
 
-        $incident = $this->monitoringService->createCrossRegionIncident(array_merge($data, [
+        $incident = $this->monitoringService->createCrossRegionIncident([
             'tenant_id' => $tenantId,
-        ]));
+            'incident_type' => $data['incident_type'],
+            'title' => $data['title'],
+            'description' => $data['description'] ?? null,
+            'affected_regions' => $data['affected_regions'],
+            'affected_pops' => $data['affected_pops'] ?? null,
+            'severity' => $data['severity'] ?? null,
+            'lead_investigator' => $data['lead_investigator'] ?? null,
+            'estimated_impact_bdt' => $data['estimated_impact_bdt'] ?? 0.0,
+            'started_at' => $data['started_at'] ?? null,
+        ]);
 
         return response()->json([
             'status' => 'success',
@@ -261,7 +271,7 @@ class RegionController extends Controller
                 'affected_regions' => $incident->affected_regions,
                 'severity' => $incident->severity,
                 'status' => $incident->status,
-                'started_at' => $incident->started_at?->toISOString(),
+                'started_at' => $incident->started_at instanceof Carbon ? $incident->started_at->toISOString() : (string) $incident->started_at,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -320,7 +330,7 @@ class RegionController extends Controller
             'data' => [
                 'incident_id' => $incident->incident_id,
                 'status' => $incident->status,
-                'resolved_at' => $incident->resolved_at?->toISOString(),
+                'resolved_at' => $incident->resolved_at instanceof Carbon ? $incident->resolved_at->toISOString() : (string) $incident->resolved_at,
             ],
             'error' => null,
         ]);
@@ -342,9 +352,15 @@ class RegionController extends Controller
 
         $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
 
-        $forecast = $this->monitoringService->generateForecast(array_merge($data, [
+        $forecast = $this->monitoringService->generateForecast([
             'tenant_id' => $tenantId,
-        ]));
+            'region_id' => $data['region_id'],
+            'resource_type' => $data['resource_type'],
+            'resource_id' => $data['resource_id'],
+            'current_utilization_pct' => (float) $data['current_utilization_pct'],
+            'daily_growth_rate_pct' => $data['daily_growth_rate_pct'] ?? 0.1,
+            'forecasted_at' => $data['forecasted_at'] ?? null,
+        ]);
 
         return response()->json([
             'status' => 'success',
@@ -360,7 +376,7 @@ class RegionController extends Controller
                 'projected_utilization_90d' => (float) $forecast->projected_utilization_90d,
                 'recommended_action' => $forecast->recommended_action,
                 'priority' => $forecast->priority,
-                'forecasted_at' => $forecast->forecasted_at?->toISOString(),
+                'forecasted_at' => $forecast->forecasted_at instanceof Carbon ? $forecast->forecasted_at->toISOString() : (string) $forecast->forecasted_at,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);

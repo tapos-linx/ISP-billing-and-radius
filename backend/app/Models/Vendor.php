@@ -9,6 +9,7 @@ use App\Models\Scopes\TenantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Vendor extends Model
 {
@@ -69,7 +70,7 @@ class Vendor extends Model
     /**
      * Get purchase orders for this vendor
      */
-    public function purchaseOrders()
+    public function purchaseOrders(): HasMany
     {
         return $this->hasMany(PurchaseOrder::class, 'vendor_id');
     }
@@ -77,7 +78,7 @@ class Vendor extends Model
     /**
      * Get supplier invoices for this vendor
      */
-    public function supplierInvoices()
+    public function supplierInvoices(): HasMany
     {
         return $this->hasMany(SupplierInvoice::class, 'vendor_id');
     }

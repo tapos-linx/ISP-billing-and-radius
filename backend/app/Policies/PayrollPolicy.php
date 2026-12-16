@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\Payroll;
+use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
@@ -12,63 +13,67 @@ class PayrollPolicy
 {
     use HandlesAuthorization;
 
-    public function viewAny($user)
+    public function viewAny(User $user): bool
     {
         // Only SuperAdmin, BillingAuditor, and BillingClerk can view payroll data
         // Salaries are never exposed to technicians
-        $role = RbacService::normalizeRole($user->role);
+        $rbacService = new RbacService;
 
-        return in_array($role, [
+        return $rbacService->hasRole($user, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
             RbacService::ROLE_BILLING_CLERK,
         ]);
     }
 
-    public function view($user, Payroll $payroll)
+    public function view(User $user, Payroll $payroll): bool
     {
         // Same strict restriction - salary data never exposed to non-billing roles
-        $role = RbacService::normalizeRole($user->role);
+        $rbacService = new RbacService;
 
-        return in_array($role, [
+        return $rbacService->hasRole($user, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
             RbacService::ROLE_BILLING_CLERK,
         ]);
     }
 
-    public function create($user)
+    public function create(User $user): bool
     {
         // Only SuperAdmin and Billing roles can create payroll
-        $role = RbacService::normalizeRole($user->role);
+        $rbacService = new RbacService;
 
-        return in_array($role, [
+        return $rbacService->hasRole($user, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
             RbacService::ROLE_BILLING_CLERK,
         ]);
     }
 
-    public function update($user, Payroll $payroll)
+    public function update(User $user, Payroll $payroll): bool
     {
         // Only SuperAdmin and Billing roles can update payroll
-        $role = RbacService::normalizeRole($user->role);
+        $rbacService = new RbacService;
 
-        return in_array($role, [
+        return $rbacService->hasRole($user, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
             RbacService::ROLE_BILLING_CLERK,
         ]);
     }
 
-    public function delete($user, Payroll $payroll)
+    public function delete(User $user, Payroll $payroll): bool
     {
         // Only SuperAdmin can delete payroll records
-        return RbacService::normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+        $rbacService = new RbacService;
+
+        return $rbacService->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 
-    public function deleteAny($user)
+    public function deleteAny(User $user): bool
     {
-        return RbacService::normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+        $rbacService = new RbacService;
+
+        return $rbacService->hasRole($user, RbacService::ROLE_SUPER_ADMIN);
     }
 }

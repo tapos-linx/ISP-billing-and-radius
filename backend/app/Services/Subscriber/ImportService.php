@@ -145,7 +145,7 @@ class ImportService
     public function updateBatchProgress(
         ImportBatch $batch,
         array $updates = []
-    ): ImportBatch {
+    ): ?ImportBatch {
         $batch->update(array_merge($updates, [
             'processed_rows' => $updates['processed_rows'] ?? $batch->processed_rows,
         ]));
@@ -156,7 +156,7 @@ class ImportService
     /**
      * Mark a batch as completed.
      */
-    public function completeBatch(ImportBatch $batch): ImportBatch
+    public function completeBatch(ImportBatch $batch): ?ImportBatch
     {
         $batch->update([
             'status' => 'completed',
@@ -169,7 +169,7 @@ class ImportService
     /**
      * Mark a batch as failed.
      */
-    public function failBatch(ImportBatch $batch, string $errorMessage): ImportBatch
+    public function failBatch(ImportBatch $batch, string $errorMessage): ?ImportBatch
     {
         $errors = $batch->errors ?? [];
         $errors[] = $errorMessage;

@@ -109,7 +109,9 @@ class DesignationResource extends Resource
 
                 TextColumn::make('employees_count')
                     ->label('Employee Count')
-                    ->countsRelations('employees')
+                    ->getStateUsing(function (Designation $record): int {
+                        return $record->employees()->count();
+                    })
                     ->sortable(),
 
                 TextColumn::make('created_at')

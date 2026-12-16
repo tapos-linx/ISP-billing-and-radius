@@ -40,14 +40,12 @@ class EditPackageChange extends EditRecord
 
             TextInput::make('scheduled_at')
                 ->label('Scheduled At')
-                ->datetime()
                 ->placeholder('Select date for scheduled change')
                 ->visible(fn (array $state): bool => (($state['change_type'] ?? '') === 'scheduled')),
 
             TextInput::make('approval_notes')
                 ->label('Approval Notes')
                 ->maxLength(500)
-                ->rows(3)
                 ->visible(fn (array $state): bool => (($state['change_type'] ?? '') === 'approve')),
 
             Select::make('status')

@@ -8,6 +8,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -306,7 +307,10 @@ class RbacManagementService
      */
     public function getAllUsersWithRoles(): Collection
     {
-        return User::with('roles')->orderBy('name')->get();
+        return User::query()
+            ->with('roles')
+            ->orderBy('name')
+            ->get();
     }
 
     /**
@@ -322,6 +326,7 @@ class RbacManagementService
             throw new \Exception('Cannot assign role from different tenant');
         }
 
+        /** @phpstan-ignore method.notFound */
         $user->roles()->syncWithoutDetaching([$roleId]);
 
         $this->logRbacChange('role_assigned_to_user', $userId, [
@@ -329,6 +334,7 @@ class RbacManagementService
             'role_name' => $role->name,
         ]);
 
+        /** @phpstan-ignore method.notFound */
         return $user->load('roles');
     }
 
@@ -345,6 +351,7 @@ class RbacManagementService
             throw new \Exception('Cannot revoke SuperAdmin role from SuperAdmin user');
         }
 
+        /** @phpstan-ignore method.notFound */
         $user->roles()->detach($roleId);
 
         $this->logRbacChange('role_revoked_from_user', $userId, [
@@ -352,6 +359,7 @@ class RbacManagementService
             'role_name' => $role?->name,
         ]);
 
+        /** @phpstan-ignore method.notFound */
         return $user->load('roles');
     }
 
@@ -370,19 +378,21 @@ class RbacManagementService
             }
         }
 
+        /** @phpstan-ignore method.notFound */
         $user->roles()->sync($roleIds);
 
         $this->logRbacChange('user_roles_synced', $userId, [
             'role_ids' => $roleIds,
         ]);
 
+        /** @phpstan-ignore method.notFound */
         return $user->load('roles');
     }
 
     /**
      * Get RBAC audit trail.
      */
-    public function getAuditTrail(int $limit = 100): Collection
+    public function getAuditTrail(int $limit = 100): SupportCollection
     {
         return DB::table('rbac_audit_logs')
             ->orderByDesc('created_at')

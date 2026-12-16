@@ -153,17 +153,17 @@ class Subscriber extends Model
     public function getLocationPathAttribute(): string
     {
         $parts = [];
-        if ($this->zone?->name) {
-            $parts[] = $this->zone->name;
+        if (data_get($this->zone, 'name')) {
+            $parts[] = data_get($this->zone, 'name');
         }
-        if ($this->subzone?->name) {
-            $parts[] = $this->subzone->name;
+        if (data_get($this->subzone, 'name')) {
+            $parts[] = data_get($this->subzone, 'name');
         }
-        if ($this->branch?->name) {
-            $parts[] = $this->branch->name;
+        if (data_get($this->branch, 'name')) {
+            $parts[] = data_get($this->branch, 'name');
         }
-        if ($this->distributionBox?->name) {
-            $parts[] = $this->distributionBox->name;
+        if (data_get($this->distributionBox, 'name')) {
+            $parts[] = data_get($this->distributionBox, 'name');
             if ($this->port_number) {
                 $parts[] = "Port {$this->port_number}";
             }
@@ -214,7 +214,7 @@ class Subscriber extends Model
 
     public function applyMove(SubscriberMoveHistory $move): bool
     {
-        if (! $move->isApproved() && ! $move->status === 'in_progress') {
+        if (! $move->isApproved() && $move->status !== 'in_progress') {
             return false;
         }
 

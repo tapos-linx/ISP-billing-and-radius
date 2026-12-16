@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -50,7 +51,7 @@ class NotificationTemplate extends Model
     /**
      * Scope to active templates.
      */
-    public function scopeActive($query)
+    public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
     }
@@ -58,7 +59,7 @@ class NotificationTemplate extends Model
     /**
      * Scope by channel.
      */
-    public function scopeByChannel($query, string $channel)
+    public function scopeByChannel(Builder $query, string $channel): Builder
     {
         return $query->where('channel', $channel);
     }

@@ -95,7 +95,7 @@ class EmployeeDepartmentResource extends Resource
 
                 TextColumn::make('employees_count')
                     ->label('Employee Count')
-                    ->countsRelations('employees')
+                    ->countRelations('employees')
                     ->sortable(),
 
                 TextColumn::make('created_at')

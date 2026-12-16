@@ -212,8 +212,8 @@ class VendorCertCenterService
             'cutoff_date' => $cutoff,
             'simulated' => false,
             'count' => $expiring->count(),
-            'certifications' => $expiring->map(function ($c) {
-                return [
+            'certifications' => $expiring->map(
+                fn (App\Models\VendorCertification $c) => [
                     'certification_id' => $c->certification_id,
                     'vendor_id' => $c->vendor_id,
                     'certification_name' => $c->certification_name,
@@ -221,8 +221,8 @@ class VendorCertCenterService
                     'certification_number' => $c->certification_number,
                     'expiry_date' => $c->expiry_date?->toDateString(),
                     'status' => $c->status,
-                ];
-            })->toArray(),
+                ],
+            )->toArray(),
         ];
     }
 

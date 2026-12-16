@@ -92,7 +92,7 @@ class EmailDelivery extends Model
      * @param  string  $body  The email body content
      * @param  string|null  $batchId  Optional batch ID for grouping
      */
-    public static function queue(string $email, string $subject, string $body, ?string $batchId = null): static
+    public static function queue(string $email, string $subject, string $body, ?string $batchId = null): EmailDelivery
     {
         return static::create([
             'email_delivery_id' => (string) uniqid('eml_', true),

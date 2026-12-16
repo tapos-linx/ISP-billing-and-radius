@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PayrollResource\Pages;
 use App\Models\Payroll;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
@@ -73,7 +74,7 @@ class PayrollResource extends Resource
                     ->searchable()
                     ->preload(),
 
-                TextInput::make('period_start')
+                DatePicker::make('period_start')
                     ->label('Period Start')
                     ->required()
                     ->displayFormat('Y-m-d')
@@ -85,7 +86,7 @@ class PayrollResource extends Resource
 
                     ->disableDatePickerFuture(),
 
-                TextInput::make('period_end')
+                DatePicker::make('period_end')
                     ->label('Period End')
                     ->required()
                     ->displayFormat('Y-m-d')
@@ -101,25 +102,22 @@ class PayrollResource extends Resource
                     ->label('Gross Salary')
                     ->required()
                     ->numeric()
-                    ->decimalPlaces(2)
-
-                    ->currency('BDT'),
+                    ->step('0.01')
+                    ->prefix('BDT'),
 
                 TextInput::make('net_salary')
                     ->label('Net Salary')
                     ->required()
                     ->numeric()
-                    ->decimalPlaces(2)
-
-                    ->currency('BDT'),
+                    ->step('0.01')
+                    ->prefix('BDT'),
 
                 TextInput::make('tax_amount')
                     ->label('Tax Amount')
                     ->required()
                     ->numeric()
-                    ->decimalPlaces(2)
-
-                    ->currency('BDT'),
+                    ->step('0.01')
+                    ->prefix('BDT'),
 
                 Select::make('status')
                     ->label('Status')
@@ -162,26 +160,22 @@ class PayrollResource extends Resource
 
                 TextColumn::make('salaryStructure.basic_salary')
                     ->label('Basic Salary')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 TextColumn::make('gross_salary')
                     ->label('Gross Salary')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 TextColumn::make('net_salary')
                     ->label('Net Salary')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 TextColumn::make('tax_amount')
                     ->label('Tax Amount')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 BadgeColumn::make('status')

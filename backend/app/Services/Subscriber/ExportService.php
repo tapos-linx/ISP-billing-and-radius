@@ -58,7 +58,7 @@ class ExportService
      */
     protected function buildExportQuery(ExportBatch $batch): Builder
     {
-        $query = Subscriber::query()->newScopes([]); // Remove tenant scope for admin exports
+        $query = Subscriber::query()->withoutGlobalScopes(); // Remove tenant scope for admin exports
 
         // Apply filters from batch
         $filters = $batch->filters ?? [];
@@ -218,7 +218,7 @@ class ExportService
             'file_size' => $fileSize,
         ]);
 
-        return $batch->fresh();
+        return $batch;
     }
 
     /**
@@ -235,7 +235,7 @@ class ExportService
             'errors' => $errors,
         ]);
 
-        return $batch->fresh();
+        return $batch;
     }
 
     /**

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Models\Scopes\CustomerSearchScope;
+use App\Http\Requests\Api\V1\SubscriberSearchRequest;
 use App\Models\Subscriber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,16 +41,16 @@ class SubscriberSearchController extends Controller
         // Apply pagination
         $perPage = $request->input('per_page', 20);
         $perPage = min(max($perPage, 1), 200);
-        $query->paginate($perPage);
+        $paginator = $query->paginate($perPage);
 
         return response()->json([
             'success' => true,
-            'data' => $query->items(),
+            'data' => $paginator->items(),
             'meta' => [
-                'page' => $query->currentPage(),
-                'per_page' => $query->perPage(),
-                'total' => $query->total(),
-                'last_page' => $query->lastPage(),
+                'page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
             ],
             'error' => null,
         ], 200);
@@ -67,23 +67,21 @@ class SubscriberSearchController extends Controller
     {
         $params = $request->validated();
 
-        $query = Subscriber::query()
-            ->newScopes([CustomerSearchScope::class])
-            ->byLocation($locationLevel, $locationId);
+        $query = Subscriber::query()->byLocation($locationLevel, $locationId);
 
         // Apply pagination
         $perPage = $request->input('per_page', 20);
         $perPage = min(max($perPage, 1), 200);
-        $query->paginate($perPage);
+        $paginator = $query->paginate($perPage);
 
         return response()->json([
             'success' => true,
-            'data' => $query->items(),
+            'data' => $paginator->items(),
             'meta' => [
-                'page' => $query->currentPage(),
-                'per_page' => $query->perPage(),
-                'total' => $query->total(),
-                'last_page' => $query->lastPage(),
+                'page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
             ],
             'error' => null,
         ], 200);

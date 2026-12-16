@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\Designation;
+use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
@@ -12,33 +13,33 @@ class DesignationPolicy
 {
     use HandlesAuthorization;
 
-    public function viewAny($user)
+    public function viewAny(?User $user): bool
     {
-        return RbacService::can($user, 'designations.view');
+        return app(RbacService::class)->can($user, 'designations.view');
     }
 
-    public function view($user, Designation $designation)
+    public function view(?User $user, Designation $designation): bool
     {
-        return RbacService::can($user, 'designations.view');
+        return app(RbacService::class)->can($user, 'designations.view');
     }
 
-    public function create($user)
+    public function create(?User $user): bool
     {
-        return RbacService::can($user, 'designations.create');
+        return app(RbacService::class)->can($user, 'designations.create');
     }
 
-    public function update($user, Designation $designation)
+    public function update(?User $user, Designation $designation): bool
     {
-        return RbacService::can($user, 'designations.update');
+        return app(RbacService::class)->can($user, 'designations.update');
     }
 
-    public function delete($user, Designation $designation)
+    public function delete(?User $user, Designation $designation): bool
     {
-        return RbacService::can($user, 'designations.delete');
+        return app(RbacService::class)->can($user, 'designations.delete');
     }
 
-    public function deleteAny($user)
+    public function deleteAny(?User $user): bool
     {
-        return RbacService::can($user, 'designations.deleteAny');
+        return app(RbacService::class)->can($user, 'designations.deleteAny');
     }
 }

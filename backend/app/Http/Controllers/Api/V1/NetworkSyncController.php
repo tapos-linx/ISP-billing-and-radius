@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\NetworkSyncRequest;
+use App\Models\NetworkSyncEvent;
 use App\Services\Network\NetworkSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Phase 4: Network Sync History & Retry Controller
@@ -37,7 +39,7 @@ class NetworkSyncController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $events->map(function ($event) {
+            'data' => $events->map(function (NetworkSyncEvent $event) {
                 return [
                     'id' => $event->id,
                     'device_id' => $event->device_id,
@@ -45,7 +47,7 @@ class NetworkSyncController extends Controller
                     'sync_type' => $event->sync_type,
                     'status' => $event->status,
                     'processed' => $event->processed,
-                    'created_at' => $event->created_at->toISOString(),
+                    'created_at' => $event->created_at?->toISOString() ?? null,
                     'error_message' => $event->error_message,
                 ];
             }),
@@ -79,7 +81,7 @@ class NetworkSyncController extends Controller
                 'device_type' => $event->device_type,
                 'sync_type' => $event->sync_type,
                 'status' => $event->status,
-                'created_at' => $event->created_at->toISOString(),
+                'created_at' => $event->created_at?->toISOString() ?? null,
             ],
             'error' => null,
         ], 201);
@@ -106,8 +108,8 @@ class NetworkSyncController extends Controller
                 'processed' => $event->processed,
                 'raw_data' => $event->raw_data,
                 'error_message' => $event->error_message,
-                'created_at' => $event->created_at->toISOString(),
-                'updated_at' => $event->updated_at->toISOString(),
+                'created_at' => $event->created_at?->toISOString() ?? null,
+                'updated_at' => $event->updated_at?->toISOString() ?? null,
             ],
             'error' => null,
         ], 200);
@@ -181,7 +183,7 @@ class NetworkSyncController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $events->map(function ($event) {
+            'data' => $events->map(function (NetworkSyncEvent $event) {
                 return [
                     'id' => $event->id,
                     'device_id' => $event->device_id,
@@ -189,7 +191,7 @@ class NetworkSyncController extends Controller
                     'sync_type' => $event->sync_type,
                     'status' => $event->status,
                     'error_message' => $event->error_message,
-                    'created_at' => $event->created_at->toISOString(),
+                    'created_at' => $event->created_at?->toISOString() ?? null,
                 ];
             }),
             'error' => null,

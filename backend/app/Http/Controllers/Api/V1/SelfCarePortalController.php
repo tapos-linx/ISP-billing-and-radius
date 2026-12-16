@@ -9,6 +9,7 @@ use App\Http\Requests\Api\V1\SelfCarePasswordRequest;
 use App\Http\Requests\Api\V1\SelfCarePaymentMethodRequest;
 use App\Http\Requests\Api\V1\SelfCarePlanChangeRequest;
 use App\Http\Requests\Api\V1\SelfCareTicketRequest;
+use App\Models\Ticket;
 use App\Services\SelfCare\SelfCarePortalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -32,7 +33,7 @@ class SelfCarePortalController extends Controller
      */
     public function profile(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
 
         if (! $subscriberId) {
             return response()->json([
@@ -64,7 +65,7 @@ class SelfCarePortalController extends Controller
      */
     public function changePassword(SelfCarePasswordRequest $request): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $validated = $request->validated();
 
         $result = $this->selfCareService->changePassword(
@@ -81,7 +82,7 @@ class SelfCarePortalController extends Controller
      */
     public function requestPasswordReset(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
 
         $result = $this->selfCareService->requestPasswordReset($subscriberId);
 
@@ -93,7 +94,7 @@ class SelfCarePortalController extends Controller
      */
     public function availablePlans(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
 
         $plans = $this->selfCareService->getAvailablePlans($subscriberId);
 
@@ -109,7 +110,7 @@ class SelfCarePortalController extends Controller
      */
     public function calculatePlanChange(SelfCarePlanChangeRequest $request): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $validated = $request->validated();
 
         $result = $this->selfCareService->calculatePlanChange(
@@ -125,7 +126,7 @@ class SelfCarePortalController extends Controller
      */
     public function applyPlanChange(SelfCarePlanChangeRequest $request): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $validated = $request->validated();
 
         $result = $this->selfCareService->applyPlanChange(
@@ -142,7 +143,7 @@ class SelfCarePortalController extends Controller
      */
     public function paymentMethods(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
 
         $methods = $this->selfCareService->getPaymentMethods($subscriberId);
 
@@ -158,7 +159,7 @@ class SelfCarePortalController extends Controller
      */
     public function addPaymentMethod(SelfCarePaymentMethodRequest $request): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $validated = $request->validated();
 
         $result = $this->selfCareService->addPaymentMethod($subscriberId, $validated);
@@ -171,7 +172,7 @@ class SelfCarePortalController extends Controller
      */
     public function removePaymentMethod(string $methodId): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
 
         $result = $this->selfCareService->removePaymentMethod($subscriberId, $methodId);
 
@@ -183,7 +184,7 @@ class SelfCarePortalController extends Controller
      */
     public function createTicket(SelfCareTicketRequest $request): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $validated = $request->validated();
 
         $result = $this->selfCareService->createTicket($subscriberId, $validated);
@@ -196,14 +197,14 @@ class SelfCarePortalController extends Controller
      */
     public function tickets(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $status = request('status');
 
         $tickets = $this->selfCareService->getTickets($subscriberId, $status);
 
         return response()->json([
             'success' => true,
-            'data' => $tickets->map(function ($ticket) {
+            'data' => $tickets->map(function (Ticket $ticket) {
                 return [
                     'ticket_id' => $ticket->ticket_id,
                     'subject' => $ticket->subject,
@@ -224,7 +225,7 @@ class SelfCarePortalController extends Controller
      */
     public function addTicketComment(string $ticketId, SelfCareTicketRequest $request): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $validated = $request->validated();
 
         $result = $this->selfCareService->addTicketComment(
@@ -241,7 +242,7 @@ class SelfCarePortalController extends Controller
      */
     public function usageHistory(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $months = (int) request('months', 6);
 
         $history = $this->selfCareService->getUsageHistory($subscriberId, $months);
@@ -258,7 +259,7 @@ class SelfCarePortalController extends Controller
      */
     public function invoices(): JsonResponse
     {
-        $subscriberId = Auth::user()->subscriber_id;
+        $subscriberId = Auth::user()?->subscriber_id;
         $limit = (int) request('limit', 12);
 
         $invoices = $this->selfCareService->getInvoices($subscriberId, $limit);

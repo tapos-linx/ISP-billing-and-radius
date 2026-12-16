@@ -6,8 +6,10 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\SalaryStructureResource\Pages;
 use App\Models\SalaryStructure;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
@@ -71,24 +73,24 @@ class SalaryStructureResource extends Resource
                     ->label('Basic Salary')
                     ->required()
                     ->numeric()
-                    ->decimalPlaces(2),
+                    ->step(0.01),
 
                 TextInput::make('grade_pay')
                     ->label('Grade Pay')
                     ->numeric()
-                    ->decimalPlaces(2)
+                    ->step(0.01)
                     ->default(0),
 
                 TextInput::make('allowances')
                     ->label('Allowances')
                     ->numeric()
-                    ->decimalPlaces(2)
+                    ->step(0.01)
                     ->default(0),
 
                 TextInput::make('deductions')
                     ->label('Deductions')
                     ->numeric()
-                    ->decimalPlaces(2)
+                    ->step(0.01)
                     ->default(0),
 
                 Select::make('tax_slab')
@@ -101,17 +103,12 @@ class SalaryStructureResource extends Resource
                         'slab_4' => 'Slab 4 (Above 1Lakhs)',
                     ]),
 
-                TextInput::make('effective_from')
+                DatePicker::make('effective_from')
                     ->label('Effective From')
                     ->required()
+                    ->native(false)
                     ->displayFormat('Y-m-d')
-
-                    ->datePickerOptions([
-                        'year' => date('Y'),
-                        'month' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-                    ])
-
-                    ->disableDatePickerFuture(),
+                    ->maxDate(now()),
 
                 Toggle::make('is_active')
                     ->label('Active')
@@ -130,26 +127,22 @@ class SalaryStructureResource extends Resource
 
                 TextColumn::make('basic_salary')
                     ->label('Basic Salary')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 TextColumn::make('grade_pay')
                     ->label('Grade Pay')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 TextColumn::make('allowances')
                     ->label('Allowances')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 TextColumn::make('deductions')
                     ->label('Deductions')
-                    ->numeric()
-                    ->currency('BDT')
+                    ->money('BDT')
                     ->sortable(),
 
                 BadgeColumn::make('is_active')

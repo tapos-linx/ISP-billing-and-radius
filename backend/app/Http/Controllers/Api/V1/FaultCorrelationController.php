@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Services\Network\FaultCorrelationService;
 use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -64,7 +65,9 @@ class FaultCorrelationController extends Controller
                 'confidence_score' => (float) $correlation->confidence_score,
                 'status' => $correlation->status,
                 'affected_resources' => $correlation->affected_resources,
-                'created_at' => $correlation->created_at?->toISOString(),
+                'created_at' => $correlation->created_at instanceof Carbon
+                    ? $correlation->created_at->toISOString()
+                    : ($correlation->created_at ?? null),
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -124,8 +127,12 @@ class FaultCorrelationController extends Controller
                 'status' => $correlation->status,
                 'ai_analysis' => $correlation->ai_analysis,
                 'affected_resources' => $correlation->affected_resources,
-                'created_at' => $correlation->created_at?->toISOString(),
-                'updated_at' => $correlation->updated_at?->toISOString(),
+                'created_at' => $correlation->created_at instanceof Carbon
+                    ? $correlation->created_at->toISOString()
+                    : ($correlation->created_at ?? null),
+                'updated_at' => $correlation->updated_at instanceof Carbon
+                    ? $correlation->updated_at->toISOString()
+                    : ($correlation->updated_at ?? null),
             ],
             'error' => null,
         ]);
@@ -155,7 +162,9 @@ class FaultCorrelationController extends Controller
             'data' => [
                 'correlation_id' => $updated->correlation_id,
                 'status' => $updated->status,
-                'updated_at' => $updated->updated_at?->toISOString(),
+                'updated_at' => $updated->updated_at instanceof Carbon
+                    ? $updated->updated_at->toISOString()
+                    : ($updated->updated_at ?? null),
             ],
             'error' => null,
         ]);

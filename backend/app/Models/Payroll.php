@@ -33,12 +33,12 @@ class Payroll extends Model
         'paid_at' => 'date',
     ];
 
-    public function employee()
+    public function employee(): Employee
     {
         return $this->belongsTo(Employee::class);
     }
 
-    public function salaryStructure()
+    public function salaryStructure(): SalaryStructure
     {
         return $this->belongsTo(SalaryStructure::class);
     }

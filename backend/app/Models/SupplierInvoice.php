@@ -54,7 +54,7 @@ class SupplierInvoice extends Model
     /**
      * Get the vendor
      */
-    public function vendor()
+    public function vendor(): Vendor
     {
         return $this->belongsTo(Vendor::class, 'vendor_id');
     }
@@ -62,7 +62,7 @@ class SupplierInvoice extends Model
     /**
      * Get the expense category
      */
-    public function expenseCategory()
+    public function expenseCategory(): ExpenseCategory
     {
         return $this->belongsTo(ExpenseCategory::class, 'expense_category_id');
     }
@@ -70,7 +70,7 @@ class SupplierInvoice extends Model
     /**
      * Get the tenant
      */
-    public function tenant()
+    public function tenant(): Tenant
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
     }

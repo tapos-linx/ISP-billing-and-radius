@@ -63,7 +63,7 @@ class SmsService
 
         // Associate with subscriber if provided
         if ($subscriberId) {
-            $delivery->subscriber()->associate();
+            $delivery->subscriber()->associate($subscriberId);
             $delivery->save();
         }
 
@@ -82,7 +82,7 @@ class SmsService
             Log::error('SMS send failed', [
                 'gateway' => $this->gateway->name(),
                 'phone_number' => $phoneNumber,
-                'error' => $sendResult['error'],
+                'error' => $sendResult['error'] ?? null,
             ]);
         }
 
@@ -121,7 +121,7 @@ class SmsService
             $delivery->markAsFailed($sendResult['error'] ?? 'Unknown sending error');
 
             // Schedule retry if not at max attempts
-            if (! $delivery->isMaxAttemptsReached()) {
+            if ($delivery->isMaxAttemptsReached() === false) {
                 $retryWait = $delivery->getRetryWaitSeconds();
                 Log::info("SMS retry scheduled in {$retryWait}s", [
                     'sms_delivery_id' => $delivery->sms_delivery_id,

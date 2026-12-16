@@ -210,7 +210,7 @@ class BankReconciliationController extends Controller
     {
         $lines = [];
         $rows = array_map('str_getcsv', explode("\n", $csvContent));
-        $header = array_map('trim', $rows[0] ?? []);
+        $header = array_map(fn ($v) => trim($v ?? ''), $rows[0] ?? []);
 
         foreach ($rows as $index => $row) {
             if ($index === 0) {
@@ -218,7 +218,7 @@ class BankReconciliationController extends Controller
                 continue;
             }
 
-            $row = array_map('trim', $row);
+            $row = array_map(fn ($v) => trim($v ?? ''), $row);
             if (empty($row[0])) {
                 continue;
             }
@@ -247,10 +247,10 @@ class BankReconciliationController extends Controller
         $amount = 0.0;
         $description = '';
 
-        $dateIdx = array_search('date', array_map('trim', $header)) ?? 0;
-        $refIdx = array_search('reference_number', array_map('trim', $header)) ?? 1;
-        $amtIdx = array_search('amount_bdt', array_map('trim', $header)) ?? 2;
-        $descIdx = array_search('description', array_map('trim', $header)) ?? 3;
+        $dateIdx = array_search('date', array_map('trim', $header)) ?: 0;
+        $refIdx = array_search('reference_number', array_map('trim', $header)) ?: 1;
+        $amtIdx = array_search('amount_bdt', array_map('trim', $header)) ?: 2;
+        $descIdx = array_search('description', array_map('trim', $header)) ?: 3;
 
         if (! in_array('date', array_map('trim', $header))) {
             $dateIdx = 0;

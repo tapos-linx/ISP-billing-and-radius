@@ -117,7 +117,7 @@ class ProfitabilityService
         $rows = $query->get();
         $commissionRate = (float) $wallet->commission_rate_pct;
 
-        return $rows->map(function ($row) use ($commissionRate): array {
+        return $rows->map(function (ResellerTransaction $row) use ($commissionRate): array {
             $volume = (float) $row->volume_bdt;
             $commission = round($volume * ($commissionRate / 100.0), 2);
             $net = round($volume - $commission, 2);

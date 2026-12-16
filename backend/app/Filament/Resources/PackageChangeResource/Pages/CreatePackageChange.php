@@ -29,6 +29,7 @@ class CreatePackageChange extends CreateRecord
 
                 if ($tariff) {
                     /** @var PlanChangeService $planChangeService */
+                    /** @var Subscriber $subscriber */
                     $planChangeService = app(PlanChangeService::class);
                     $calc = $planChangeService->calculateProRata($subscriber, $tariff);
 
@@ -106,6 +107,7 @@ class CreatePackageChange extends CreateRecord
         /** @var PlanChangeService $planChangeService */
         $planChangeService = app(PlanChangeService::class);
 
+        /** @var Subscriber $subscriber */
         $calc = $planChangeService->calculateProRata($subscriber, $tariff);
         $result = $planChangeService->applyPlanChange($subscriber, $newTariffId);
 

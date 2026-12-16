@@ -11,6 +11,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -20,6 +21,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 
 class EmployeeAdvanceResource extends Resource
 {
@@ -168,9 +170,10 @@ class EmployeeAdvanceResource extends Resource
                     ->icon('heroicon-o-eye')
                     ->color('primary')
                     ->action(function (EmployeeAdvance $record): void {
+                        $employeeName = $record->employee?->user?->name ?? 'Unknown Employee';
                         Notification::make()
                             ->title('Advance Details')
-                            ->body("Employee: {$record->employee->user->name}\nAmount: {$record->advance_amount_bdt} BDT\nStatus: {$record->status}")
+                            ->body("Employee: {$employeeName}\nAmount: {$record->advance_amount_bdt} BDT\nStatus: {$record->status}")
                             ->info()
                             ->send();
                     }),

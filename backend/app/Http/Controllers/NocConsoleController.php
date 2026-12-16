@@ -99,7 +99,7 @@ class NocConsoleController extends Controller
             'ledger' => $this->tenantScope(DB::table('ledger_entries')->latest('posted_at'))->paginate(25),
             'failed-coa' => $this->tenantScope(DB::table('failed_coa_jobs')->latest('created_at'))->paginate(25),
             'tickets' => $this->tenantScope(Ticket::withoutGlobalScopes()->latest('created_at'))->paginate(25),
-            'olts' => $this->tenantScope(Olt::withoutGlobalScopes()->with('onus'))->get(),
+            'olts' => $this->tenantScope(Olt::withoutGlobalScopes()->with('onuses'))->get(),
             'devices' => $this->tenantScope(NetworkDevice::withoutGlobalScopes()->with('metrics'))->get(),
             default => null,
         };

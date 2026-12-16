@@ -77,7 +77,7 @@ class Role extends Model
     /**
      * Scope to system roles.
      */
-    public function scopeSystem($query)
+    public function scopeSystem($query): Builder
     {
         return $query->where('is_system', true);
     }
@@ -85,7 +85,7 @@ class Role extends Model
     /**
      * Scope to custom (non-system) roles.
      */
-    public function scopeCustom($query)
+    public function scopeCustom($query): Builder
     {
         return $query->where('is_system', false);
     }
@@ -93,7 +93,7 @@ class Role extends Model
     /**
      * Scope to tenant-specific roles.
      */
-    public function scopeForTenant($query, int $tenantId)
+    public function scopeForTenant($query, int $tenantId): Builder
     {
         return $query->where(function ($q) use ($tenantId) {
             $q->where('tenant_id', $tenantId)

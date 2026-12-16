@@ -6,11 +6,14 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PackageChangeResource\Pages;
 use App\Models\PackageChange;
+use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Billing\PlanChangeService;
 use App\Services\Rbac\RbacService;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -99,9 +102,8 @@ class PackageChangeResource extends Resource
                             ->preload()
                             ->nullable(),
 
-                        TextInput::make('scheduled_at')
+                        DateTimePicker::make('scheduled_at')
                             ->label('Scheduled At')
-                            ->datetime()
                             ->placeholder('Select date for scheduled change')
                             ->visible(function (string $operation, ?array $state): bool {
                                 return $operation === 'create' && (($state['change_type'] ?? '') === 'scheduled');
@@ -124,7 +126,7 @@ class PackageChangeResource extends Resource
                             ->default('pending')
                             ->required(),
 
-                        TextInput::make('approval_notes')
+                        Textarea::make('approval_notes')
                             ->label('Approval Notes')
                             ->maxLength(500)
                             ->rows(3)
@@ -150,12 +152,13 @@ class PackageChangeResource extends Resource
 
                 TextColumn::make('change_type')
                     ->label('Change Type')
-                    ->enum([
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
                         'immediate' => 'Immediate (Pro-rata)',
                         'scheduled' => 'Scheduled (Future Date)',
                         'cancel' => 'Cancel Pending',
                         'approve' => 'Approve Pending',
-                    ])
+                        default => $state,
+                    })
                     ->sortable(),
 
                 TextColumn::make('newTariff.name')
@@ -207,11 +210,12 @@ class PackageChangeResource extends Resource
                     ->icon('heroicon-o-arrow-right-on-rectangle')
                     ->color('primary')
                     ->visible(fn (PackageChange $record): bool => $record->status === 'pending' && $record->change_type === 'immediate')
-                    ->confirm()
+                    ->requiresConfirmation()
                     ->action(function (PackageChange $record): void {
                         /** @var PlanChangeService $planChangeService */
                         $planChangeService = app(PlanChangeService::class);
 
+                        /** @var Subscriber $subscriber */
                         $subscriber = $record->subscriber;
 
                         if (! $subscriber) {
@@ -270,7 +274,7 @@ class PackageChangeResource extends Resource
                     ->icon('heroicon-o-calendar')
                     ->color('info')
                     ->visible(fn (PackageChange $record): bool => $record->status === 'pending' && $record->change_type === 'scheduled')
-                    ->confirm()
+                    ->requiresConfirmation()
                     ->action(function (PackageChange $record): void {
                         $scheduledLabel = $record->scheduled_at?->format('M j, Y H:i') ?? 'later';
 
@@ -286,7 +290,7 @@ class PackageChangeResource extends Resource
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->visible(fn (PackageChange $record): bool => $record->status === 'pending')
-                    ->confirm()
+                    ->requiresConfirmation()
                     ->action(function (PackageChange $record): void {
                         $record->update(['status' => 'cancelled']);
 
@@ -302,7 +306,7 @@ class PackageChangeResource extends Resource
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (PackageChange $record): bool => $record->status === 'pending' && $record->change_type === 'approve')
-                    ->confirm()
+                    ->requiresConfirmation()
                     ->action(function (PackageChange $record): void {
                         $record->update([
                             'status' => 'approved',

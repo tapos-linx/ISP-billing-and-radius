@@ -33,7 +33,11 @@ class ImportController extends Controller
      */
     public function store(ImportSubscribersRequest $request): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'Unauthenticated'], 401);
+        }
+        $tenantId = (int) $user->tenant_id;
         $migrationMode = (bool) $request->boolean('migration_mode', false);
 
         /** @var UploadedFile $file */
@@ -77,7 +81,11 @@ class ImportController extends Controller
      */
     public function show(string $batchId): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'Unauthenticated'], 401);
+        }
+        $tenantId = (int) $user->tenant_id;
 
         $batch = ImportBatch::where('batch_id', $batchId)
             ->where('tenant_id', $tenantId)
@@ -114,7 +122,11 @@ class ImportController extends Controller
      */
     public function index(): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json(['success' => false, 'error' => 'Unauthenticated'], 401);
+        }
+        $tenantId = (int) $user->tenant_id;
 
         $perPage = min(max(request('per_page', 20), 1), 200);
         $batches = ImportBatch::where('tenant_id', $tenantId)

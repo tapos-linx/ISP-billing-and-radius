@@ -13,6 +13,10 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Tables\Actions\Action;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
 use Illuminate\Support\Str;
 
 /**
@@ -36,6 +40,8 @@ class ImportBankStatementPage extends Page
     protected static ?string $title = 'Import Bank Statement';
 
     protected ?string $importedStatementId = null;
+
+    protected ?Form $form = null;
 
     public function formSchema(Form $form): Form
     {
@@ -85,7 +91,7 @@ class ImportBankStatementPage extends Page
                     ->label('Tenant ID')
                     ->numeric()
                     ->default(1)
-                    ->disable(),
+                    ->disabled(),
 
                 Select::make('status')
                     ->label('Initial Status')
@@ -169,7 +175,7 @@ class ImportBankStatementPage extends Page
 
                         // Read and parse the CSV file
                         $csvContent = $this->readCsvFile($file);
-                        if ($csvContent === false) {
+                        if ($csvContent === null) {
                             Notification::make()
                                 ->title('Import Failed')
                                 ->body('Could not read the CSV file. Please ensure it is valid.')
@@ -274,7 +280,7 @@ class ImportBankStatementPage extends Page
             ]);
     }
 
-    protected function readCsvFile($filePath): ?string
+    protected function readCsvFile(string $filePath): ?string
     {
         if (! file_exists($filePath)) {
             return null;
@@ -285,17 +291,32 @@ class ImportBankStatementPage extends Page
             return null;
         }
 
-        $content = fread($handle, filesize($filePath));
+        $fileSize = filesize($filePath);
+        if ($fileSize === false) {
+            fclose($handle);
+
+            return null;
+        }
+
+        $content = fread($handle, $fileSize);
         fclose($handle);
+
+        if ($content === false) {
+            return null;
+        }
 
         return $content;
     }
 
-    protected function parseCsv(string $csvContent, string $format): array
+    protected function parseCsv(?string $csvContent, string $format): array
     {
+        if ($csvContent === null) {
+            return [];
+        }
+
         $lines = [];
         $rows = array_map('str_getcsv', explode("\n", $csvContent));
-        $header = array_map('trim', $rows[0] ?? []);
+        $header = array_map(static fn (?string $value): string => $value ?? '', $rows[0] ?? []);
 
         foreach ($rows as $index => $row) {
             if ($index === 0) {
@@ -303,7 +324,7 @@ class ImportBankStatementPage extends Page
                 continue;
             }
 
-            $row = array_map('trim', $row);
+            $row = array_map(static fn (?string $value): string => $value ?? '', $row);
             if (empty($row[0])) {
                 continue;
             }
@@ -335,16 +356,22 @@ class ImportBankStatementPage extends Page
         $description = '';
 
         // Column indices (configurable)
-        $dateIdx = array_search('date', array_map('trim', $header)) ?? 0;
-        $refIdx = array_search('reference_number', array_map('trim', $header)) ?? 1;
-        $amtIdx = array_search('amount_bdt', array_map('trim', $header)) ?? 2;
-        $descIdx = array_search('description', array_map('trim', $header)) ?? 3;
+        $dateIdx = array_search('date', array_map('trim', $header));
+        $refIdx = array_search('reference_number', array_map('trim', $header));
+        $amtIdx = array_search('amount_bdt', array_map('trim', $header));
+        $descIdx = array_search('description', array_map('trim', $header));
 
         // Fallback to positional if headers not found
-        if (! in_array('date', array_map('trim', $header))) {
+        if ($dateIdx === false) {
             $dateIdx = 0;
+        }
+        if ($refIdx === false) {
             $refIdx = 1;
+        }
+        if ($amtIdx === false) {
             $amtIdx = 2;
+        }
+        if ($descIdx === false) {
             $descIdx = 3;
         }
 

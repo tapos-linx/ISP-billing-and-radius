@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Employee extends Model
@@ -28,27 +29,27 @@ class Employee extends Model
         'date_of_joining' => 'date',
     ];
 
-    public function department()
+    public function department(): EmployeeDepartment
     {
         return $this->belongsTo(EmployeeDepartment::class);
     }
 
-    public function designation()
+    public function designation(): Designation
     {
         return $this->belongsTo(Designation::class);
     }
 
-    public function user()
+    public function user(): User
     {
         return $this->belongsTo(User::class);
     }
 
-    public function attendance()
+    public function attendance(): HasMany
     {
         return $this->hasMany(Attendance::class);
     }
 
-    public function leaves()
+    public function leaves(): HasMany
     {
         return $this->hasMany(Leave::class);
     }

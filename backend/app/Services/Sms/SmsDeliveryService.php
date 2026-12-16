@@ -7,6 +7,7 @@ namespace App\Services\Sms;
 use App\Models\SmsDelivery;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -43,7 +44,10 @@ class SmsDeliveryService
         // Remove the driver key before passing to constructor
         unset($config['driver']);
 
-        return new $driverClass(...array_values($config));
+        /** @var SmsGatewayInterface $gateway */
+        $gateway = new $driverClass(...array_values($config));
+
+        return $gateway;
     }
 
     /**
@@ -72,8 +76,8 @@ class SmsDeliveryService
         );
 
         // Associate with subscriber
-        if ($subscriberId) {
-            $delivery->subscriber_id = (string) $subscriberId;
+        if ($subscriberId !== null) {
+            $delivery->subscriber_id = (int) $subscriberId;
             $delivery->save();
         }
 
@@ -92,11 +96,12 @@ class SmsDeliveryService
             }
             $delivery->markAsSent();
         } else {
-            $delivery->markAsFailed($sendResult['error'] ?? 'Unknown sending error');
+            $errorMessage = data_get($sendResult, 'error', 'Unknown sending error');
+            $delivery->markAsFailed($errorMessage);
             Log::error('SMS send failed', [
                 'gateway' => $this->gateway->name(),
                 'phone_number' => $phoneNumber,
-                'error' => $sendResult['error'],
+                'error' => $errorMessage,
                 'sms_delivery_id' => $delivery->sms_delivery_id,
             ]);
         }
@@ -112,6 +117,7 @@ class SmsDeliveryService
      */
     public function sendBulk(array $recipients): array
     {
+        /** @var SupportCollection<int, SmsDelivery> $deliveries */
         $deliveries = collect();
         $delivered = 0;
         $failed = 0;
@@ -137,7 +143,7 @@ class SmsDeliveryService
         return [
             'delivered' => $delivered,
             'failed' => $failed,
-            'deliveries' => $deliveries,
+            'deliveries' => new Collection($deliveries->all()),
         ];
     }
 

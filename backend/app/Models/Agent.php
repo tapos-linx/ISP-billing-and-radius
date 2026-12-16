@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Agent extends Model
 {
@@ -33,7 +34,7 @@ class Agent extends Model
         return $this->belongsTo(Employee::class, 'employee_id');
     }
 
-    public function commissions(): HasMany
+    public function commissions(): HasMany<AgentCommission>
     {
         return $this->hasMany(AgentCommission::class, 'agent_id');
     }

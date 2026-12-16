@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\EmployeeAdvanceResource\Pages;
 
 use App\Filament\Resources\EmployeeAdvanceResource;
+use App\Models\EmployeeAdvance;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables;

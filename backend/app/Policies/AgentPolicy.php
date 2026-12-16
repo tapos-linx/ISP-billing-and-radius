@@ -15,31 +15,31 @@ class AgentPolicy
 
     public function viewAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'agents.view');
+        return $user !== null && app(RbacService::class)->can($user, 'agents.view');
     }
 
     public function view(?User $user, Agent $agent): bool
     {
-        return $user !== null && RbacService::can($user, 'agents.view', $agent);
+        return $user !== null && app(RbacService::class)->can($user, 'agents.view', $agent);
     }
 
     public function create(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'agents.create');
+        return $user !== null && app(RbacService::class)->can($user, 'agents.create');
     }
 
     public function update(?User $user, Agent $agent): bool
     {
-        return $user !== null && RbacService::can($user, 'agents.update', $agent);
+        return $user !== null && app(RbacService::class)->can($user, 'agents.update', $agent);
     }
 
     public function delete(?User $user, Agent $agent): bool
     {
-        return $user !== null && RbacService::can($user, 'agents.delete', $agent);
+        return $user !== null && app(RbacService::class)->can($user, 'agents.delete', $agent);
     }
 
     public function deleteAny(?User $user): bool
     {
-        return $user !== null && RbacService::can($user, 'agents.deleteAny');
+        return $user !== null && app(RbacService::class)->can($user, 'agents.deleteAny');
     }
 }

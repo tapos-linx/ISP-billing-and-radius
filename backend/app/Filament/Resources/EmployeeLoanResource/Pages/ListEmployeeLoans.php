@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\EmployeeLoanResource\Pages;
 
 use App\Filament\Resources\EmployeeLoanResource;
+use App\Models\EmployeeLoan;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables;

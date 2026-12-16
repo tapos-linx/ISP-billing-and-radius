@@ -59,7 +59,6 @@ class OnuReplacementPage extends EditRecord
 
                         Select::make('pon_port')
                             ->label('PON Port')
-                            ->numeric()
                             ->required()
                             ->disabled(),
 
@@ -114,8 +113,8 @@ class OnuReplacementPage extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         // Pre-fill vendor from the OLT
-        if ($this->record->olt) {
-            $data['vendor'] = $this->record->olt->vendor;
+        if ($olt = $this->record->olt) {
+            $data['vendor'] = $olt->vendor;
         }
 
         return $data;
@@ -123,6 +122,7 @@ class OnuReplacementPage extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        /** @var Onu $onu */
         $onu = $record;
         $olt = $onu->olt;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -43,7 +44,7 @@ class Permission extends Model
     /**
      * Scope to system permissions.
      */
-    public function scopeSystem($query)
+    public function scopeSystem(Builder $query): Builder
     {
         return $query->where('is_system', true);
     }
@@ -51,7 +52,7 @@ class Permission extends Model
     /**
      * Scope to custom (non-system) permissions.
      */
-    public function scopeCustom($query)
+    public function scopeCustom(Builder $query): Builder
     {
         return $query->where('is_system', false);
     }
@@ -59,7 +60,7 @@ class Permission extends Model
     /**
      * Scope by category.
      */
-    public function scopeByCategory($query, string $category)
+    public function scopeByCategory(Builder $query, string $category): Builder
     {
         return $query->where('category', $category);
     }

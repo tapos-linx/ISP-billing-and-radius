@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 /**
  * P0-4: Geographic Hierarchy - Zone Model
@@ -86,12 +87,12 @@ class Zone extends Model
         return $this->hasMany(Subscriber::class, 'zone_id', 'zone_id');
     }
 
-    public function branches(): HasMany
+    public function branches(): HasManyThrough
     {
         return $this->hasManyThrough(Branch::class, Subzone::class, 'zone_id', 'subzone_id', 'zone_id', 'subzone_id');
     }
 
-    public function distributionBoxes(): HasMany
+    public function distributionBoxes(): HasManyThrough
     {
         return $this->hasManyThrough(DistributionBox::class, Branch::class, 'zone_id', 'branch_id', 'zone_id', 'branch_id')
             ->join('subzones', 'branches.subzone_id', '=', 'subzones.subzone_id')
@@ -115,17 +116,26 @@ class Zone extends Model
 
     public function getTotalPortsAttribute(): int
     {
-        return $this->distributionBoxes()->sum('total_ports');
+        /** @var int $total */
+        $total = $this->distributionBoxes()->sum('total_ports');
+
+        return (int) $total;
     }
 
     public function getUsedPortsAttribute(): int
     {
-        return $this->distributionBoxes()->sum('used_ports');
+        /** @var int $used */
+        $used = $this->distributionBoxes()->sum('used_ports');
+
+        return (int) $used;
     }
 
     public function getAvailablePortsAttribute(): int
     {
-        return $this->distributionBoxes()->sum(Builder::raw('total_ports - used_ports - reserved_ports'));
+        /** @var int $available */
+        $available = $this->distributionBoxes()->sum(Builder::raw('total_ports - used_ports - reserved_ports'));
+
+        return (int) $available;
     }
 
     public function getUtilizationPercentageAttribute(): float

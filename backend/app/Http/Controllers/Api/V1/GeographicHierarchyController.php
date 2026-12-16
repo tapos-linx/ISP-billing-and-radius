@@ -585,9 +585,8 @@ class GeographicHierarchyController extends Controller
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        $count = (int) $request->validate([
-            'count' => ['nullable', 'integer', 'min:1'],
-        ])['count'] ?? 1;
+        $validated = $request->validate(['count' => ['nullable', 'integer', 'min:1']]);
+        $count = (int) ($validated['count'] ?? 1);
 
         if (! $box->allocatePorts($count)) {
             return response()->json([
@@ -615,9 +614,8 @@ class GeographicHierarchyController extends Controller
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        $count = (int) $request->validate([
-            'count' => ['nullable', 'integer', 'min:1'],
-        ])['count'] ?? 1;
+        $validated = $request->validate(['count' => ['nullable', 'integer', 'min:1']]);
+        $count = (int) ($validated['count'] ?? 1);
 
         $box->releasePorts($count);
 
@@ -706,7 +704,7 @@ class GeographicHierarchyController extends Controller
         if ($subscriber === null) {
             return response()->json(['error' => 'Not Found', 'message' => 'Subscriber not found'], Response::HTTP_NOT_FOUND);
         }
-
+        /** @var Subscriber $subscriber */
         $move = $subscriber->moveTo(
             $data['to_zone_id'] ?? null,
             $data['to_subzone_id'] ?? null,
@@ -715,7 +713,7 @@ class GeographicHierarchyController extends Controller
             null,
             $data['reason'],
             $data['notes'] ?? null,
-            $user ? (int) $user->id : null,
+            $user?->id ?? null,
         );
 
         // Preserve from values captured in moveTo (set at creation)
@@ -746,7 +744,7 @@ class GeographicHierarchyController extends Controller
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        if (! $move->approve($user ? (int) $user->id : null)) {
+        if (! $move->approve((int) ($user?->id ?? 0))) {
             return response()->json([
                 'error' => 'Unable to approve',
                 'message' => 'Only pending moves can be approved.',
@@ -862,7 +860,7 @@ class GeographicHierarchyController extends Controller
         if ($subscriber === null) {
             return response()->json(['error' => 'Not Found', 'message' => 'Subscriber not found'], Response::HTTP_NOT_FOUND);
         }
-
+        /** @var Subscriber $subscriber */
         $user = Auth::user();
         if ($user && ! $this->rbacService->can($user, 'subscribers.update', $subscriber)) {
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
@@ -873,7 +871,11 @@ class GeographicHierarchyController extends Controller
         ]);
 
         $move = SubscriberMoveHistory::find($data['move_id']);
-        if ($move === null || (string) $move->subscriber_id !== $subscriberId) {
+        if ($move === null) {
+            return response()->json(['error' => 'Not Found', 'message' => 'Move not found for this subscriber'], Response::HTTP_NOT_FOUND);
+        }
+        /** @var SubscriberMoveHistory $move */
+        if ((string) $move->subscriber_id !== $subscriberId) {
             return response()->json(['error' => 'Not Found', 'message' => 'Move not found for this subscriber'], Response::HTTP_NOT_FOUND);
         }
 

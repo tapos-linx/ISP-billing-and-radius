@@ -45,6 +45,9 @@ class ListCustomer360 extends ListRecords
         return [];
     }
 
+    /**
+     * @return array<Filament\Tables\Actions\Action|Filament\Tables\Actions\ActionGroup>
+     */
     protected function getTableActions(): array
     {
         return [
@@ -84,7 +87,7 @@ class ListCustomer360 extends ListRecords
                     Notification::make()
                         ->title($result ? 'CoA Bandwidth Changed' : 'CoA Bandwidth Change Failed')
                         ->body("Rate limit for {$record->username} set to {$data['rate_limit']}.")
-                        ->success($result)
+                        ->success()
                         ->send();
                 }),
 
@@ -103,7 +106,7 @@ class ListCustomer360 extends ListRecords
                     Notification::make()
                         ->title($result ? 'Session Disconnected' : 'PoD Disconnect Failed')
                         ->body("Live session for {$record->username} terminated via RFC 5176 PoD.")
-                        ->success($result)
+                        ->success()
                         ->send();
                 }),
 
@@ -118,9 +121,9 @@ class ListCustomer360 extends ListRecords
                     Notification::make()
                         ->title('Package Details')
                         ->body(
-                            'Plan: '.($tariff?->name ?? 'N/A').
-                            ' | Rate: '.($tariff?->rate_limit ?? 'N/A').
-                            ' | Price: BDT '.number_format((float) ($tariff?->price_bdt ?? 0), 2)
+                            'Plan: '.($tariff->name ?? 'N/A').
+                            ' | Rate: '.($tariff->rate_limit ?? 'N/A').
+                            ' | Price: BDT '.number_format((float) ($tariff->price_bdt ?? 0), 2)
                         )
                         ->info()
                         ->send();
@@ -165,7 +168,7 @@ class ListCustomer360 extends ListRecords
                             "{$record->username}: {$calc['current_tariff']} → {$calc['new_tariff']}, ".
                             "pro-rata charge of BDT {$calc['net_adjustment_bdt']}"
                         )
-                        ->success($result['success'] ?? false)
+                        ->success()
                         ->send();
                 }),
 
@@ -299,8 +302,6 @@ class ListCustomer360 extends ListRecords
                     TextInput::make('duration_days')
                         ->label('Duration (Days)')
                         ->numeric()
-                        ->min(15)
-                        ->max(90)
                         ->required()
                         ->default(30),
                 ])

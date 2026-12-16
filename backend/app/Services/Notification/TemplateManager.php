@@ -63,10 +63,10 @@ class TemplateManager
         }
 
         // Remove any unreplaced variables (optional: could throw instead)
-        $text = preg_replace('/\{\{[^}]+\}\}/', '', $text);
-        $text = preg_replace('/\{[^}]+\}/', '', $text);
+        $text = preg_replace('/\{\{[^}]+\}\}/', '', (string) $text);
+        $text = preg_replace('/\{[^}]+\}/', '', (string) $text);
 
-        return $text;
+        return (string) $text;
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Models\Tariff;
 use App\Models\Ticket;
 use App\Models\TicketComment;
 use App\Services\Billing\ProrataCalculator;
+use App\Services\Subscriber\SubscriberUsageService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -100,6 +101,8 @@ class SelfCarePortalService
 
     /**
      * Get available tariff plans for upgrade/downgrade.
+     *
+     * @return array<int, array<string, mixed>>
      */
     public function getAvailablePlans(string $subscriberId): array
     {
@@ -109,14 +112,15 @@ class SelfCarePortalService
             return [];
         }
 
+        /** @var Tariff|null $currentTariff */
         $currentTariff = $subscriber->tariff;
 
         $plans = Tariff::where('tenant_id', $subscriber->tenant_id)
             ->where('status', 'active')
-            ->where('tariff_id', '!=', $currentTariff?->tariff_id)
+            ->where('tariff_id', '!=', $currentTariff?->tariff_id ?? 0)
             ->get()
-            ->map(function ($tariff) use ($currentTariff) {
-                $priceDiff = 0;
+            ->map(function (Tariff $tariff) use ($currentTariff): array {
+                $priceDiff = 0.0;
                 $type = 'same';
 
                 if ($currentTariff) {
@@ -143,6 +147,14 @@ class SelfCarePortalService
 
     /**
      * Calculate pro-rata for plan change.
+     *
+     * @return array{
+     *     success: bool,
+     *     current_plan?: array{tariff_id: int, name: string, monthly_price: float},
+     *     new_plan?: array{tariff_id: int, name: string, monthly_price: float},
+     *     calculation?: array,
+     *     error?: string
+     * }
      */
     public function calculatePlanChange(string $subscriberId, int $newTariffId): array
     {
@@ -164,19 +176,23 @@ class SelfCarePortalService
         $cycleEnd = $subscriber->expires_at ?? now()->endOfMonth();
         $daysRemaining = now()->diffInDays($cycleEnd, false);
 
-        $calculation = $calculator->calculatePlanChange(
-            (float) ($subscriber->tariff?->monthly_price ?? 0),
+        /** @var Tariff|null $currentTariff */
+        $currentTariff = $subscriber->tariff;
+        $currentPrice = $currentTariff ? (float) $currentTariff->monthly_price : 0.0;
+
+        // Use calculateProration for the difference calculation
+        $calculation = $calculator->calculateProration(
             (float) $newTariff->monthly_price,
-            $daysRemaining,
-            (int) $cycleEnd->day
+            (int) $cycleEnd->day,
+            $daysRemaining
         );
 
         return [
             'success' => true,
             'current_plan' => [
-                'tariff_id' => $subscriber->tariff?->tariff_id,
-                'name' => $subscriber->tariff?->name,
-                'monthly_price' => (float) ($subscriber->tariff?->monthly_price ?? 0),
+                'tariff_id' => $currentTariff?->tariff_id ?? 0,
+                'name' => $currentTariff?->name ?? 'Unknown',
+                'monthly_price' => $currentPrice,
             ],
             'new_plan' => [
                 'tariff_id' => $newTariff->tariff_id,
@@ -189,6 +205,14 @@ class SelfCarePortalService
 
     /**
      * Apply plan change.
+     *
+     * @return array{
+     *     success: bool,
+     *     message?: string,
+     *     old_plan?: array{tariff_id: int, name: string, price: float},
+     *     new_plan?: array{tariff_id: int, name: string, price: float},
+     *     error?: string
+     * }
      */
     public function applyPlanChange(string $subscriberId, int $newTariffId, bool $immediate = false): array
     {
@@ -204,12 +228,14 @@ class SelfCarePortalService
             return ['success' => false, 'error' => 'Tariff not found'];
         }
 
-        $oldTariffId = $subscriber->tariff_id;
-        $oldTariffName = $subscriber->tariff?->name;
-        $oldPrice = (float) ($subscriber->tariff?->monthly_price ?? 0);
+        /** @var Tariff|null $currentTariff */
+        $currentTariff = $subscriber->tariff;
+        $oldTariffId = $currentTariff?->tariff_id ?? 0;
+        $oldTariffName = $currentTariff?->name ?? 'Unknown';
+        $oldPrice = $currentTariff ? (float) $currentTariff->monthly_price : 0.0;
         $newPrice = (float) $newTariff->monthly_price;
 
-        DB::transaction(function () use ($subscriber, $newTariff, $immediate) {
+        DB::transaction(function () use ($subscriber, $newTariff, $immediate): void {
             $subscriber->update([
                 'tariff_id' => $newTariff->tariff_id,
                 'bandwidth_profile' => $newTariff->bandwidth_download.'M/'.$newTariff->bandwidth_upload.'M',
@@ -239,6 +265,12 @@ class SelfCarePortalService
 
     /**
      * Get subscriber's payment methods.
+     *
+     * @return array{
+     *     methods: array,
+     *     default_method: mixed,
+     *     auto_pay_enabled: bool
+     * }
      */
     public function getPaymentMethods(string $subscriberId): array
     {
@@ -253,6 +285,9 @@ class SelfCarePortalService
 
     /**
      * Add payment method (tokenized).
+     *
+     * @param  array<string, mixed>  $paymentData
+     * @return array{success: bool, message: string, method?: mixed}
      */
     public function addPaymentMethod(string $subscriberId, array $paymentData): array
     {
@@ -286,6 +321,8 @@ class SelfCarePortalService
 
     /**
      * Remove payment method.
+     *
+     * @return array{success: bool, message: string}
      */
     public function removePaymentMethod(string $subscriberId, string $methodId): array
     {
@@ -310,6 +347,13 @@ class SelfCarePortalService
 
     /**
      * Create a support ticket.
+     *
+     * @param  array<string, mixed>  $ticketData
+     * @return array{
+     *     success: bool,
+     *     ticket?: array{ticket_id: string, subject: string, status: string, created_at: string},
+     *     error?: string
+     * }
      */
     public function createTicket(string $subscriberId, array $ticketData): array
     {
@@ -342,13 +386,15 @@ class SelfCarePortalService
                 'ticket_id' => $ticket->ticket_id,
                 'subject' => $ticket->subject,
                 'status' => $ticket->status,
-                'created_at' => $ticket->created_at->toISOString(),
+                'created_at' => $ticket->created_at?->toISOString() ?? now()->toISOString(),
             ],
         ];
     }
 
     /**
      * Get subscriber's tickets.
+     *
+     * @return Collection<int, Ticket>
      */
     public function getTickets(string $subscriberId, ?string $status = null): Collection
     {
@@ -364,6 +410,12 @@ class SelfCarePortalService
 
     /**
      * Add comment to ticket.
+     *
+     * @return array{
+     *     success: bool,
+     *     comment?: array{id: int, comment: string, created_at: string},
+     *     error?: string
+     * }
      */
     public function addTicketComment(string $subscriberId, string $ticketId, string $comment): array
     {
@@ -402,13 +454,15 @@ class SelfCarePortalService
             'comment' => [
                 'id' => $ticketComment->id,
                 'comment' => $ticketComment->comment,
-                'created_at' => $ticketComment->created_at->toISOString(),
+                'created_at' => $ticketComment->created_at?->toISOString() ?? now()->toISOString(),
             ],
         ];
     }
 
     /**
      * Get usage history for subscriber.
+     *
+     * @return array<int, array<string, mixed>>
      */
     public function getUsageHistory(string $subscriberId, int $months = 6): array
     {
@@ -426,19 +480,25 @@ class SelfCarePortalService
 
     /**
      * Get invoices for subscriber with download URLs.
+     *
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
      */
-    public function getInvoices(string $subscriberId, int $limit = 12): Collection
+    public function getInvoices(string $subscriberId, int $limit = 12): \Illuminate\Support\Collection
     {
         return Invoice::where('subscriber_id', $subscriberId)
             ->orderByDesc('invoice_date')
             ->limit($limit)
             ->get()
-            ->map(function ($invoice) {
+            ->map(function (Invoice $invoice): array {
                 return [
                     'invoice_id' => $invoice->invoice_id,
                     'invoice_number' => $invoice->invoice_number,
-                    'invoice_date' => $invoice->invoice_date->toDateString(),
-                    'due_date' => $invoice->due_date->toDateString(),
+                    'invoice_date' => $invoice->invoice_date instanceof \DateTimeInterface
+                        ? $invoice->invoice_date->format('Y-m-d')
+                        : (is_string($invoice->invoice_date) ? $invoice->invoice_date : now()->format('Y-m-d')),
+                    'due_date' => $invoice->due_date instanceof \DateTimeInterface
+                        ? $invoice->due_date->format('Y-m-d')
+                        : (is_string($invoice->due_date) ? $invoice->due_date : now()->format('Y-m-d')),
                     'amount' => (float) $invoice->total_amount,
                     'status' => $invoice->status,
                     'pdf_url' => route('invoices.download', $invoice->invoice_id),
@@ -448,6 +508,8 @@ class SelfCarePortalService
 
     /**
      * Get subscriber profile for self-care portal.
+     *
+     * @return array<string, mixed>|null
      */
     public function getProfile(string $subscriberId): ?array
     {
@@ -459,6 +521,9 @@ class SelfCarePortalService
             return null;
         }
 
+        /** @var Tariff|null $tariff */
+        $tariff = $subscriber->tariff;
+
         return [
             'subscriber_id' => $subscriber->subscriber_id,
             'username' => $subscriber->username,
@@ -468,12 +533,12 @@ class SelfCarePortalService
             'onu_serial' => $subscriber->onu_serial,
             'olt_id' => $subscriber->olt_id,
             'status' => $subscriber->status,
-            'plan' => $subscriber->tariff ? [
-                'tariff_id' => $subscriber->tariff->tariff_id,
-                'name' => $subscriber->tariff->name,
-                'monthly_price' => (float) $subscriber->tariff->monthly_price,
-                'bandwidth' => $subscriber->tariff->bandwidth_download.'M/'.$subscriber->tariff->bandwidth_upload.'M',
-                'fup_limit_gb' => $subscriber->tariff->fup_limit_gb,
+            'plan' => $tariff ? [
+                'tariff_id' => $tariff->tariff_id,
+                'name' => $tariff->name,
+                'monthly_price' => (float) $tariff->monthly_price,
+                'bandwidth' => $tariff->bandwidth_download.'M/'.$tariff->bandwidth_upload.'M',
+                'fup_limit_gb' => $tariff->fup_limit_gb,
             ] : null,
             'location' => $subscriber->full_location,
             'expires_at' => $subscriber->expires_at?->toISOString(),

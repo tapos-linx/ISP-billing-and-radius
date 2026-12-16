@@ -223,7 +223,7 @@ class CreditRiskController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $strategies->map(fn ($s) => [
+            'data' => $strategies->map(fn (App\Models\CollectionStrategy $s) => [
                 'strategy_id' => $s->strategy_id,
                 'name' => $s->name,
                 'credit_tier' => $s->credit_tier,

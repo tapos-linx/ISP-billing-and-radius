@@ -75,16 +75,18 @@ class SaasSubscriptionController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $plans->map(fn ($p) => [
-                'plan_id' => $p->plan_id,
-                'name' => $p->name,
-                'slug' => $p->slug,
-                'monthly_price_bdt' => (float) $p->monthly_price_bdt,
-                'annual_price_bdt' => $p->annual_price_bdt ? (float) $p->annual_price_bdt : null,
-                'billing_cycle' => $p->billing_cycle,
-                'is_active' => $p->is_active,
-                'is_public' => $p->is_public,
-            ])->toArray(),
+            'data' => $plans->map(function (SaasPlan $p): array {
+                return [
+                    'plan_id' => $p->plan_id,
+                    'name' => $p->name,
+                    'slug' => $p->slug,
+                    'monthly_price_bdt' => (float) $p->monthly_price_bdt,
+                    'annual_price_bdt' => $p->annual_price_bdt ? (float) $p->annual_price_bdt : null,
+                    'billing_cycle' => $p->billing_cycle,
+                    'is_active' => $p->is_active,
+                    'is_public' => $p->is_public,
+                ];
+            })->toArray(),
             'error' => null,
         ]);
     }
@@ -106,8 +108,9 @@ class SaasSubscriptionController extends Controller
             'metadata' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
 
+        /** @var string $tenantId */
         $subscription = $this->saasService->subscribe($tenantId, $data);
 
         return response()->json([
@@ -140,11 +143,19 @@ class SaasSubscriptionController extends Controller
             'metadata' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
 
-        $record = $this->saasService->recordUsage($tenantId, array_merge($data, [
+        /** @var array{subscription_id: string, metric_name: string, quantity: float|string, unit?: string|null, recorded_at?: string|null, metadata?: array|null} $usageData */
+        $usageData = [
             'subscription_id' => $subscriptionId,
-        ]));
+            'metric_name' => $data['metric_name'],
+            'quantity' => $data['quantity'],
+            'unit' => $data['unit'] ?? null,
+            'recorded_at' => $data['recorded_at'] ?? null,
+            'metadata' => $data['metadata'] ?? null,
+        ];
+
+        $record = $this->saasService->recordUsage($tenantId, $usageData);
 
         return response()->json([
             'status' => 'success',
@@ -165,8 +176,9 @@ class SaasSubscriptionController extends Controller
      */
     public function generateInvoice(string $subscriptionId): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
 
+        /** @var string $tenantId */
         $result = $this->saasService->generateInvoice($tenantId, $subscriptionId);
 
         return response()->json([
@@ -185,8 +197,9 @@ class SaasSubscriptionController extends Controller
             'cancel_reason' => ['required', 'string', 'max:256'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
 
+        /** @var string $tenantId */
         $subscription = $this->saasService->cancelSubscription($tenantId, $subscriptionId, $data['cancel_reason']);
 
         if ($subscription === null) {
@@ -218,8 +231,9 @@ class SaasSubscriptionController extends Controller
             'period' => ['required', 'string', 'max:32'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
 
+        /** @var string $tenantId */
         $result = $this->saasService->getUsageReport($tenantId, $subscriptionId, $data['period']);
 
         return response()->json([

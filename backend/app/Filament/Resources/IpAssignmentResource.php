@@ -190,7 +190,7 @@ class IpAssignmentResource extends Resource
                     ->icon('heroicon-o-arrow-path')
                     ->color('danger')
                     ->action(function (IpAssignmentHistory $record): void {
-                        $subscriberName = $record->subscriber?->username ?? 'unknown';
+                        $subscriberName = $record->subscriber->username ?? 'unknown';
                         Notification::make()
                             ->title('Release IP')
                             ->icon('heroicon-o-exclamation-circle')

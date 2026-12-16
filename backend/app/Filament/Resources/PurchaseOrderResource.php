@@ -6,10 +6,11 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PurchaseOrderResource\Pages;
 use App\Models\PurchaseOrder;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
-use Filament\Forms\Sections\Section;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\BulkActionGroup;
@@ -82,30 +83,30 @@ class PurchaseOrderResource extends Resource
                             ->placeholder('Optional reference number'),
 
                         TextInput::make('subtotal_bdt')
-                            ->Label('Subtotal (BDT)')
+                            ->label('Subtotal (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->required(),
 
                         TextInput::make('discount_amount_bdt')
                             ->label('Discount Amount (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->required(),
 
                         TextInput::make('vat_amount_bdt')
                             ->label('VAT Amount (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->default(0.00)
                             ->required(),
 
                         TextInput::make('total_bdt')
                             ->label('Total (BDT)')
                             ->numeric()
-                            ->decimal(2)
+                            ->step(0.01)
                             ->required(),
 
                         TextInput::make('description')
@@ -125,20 +126,17 @@ class PurchaseOrderResource extends Resource
                             ->required()
                             ->default('draft'),
 
-                        Select::make('order_date')
+                        DatePicker::make('order_date')
                             ->label('Order Date')
-                            ->date()
                             ->required()
                             ->default(now()),
 
-                        Select::make('expected_delivery_date')
+                        DatePicker::make('expected_delivery_date')
                             ->label('Expected Delivery Date')
-                            ->date()
                             ->required(),
 
-                        Select::make('received_date')
+                        DatePicker::make('received_date')
                             ->label('Received Date')
-                            ->date()
                             ->nullable(),
                     ]),
             ]);

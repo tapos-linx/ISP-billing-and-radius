@@ -241,7 +241,7 @@ class SubscriberMoveHistory extends Model
 
     public function complete(): bool
     {
-        if (! $this->isApproved() && ! $this->status === 'in_progress') {
+        if (! $this->isApproved() && $this->status !== 'in_progress') {
             return false;
         }
 
