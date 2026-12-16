@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
@@ -17,6 +18,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class PayrollResource extends Resource
 {
@@ -30,6 +32,8 @@ class PayrollResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // Strict confidentiality: only SuperAdmin, BillingAuditor, BillingClerk can view payroll data.
+        // Salaries are never exposed to technicians (NocEngineer, ResellerAgent, Reseller).
         return Gate::allows('viewAny', Payroll::class);
     }
 

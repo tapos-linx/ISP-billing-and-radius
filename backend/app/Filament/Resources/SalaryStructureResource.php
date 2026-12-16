@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
@@ -17,6 +18,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class SalaryStructureResource extends Resource
 {
@@ -30,6 +32,8 @@ class SalaryStructureResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // Strict confidentiality: only SuperAdmin, BillingAuditor, BillingClerk can view salary structures.
+        // Technicians (NocEngineer, ResellerAgent, Reseller) are strictly denied.
         return Gate::allows('viewAny', SalaryStructure::class);
     }
 
@@ -89,13 +93,13 @@ class SalaryStructureResource extends Resource
 
                 Select::make('tax_slab')
                     ->label('Tax Slab')
+                    ->required()
                     ->options([
                         'slab_1' => 'Slab 1 (Up to 20k)',
                         'slab_2' => 'Slab 2 (20k - 50k)',
                         'slab_3' => 'Slab 3 (50k - 1Lakhs)',
                         'slab_4' => 'Slab 4 (Above 1Lakhs)',
-                    ])
-                    ->required(),
+                    ]),
 
                 TextInput::make('effective_from')
                     ->label('Effective From')

@@ -92,8 +92,14 @@ The confidentiality protection operates across **three layers**:
 ## Implementation Notes
 
 - **`canViewAny()`** controls sidebar visibility in Filament
-- **`Gate::allows()`** in table/actions authorizes individual operations
-- **Policies** handle field-level and operation-level access control
+- **`Gate::allows()`** in resource authorization methods (consistent with `EmployeeLoanResource` pattern)
+- **Policies** handle field-level and operation-level access control, registered in `AppServiceProvider::registerPolicies()`
 - **Never modify** the policy logic to add technician access — the confidentiality requirement is strict
 - All 7 resources follow the existing codebase patterns (see `EmployeeResource`, `EmployeeDepartmentResource` for reference)
-- Negative test cases should be added to `backend/tests/Feature/HrmFeatureTest.php`
+- Negative test cases are in `backend/tests/Feature/HrmFeatureTest.php` (API layer)
+- Filament resource-level negative RBAC tests are in `backend/tests/Feature/Filament/HrmResourceRbacTest.php`
+
+### RbacService adjustments for P0-11
+
+- Added `employees.view` to `NocEngineer` and `ResellerAgent` role permissions so `Gate::allows('viewAny', Employee::class)` resolves correctly.
+- Safe because the `Employee` model carries **no salary/compensation fields** — salary data lives exclusively on `SalaryStructure` and `Payroll` models, which are strictly gated to `[SuperAdmin, BillingAuditor, BillingClerk]`.

@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
@@ -16,6 +17,7 @@ use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class DesignationResource extends Resource
 {
@@ -29,6 +31,9 @@ class DesignationResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // All roles with `designations.view` permission can view designations.
+        // Technicians (NocEngineer, ResellerAgent) are denied at the policy level
+        // (no `designations.view` grant) — matches RBAC matrix.
         return Gate::allows('viewAny', Designation::class);
     }
 

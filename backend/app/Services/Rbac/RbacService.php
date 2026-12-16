@@ -84,6 +84,7 @@ class RbacService
             'metrics.view',
             'config.drift_check',
             'config.push',  // Emergency config push
+            'employees.view',  // HRM: basic employee info only (no salary fields on Employee model)
             'attendance.view',
             'attendance.create',
             'attendance.update',
@@ -100,6 +101,7 @@ class RbacService
             'payments.view',
             'ip_pools.view',
             'reports.reseller',  // Reseller-specific reports
+            'employees.view',  // HRM: basic employee info only (no salary fields on Employee model)
             'attendance.view',
             'attendance.create',
             'attendance.update',

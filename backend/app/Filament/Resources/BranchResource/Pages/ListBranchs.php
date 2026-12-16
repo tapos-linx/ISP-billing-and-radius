@@ -11,11 +11,11 @@ class ListBranchs extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static string \$view = "filament.resources.branch-resource.list";
+    protected static string $view = "filament.resources.branch-resource.list";
 
-    protected static ?string \$navigationIcon = "heroicon-o-list";
-    protected static ?string \$navigationLabel = "Branchs";
-    protected static ?string \$title = "Branchs";
+    protected static ?string $navigationIcon = "heroicon-o-list";
+    protected static ?string $navigationLabel = "Branchs";
+    protected static ?string $title = "Branchs";
 
     protected function getTableQuery()
     {

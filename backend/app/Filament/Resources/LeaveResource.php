@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
@@ -18,6 +19,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class LeaveResource extends Resource
 {
@@ -31,6 +33,8 @@ class LeaveResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // All roles with `leaves.view` permission can view leave records.
+        // Salary/payroll confidentiality does not apply to leave data.
         return Gate::allows('viewAny', Leave::class);
     }
 
@@ -70,22 +74,21 @@ class LeaveResource extends Resource
                     ->displayFormat('Y-m-d'),
 
                 DatePicker::make('end_date')
-                    ->Label('End Date')
+                    ->label('End Date')
                     ->required()
                     ->displayFormat('Y-m-d')
-
                     ->afterStartDate('start_date'),
 
                 Select::make('leave_type')
                     ->label('Leave Type')
+                    ->required()
                     ->options([
                         'casual' => 'Casual Leave',
                         'sick' => 'Sick Leave',
                         'earned' => 'Earned/Annual Leave',
                         'half' => 'Half Day Leave',
                         'unpaid' => 'Unpaid Leave',
-                    ])
-                    ->required(),
+                    ]),
 
                 TextInput::make('days_requested')
                     ->label('Days Requested')

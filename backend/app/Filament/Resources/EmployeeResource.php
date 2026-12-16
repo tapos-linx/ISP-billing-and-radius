@@ -1,11 +1,11 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\EmployeeResource\Pages;
-use App\Filament\Resources\EmployeeResource\Widgets;
 use App\Models\Employee;
 use App\Models\EmployeeDepartment;
 use App\Models\Designation;
@@ -13,13 +13,16 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Filament\Resources\Resource;
+use Illuminate\Support\Facades\Gate;
 
 class EmployeeResource extends Resource
 {
@@ -33,6 +36,9 @@ class EmployeeResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // SuperAdmin, BillingAuditor, BillingClerk can view all employee data.
+        // Technicians (NocEngineer, ResellerAgent) can view basic info only —
+        // the Employee model carries no salary fields, so nothing confidential leaks.
         return Gate::allows('viewAny', Employee::class);
     }
 
@@ -187,8 +193,8 @@ class EmployeeResource extends Resource
                     ->authorize(fn (Employee $record): bool => Gate::allows('delete', $record)),
             ])
             ->bulkActions([
-                \Filament\Tables\Actions\BulkActionGroup::make([
-                    \Filament\Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

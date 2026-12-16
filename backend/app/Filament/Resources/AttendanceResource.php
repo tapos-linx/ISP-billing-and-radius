@@ -18,6 +18,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Gate;
 
 class AttendanceResource extends Resource
 {
@@ -31,6 +32,8 @@ class AttendanceResource extends Resource
 
     public static function canViewAny(): bool
     {
+        // All roles with `attendance.view` permission can view attendance records.
+        // Salary/payroll confidentiality does not apply to attendance data.
         return Gate::allows('viewAny', Attendance::class);
     }
 

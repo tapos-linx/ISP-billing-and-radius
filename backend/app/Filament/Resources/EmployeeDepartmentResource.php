@@ -1,22 +1,25 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\EmployeeDepartmentResource\Pages;
-use App\Filament\Resources\EmployeeDepartmentResource\Widgets;
 use App\Models\EmployeeDepartment;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Filament\Resources\Resource;
+use Illuminate\Support\Facades\Gate;
 
 class EmployeeDepartmentResource extends Resource
 {
@@ -75,7 +78,7 @@ class EmployeeDepartmentResource extends Resource
                     ->label('Tenant')
                     ->relationship('tenant', 'name')
                     ->searchable()
-                    ->preplock(),
+                    ->preload(),
             ]);
     }
 
@@ -120,8 +123,8 @@ class EmployeeDepartmentResource extends Resource
                     ->authorize(fn (EmployeeDepartment $record): bool => Gate::allows('delete', $record)),
             ])
             ->bulkActions([
-                \Filament\Tables\Actions\BulkActionGroup::make([
-                    \Filament\Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');
