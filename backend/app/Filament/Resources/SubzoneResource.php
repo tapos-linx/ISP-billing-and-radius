@@ -246,7 +246,6 @@ class SubzoneResource extends Resource
             'index' => Pages\ListSubzones::route('/'),
             'create' => Pages\CreateSubzone::route('/create'),
             'edit' => Pages\EditSubzone::route('/{record}/edit'),
-            'view' => Pages\ViewSubzone::route('/{record}'),
         ];
     }
 }

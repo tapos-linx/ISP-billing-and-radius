@@ -270,7 +270,6 @@ class BranchResource extends Resource
             'index' => Pages\ListBranches::route('/'),
             'create' => Pages\CreateBranch::route('/create'),
             'edit' => Pages\EditBranch::route('/{record}/edit'),
-            'view' => Pages\ViewBranch::route('/{record}'),
         ];
     }
 }

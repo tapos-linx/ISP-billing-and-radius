@@ -7,5 +7,5 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditLeave extends EditRecord
 {
-    protected static string \$resource = LeaveResource::class;
+    protected static string $resource = LeaveResource::class;
 }

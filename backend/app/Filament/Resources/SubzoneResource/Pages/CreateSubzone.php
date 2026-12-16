@@ -7,5 +7,5 @@ use Filament\Resources\Pages\CreateRecord;
 
 class CreateSubzone extends CreateRecord
 {
-    protected static string \$resource = SubzoneResource::class;
+    protected static string $resource = SubzoneResource::class;
 }

@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Casts\AsStringCast;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,17 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * P0-10: Optical Line Terminal (OLT) Model
  *
- * @property string $olt_id
- * @property int $tenant_id
- * @property string|null $vendor
- * @property string $name
- * @property string $ip_address
- * @property string $snmp_community
- * @property int $management_port
- * @property string $auth_user
- * @property string $auth_secret
- * @property string $status
- * @property Carbon $created_at
+ * snmp_community and auth_secret are encrypted at rest via Casts.
+ * They are never exposed in plain text in the UI.
  */
 class Olt extends Model
 {
@@ -33,14 +25,19 @@ class Olt extends Model
 
     protected $table = 'olts';
 
-    protected $primaryKey = 'olt_id';
+    protected $primaryKey = 'id';
 
-    public $incrementing = false;
+    public $incrementing = true;
 
-    protected $keyType = 'string';
+    protected $keyType = 'int';
 
-    public $timestamps = false;
+    public $timestamps = true;
 
+    /**
+     * Encrypted fields via Laravel Casts.
+     * These are stored encrypted in the database and decrypted transparently
+     * when accessed. Never stored or transmitted in plain text.
+     */
     protected $fillable = [
         'olt_id',
         'tenant_id',
@@ -53,15 +50,29 @@ class Olt extends Model
         'auth_secret',
         'status',
         'created_at',
+        'updated_at',
+    ];
+
+    /**
+     * Encrypted fields via Laravel Casts.
+     * These are stored encrypted in the database and decrypted transparently
+     * when accessed. Never stored or transmitted in plain text.
+     */
+    protected $casts = [
+        'snmp_community' => 'encrypted',
+        'auth_secret' => 'encrypted',
     ];
 
     protected function casts(): array
     {
-        return [
+        return array_merge(parent::casts(), [
             'tenant_id' => 'integer',
             'management_port' => 'integer',
             'created_at' => 'datetime',
-        ];
+            'updated_at' => 'datetime',
+            'snmp_community' => 'encrypted',
+            'auth_secret' => 'encrypted',
+        ]);
     }
 
     protected static function booted(): void
@@ -69,7 +80,7 @@ class Olt extends Model
         static::addGlobalScope(new TenantScope);
     }
 
-    public function onus(): HasMany
+    public function onuses(): HasMany
     {
         return $this->hasMany(Onu::class, 'olt_id', 'olt_id');
     }

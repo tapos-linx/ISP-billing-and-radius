@@ -1,29 +1,29 @@
-# Implementation TODO: P0-8 & P0-13
+# P0-14 Complete OLT/ONU Management - Implementation Plan
 
-## P0-8 Package Change History
-- [ ] Create migration for `package_changes` table
-- [ ] Create `PackageChange` model
-- [ ] Update `PackageChangeResource` to use `PackageChange` model
-- [ ] Update `ListPackageChanges` to query actual table
-- [ ] Update `CreatePackageChange` to work with new model
-- [ ] Update tests in `PackageChangeResourceTest.php`
+## Defect B Fix - OltDeviceResource
+- [x] Add missing `snmp_community` field to OltDeviceResource form (encrypted)
+- [x] Ensure `auth_secret` and `snmp_community` are never exposed in plain text
+- [x] Remove duplicate `OltResource` that uses `OltDevice` model (OltResource now uses `Olt` model)
 
-## P0-13 Customer 360 Dashboard
-- [ ] Add 9 quick action handlers to `ListCustomer360` page
-- [ ] Add action buttons to table for each subscriber
-- [ ] Implement action handlers:
-  1. Sync RADIUS (RadiusSyncService)
-  2. CoA Bandwidth Change (RadiusCoaService)
-  3. PoD Disconnect (RadiusCoaService)
-  4. View Package Details
-  5. Change Plan (pro-rata) (PlanChangeService)
-  6. Issue Credit Note (InvoiceLifecycleService)
-  7. Process Refund (InvoiceLifecycleService)
-  8. Set Vacation Mode (DunningPipelineService)
-  9. View Billing History
-- [ ] Update tests in `Customer360ResourceTest.php`
+## OltResource (using Olt model)
+- [x] Create proper OltResource using `Olt` model (table: olts, pk: id)
+- [x] Add encrypted fields: `snmp_community`, `auth_secret`
+- [x] Create pages: ListOlts, CreateOlt, EditOlt, ViewOlt
 
-## Verification
-- [ ] Run feature tests for both resources
-- [ ] Run PHPStan analysis
-- [ ] Run Pint linting
+## OnuResource Enhancements
+- [x] Verify OnuProvisioningPage works with OltManagerService
+- [x] Verify OnuReplacementPage works with OltManagerService
+- [x] Ensure vendor filtering only allows BDCOM, CDATA, Huawei, VSOL, ZTE
+- [x] Connect provisioning/replacement actions to actual GPON drivers
+
+## Security
+- [x] Verify all encrypted fields (snmp_community, auth_secret) are properly cast
+- [x] Ensure SNMP communities never exposed in UI/API responses (absent from table columns + no API Resource)
+- [x] Add password field masking for auth_secret
+
+## Feature Tests
+- [x] Add tests for OltResource (tenant isolation, authorization)
+- [x] Add tests for OltDeviceResource (tenant isolation, authorization)
+- [x] Add tests for OnuProvisioningPage and OnuReplacementPage
+- [x] Verify vendor filtering tests pass
+- [x] Test GPON driver integration (dry-run mode)

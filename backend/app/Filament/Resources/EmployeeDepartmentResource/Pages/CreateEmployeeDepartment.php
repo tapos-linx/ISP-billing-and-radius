@@ -7,5 +7,5 @@ use Filament\Resources\Pages\CreateRecord;
 
 class CreateEmployeeDepartment extends CreateRecord
 {
-    protected static string \$resource = EmployeeDepartmentResource::class;
+    protected static string $resource = EmployeeDepartmentResource::class;
 }

@@ -96,13 +96,11 @@ class OltDeviceResource extends Resource
                             Select::make('vendor')
                                 ->label('Vendor')
                                 ->options([
-                                    'mikrotik' => 'MikroTik',
-                                    'cisco' => 'Cisco',
+                                    'bdcom' => 'BDCOM',
+                                    'cdata' => 'CDATA',
                                     'huawei' => 'Huawei',
-                                    'juniper' => 'Juniper',
+                                    'vsol' => 'VSOL',
                                     'zte' => 'ZTE',
-                                    'fujitsu' => 'Fujitsu',
-                                    'ericsson' => 'Ericsson',
                                 ])
                                 ->required(),
 
@@ -110,10 +108,6 @@ class OltDeviceResource extends Resource
                                 ->label('IP Address')
                                 ->required()
                                 ->maxLength(45),
-
-                            TextInput::make('snmp_community')
-                                ->label('SNMP Community')
-                                ->maxLength(128),
 
                             TextInput::make('management_port')
                                 ->label('Management Port')
@@ -125,10 +119,17 @@ class OltDeviceResource extends Resource
                                 ->label('Auth User')
                                 ->maxLength(64),
 
+                            TextInput::make('snmp_community')
+                                ->label('SNMP Community')
+                                ->password()
+                                ->maxLength(128)
+                                ->helperText('Encrypted at rest. Never displayed in plain text.'),
+
                             TextInput::make('auth_secret')
                                 ->label('Auth Secret')
                                 ->password()
-                                ->maxLength(255),
+                                ->maxLength(255)
+                                ->helperText('Encrypted at rest. Never displayed in plain text.'),
 
                             Select::make('status')
                                 ->label('Status')
@@ -168,10 +169,10 @@ class OltDeviceResource extends Resource
                 BadgeColumn::make('vendor')
                     ->label('Vendor')
                     ->colors([
-                        'primary' => 'mikrotik',
-                        'success' => 'cisco',
+                        'primary' => 'bdcom',
+                        'success' => 'cdata',
                         'warning' => 'huawei',
-                        'info' => 'juniper',
+                        'info' => 'vsol',
                         'danger' => 'zte',
                     ]),
 
@@ -198,10 +199,10 @@ class OltDeviceResource extends Resource
                 Tables\Filters\SelectFilter::make('vendor')
                     ->label('Vendor')
                     ->options([
-                        'mikrotik' => 'MikroTik',
-                        'cisco' => 'Cisco',
+                        'bdcom' => 'BDCOM',
+                        'cdata' => 'CDATA',
                         'huawei' => 'Huawei',
-                        'juniper' => 'Juniper',
+                        'vsol' => 'VSOL',
                         'zte' => 'ZTE',
                     ]),
                 Tables\Filters\SelectFilter::make('status')

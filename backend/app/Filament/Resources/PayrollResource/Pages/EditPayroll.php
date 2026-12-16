@@ -7,5 +7,5 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditPayroll extends EditRecord
 {
-    protected static string \$resource = PayrollResource::class;
+    protected static string $resource = PayrollResource::class;
 }

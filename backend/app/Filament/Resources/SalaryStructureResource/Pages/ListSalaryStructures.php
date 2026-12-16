@@ -3,29 +3,9 @@
 namespace App\Filament\Resources\SalaryStructureResource\Pages;
 
 use App\Filament\Resources\SalaryStructureResource;
-use Filament\Pages\Page;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
+use Filament\Resources\Pages\ListRecords;
 
-class ListSalaryStructures extends Page implements HasTable
+class ListSalaryStructures extends ListRecords
 {
-    use InteractsWithTable;
-
-    protected static string \$view = "filament.resources.salarystructure-resource.list";
-
-    protected static ?string \$navigationIcon = "heroicon-o-list";
-    protected static ?string \$navigationLabel = "SalaryStructures";
-    protected static ?string \$title = "SalaryStructures";
-
-    protected function getTableQuery()
-    {
-        return SalaryStructure::query();
-    }
-
-    protected function getTableColumns(): array
-    {
-        return [
-            // Define your columns here
-        ];
-    }
+    protected static string $resource = SalaryStructureResource::class;
 }

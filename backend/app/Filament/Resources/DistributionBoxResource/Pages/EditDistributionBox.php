@@ -7,5 +7,5 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditDistributionBox extends EditRecord
 {
-    protected static string \$resource = DistributionBoxResource::class;
+    protected static string $resource = DistributionBoxResource::class;
 }

@@ -327,7 +327,6 @@ class DistributionBoxResource extends Resource
             'index' => Pages\ListDistributionBoxes::route('/'),
             'create' => Pages\CreateDistributionBox::route('/create'),
             'edit' => Pages\EditDistributionBox::route('/{record}/edit'),
-            'view' => Pages\ViewDistributionBox::route('/{record}'),
         ];
     }
 }

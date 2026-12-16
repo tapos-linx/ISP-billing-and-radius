@@ -7,5 +7,5 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditDesignation extends EditRecord
 {
-    protected static string \$resource = DesignationResource::class;
+    protected static string $resource = DesignationResource::class;
 }

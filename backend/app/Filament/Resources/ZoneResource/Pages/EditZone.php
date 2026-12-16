@@ -7,5 +7,5 @@ use Filament\Resources\Pages\EditRecord;
 
 class EditZone extends EditRecord
 {
-    protected static string \$resource = ZoneResource::class;
+    protected static string $resource = ZoneResource::class;
 }

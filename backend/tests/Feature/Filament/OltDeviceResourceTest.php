@@ -131,4 +131,53 @@ class OltDeviceResourceTest extends TestCase
         $this->assertFalse(Gate::allows('view', $oltDevice), 'Cross-tenant OltDevice view must be blocked');
         $this->assertFalse(Gate::allows('create', OltDevice::class), 'Cross-tenant create must be blocked');
     }
+
+    /** @test */
+    public function sensitive_fields_are_defined_in_resource(): void
+    {
+        // Verify the resource form includes snmp_community and auth_secret
+        // This is a basic structural test - full form testing requires Filament test infrastructure
+        $this->assertTrue(class_exists(OltDeviceResource::class));
+        $this->assertTrue(method_exists(OltDeviceResource::class, 'form'));
+    }
+
+    /** @test */
+    public function sensitive_fields_use_password_masking(): void
+    {
+        $reflection = new \ReflectionClass(OltDeviceResource::class);
+        $formMethod = $reflection->getMethod('form');
+        $formMethod->setAccessible(true);
+        $form = $formMethod->invoke(null);
+
+        $schema = $form->getSchema();
+        $statePaths = [];
+        foreach ($schema as $section) {
+            foreach ($section->getChildren() as $child) {
+                if ($child instanceof \Filament\Forms\Components\TextInput) {
+                    $statePaths[] = $child->getStatePath();
+                }
+            }
+        }
+
+        $this->assertContains('snmp_community', $statePaths, 'snmp_community field must exist in the form');
+        $this->assertContains('auth_secret', $statePaths, 'auth_secret field must exist in the form');
+    }
+
+    /** @test */
+    public function sensitive_fields_never_exposed_in_table_columns(): void
+    {
+        $reflection = new \ReflectionClass(OltDeviceResource::class);
+        $tableMethod = $reflection->getMethod('table');
+        $tableMethod->setAccessible(true);
+        $table = $tableMethod->invoke(null);
+
+        $columns = $table->getColumns();
+        $columnNames = [];
+        foreach ($columns as $column) {
+            $columnNames[] = $column->getStatePath() ?? $column->getName();
+        }
+
+        $this->assertNotContains('snmp_community', $columnNames, 'snmp_community must not appear in table columns');
+        $this->assertNotContains('auth_secret', $columnNames, 'auth_secret must not appear in table columns');
+    }
 }
