@@ -136,6 +136,16 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         return $this->role === RbacService::ROLE_BILLING_CLERK;
     }
 
+    public function hasRole(string $role): bool
+    {
+        return $this->role === $role;
+    }
+
+    public function hasAnyRole(array $roles): bool
+    {
+        return in_array($this->role, $roles, true);
+    }
+
     public function canAccess(string $permission, ?Model $resource = null): bool
     {
         return app(RbacService::class)->can($this, $permission, $resource);

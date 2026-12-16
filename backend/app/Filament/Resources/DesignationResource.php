@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
+use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\DesignationResource\Pages;
 use App\Models\Designation;
 use Filament\Forms\Components\Select;

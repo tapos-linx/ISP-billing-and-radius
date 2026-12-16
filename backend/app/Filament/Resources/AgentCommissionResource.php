@@ -176,7 +176,6 @@ class AgentCommissionResource extends Resource
         return [
             'index' => Pages\ListAgentCommissions::route('/'),
             'create' => Pages\CreateAgentCommission::route('/create'),
-            'edit' => Pages\EditAgentCommission::route('/{record}/edit'),
         ];
     }
 }

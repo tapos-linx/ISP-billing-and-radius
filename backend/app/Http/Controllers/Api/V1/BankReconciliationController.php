@@ -72,8 +72,9 @@ class BankReconciliationController extends Controller
             ], 400);
         }
 
-        // Idempotency guard: check for duplicate reference numbers
-        $existingRefs = BankStatementLine::whereIn(
+        // Idempotency guard: check for duplicate reference numbers (tenant-agnostic so the same
+        // reference cannot be imported twice under any tenant).
+        $existingRefs = BankStatementLine::withoutGlobalScopes()->whereIn(
             'reference_number',
             array_column($lines, 'reference_number')
         )->pluck('reference_number')->toArray();
@@ -115,9 +116,11 @@ class BankReconciliationController extends Controller
                 'message' => "Bank statement {$statement->statement_id} imported successfully with {$statement->lines->count()} line items.",
             ], 201);
         } catch (\Exception $e) {
+            report($e);
+
             return response()->json([
                 'success' => false,
-                'error' => 'Error during bank statement import: '.$e->getMessage(),
+                'error' => 'Error during bank statement import. Please try again later.',
             ], 500);
         }
     }

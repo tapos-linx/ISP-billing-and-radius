@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
+use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\EmployeeResource\Pages;
 use App\Filament\Resources\EmployeeResource\Widgets;
 use App\Models\Employee;
@@ -202,9 +202,9 @@ class EmployeeResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ListEmployees::route('/),
-            'create' => Pages\CreateEmployee::route('/create),
-            'edit' => Pages\EditEmployee::route('/{record}/edit),
+            'index' => Pages\ListEmployees::route('/'),
+            'create' => Pages\CreateEmployee::route('/create'),
+            'edit' => Pages\EditEmployee::route('/{record}/edit'),
         ];
     }
 }

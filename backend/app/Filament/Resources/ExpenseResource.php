@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\ExpenseResource\Pages;
 use App\Models\Expense;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -117,15 +118,13 @@ class ExpenseResource extends Resource
                             ->required()
                             ->default('cash'),
 
-                        Select::make('expense_date')
+                        DatePicker::make('expense_date')
                             ->label('Expense Date')
-                            ->date()
                             ->required()
                             ->default(now()),
 
-                        Select::make('payment_date')
+                        DatePicker::make('payment_date')
                             ->label('Payment Date')
-                            ->date()
                             ->nullable(),
 
                         Toggle::make('is_reimbursable')

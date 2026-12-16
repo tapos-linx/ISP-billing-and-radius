@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\Customer360Resource\Pages;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
+use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\EmployeeAdvanceResource\Pages;
 use App\Models\EmployeeAdvance;
 use Filament\Forms\Components\DatePicker;
