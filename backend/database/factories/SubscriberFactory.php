@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Models\Branch;
+use App\Models\DistributionBox;
 use App\Models\Subscriber;
+use App\Models\Subzone;
+use App\Models\Zone;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -50,17 +54,19 @@ class SubscriberFactory extends Factory
      */
     public function inZone(string $zoneCode, ?string $subzoneCode = null, ?string $branchCode = null, ?string $boxCode = null, int $portNumber = 1): static
     {
-        $zone = \App\Models\Zone::where('code', $zoneCode)->first();
-        $subzone = $subzoneCode ? \App\Models\Subzone::where('code', $subzoneCode)->first() : null;
-        $branch = $branchCode ? \App\Models\Branch::where('code', $branchCode)->first() : null;
-        $box = $boxCode ? \App\Models\DistributionBox::where('code', $boxCode)->first() : null;
+        $zone = Zone::where('code', $zoneCode)->first();
+        $subzone = $subzoneCode ? Subzone::where('code', $subzoneCode)->first() : null;
+        $branch = $branchCode ? Branch::where('code', $branchCode)->first() : null;
+        $box = $boxCode ? DistributionBox::where('code', $boxCode)->first() : null;
 
-        return $this->state(fn (array $attributes) use ($zone, $subzone, $branch, $box, $portNumber) => [
-            'zone_id' => $zone?->zone_id,
-            'subzone_id' => $subzone?->subzone_id,
-            'branch_id' => $branch?->branch_id,
-            'box_id' => $box?->box_id,
-            'port_number' => $portNumber,
-        ]);
+        return $this->state(function (array $attributes) use ($zone, $subzone, $branch, $box, $portNumber) {
+            return [
+                'zone_id' => $zone?->zone_id,
+                'subzone_id' => $subzone?->subzone_id,
+                'branch_id' => $branch?->branch_id,
+                'box_id' => $box?->box_id,
+                'port_number' => $portNumber,
+            ];
+        });
     }
 }

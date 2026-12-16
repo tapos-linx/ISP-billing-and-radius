@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\V1;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -12,14 +13,11 @@ use Illuminate\Foundation\Http\FormRequest;
  * Validates search parameters for multi-field customer search.
  *
  * @version 1.0
- * @package App\Http\Requests\Api\V1
  */
 class SubscriberSearchRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
-     *
-     * @return bool
      */
     public function authorize(): bool
     {
@@ -29,7 +27,7 @@ class SubscriberSearchRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
@@ -47,15 +45,13 @@ class SubscriberSearchRequest extends FormRequest
 
     /**
      * Get the error messages for the defined validation rules.
-     *
-     * @return array
      */
     public function messages(): array
     {
         return [
             'ip_address.ip' => 'The IP address must be a valid IP address.',
             'mac_address.max' => 'The MAC address may not be greater than 17 characters.',
-            'olt_id.exists' => The OLT not found.',
+            'olt_id.exists' => 'The OLT not found.',
             'zone_id.exists' => 'The zone not found.',
             'subzone_id.exists' => 'The subzone not found.',
             'branch_id.exists' => 'The branch not found.',

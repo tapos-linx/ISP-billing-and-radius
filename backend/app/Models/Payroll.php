@@ -22,7 +22,7 @@ class Payroll extends Model
         'status',
         'paid_at',
         'payment_method',
-    };
+    ];
 
     protected $casts = [
         'gross_salary' => 'decimal:2',
