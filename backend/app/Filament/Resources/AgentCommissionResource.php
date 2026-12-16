@@ -1,12 +1,11 @@
 <?php
-
 declare(strict_types=1);
-use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\AgentCommissionResource\Pages;
 use App\Models\AgentCommission;
+use Illuminate\Database\Eloquent\Model;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
@@ -27,7 +26,7 @@ class AgentCommissionResource extends Resource
 
     protected static ?string $navigationGroup = 'Human Resources';
 
-    protected static ?int $navigationSort = 12;
+    protected static ?int $navigationSort = 1;
 
     public static function canViewAny(): bool
     {
@@ -62,61 +61,48 @@ class AgentCommissionResource extends Resource
                     ->label('Agent')
                     ->relationship('agent', 'name')
                     ->searchable()
-                    ->preload()
+                    ->prepend('Select Agent')
                     ->required(),
-
-                Select::make('invoice_id')
-                    ->label('Invoice')
-                    ->relationship('invoice', 'invoice_id')
-                    ->searchable()
-                    ->placeholder('Optional - select invoice if commission is invoice-based'),
-
-                TextInput::make('commission_amount_bdt')
-                    ->label('Commission Amount (BDT)')
-                    ->numeric()
-                    ->prefix('৳')
-                    ->required()
-                    ->step('0.01'),
-
-                TextInput::make('net_payable_bdt')
-                    ->label('Net Payable (BDT)')
-                    ->numeric()
-                    ->prefix('৳')
-                    ->readonly()
-                    ->step('0.01'),
 
                 Select::make('commission_type')
                     ->label('Commission Type')
+                    ->required()
                     ->options([
-                        'percentage' => 'Percentage-based',
+                        'percentage' => 'Percentage',
                         'fixed' => 'Fixed Amount',
-                    ])
-                    ->default('percentage')
-                    ->required(),
+                    ]),
 
-                TextInput::make('commission_rate_percent')
-                    ->label('Commission Rate (%)')
+                TextInput::make('percentage')
+                    ->label('Percentage (%)')
                     ->numeric()
-                    ->default(15.00)
-                    ->step('0.01')
-                    ->placeholder('e.g., 15.00 for 15%')
-                    ->disabled(fn (string $state, ?Form $form): bool => $state === 'fixed'),
+                    ->step(0.01)
+                    ->default(0.00)
+                    ->reactive()
+                    ->visible(function (array $context): bool {
+                        return $context['data']['commission_type'] === 'percentage';
+                    }),
 
-                Select::make('status')
-                    ->label('Status')
-                    ->options([
-                        'pending' => 'Pending',
-                        'paid' => 'Paid',
-                        'reversed' => 'Reversed',
-                    ])
-                    ->default('pending')
-                    ->required(),
+                TextInput::make('fixed_amount')
+                    ->label('Fixed Amount (BDT)')
+                    ->numeric()
+                    ->step(0.01)
+                    ->default(0.00)
+                    ->reactive()
+                    ->visible(function (array $context): bool {
+                        return $context['data']['commission_type'] === 'fixed';
+                    }),
 
-                Textarea::make('description')
-                    ->label('Description')
-                    ->maxLength(256)
-                    ->rows(3)
-                    ->placeholder('Optional - commission description'),
+                TextInput::make('min_amount_bdt')
+                    ->label('Minimum Amount (BDT)')
+                    ->numeric()
+                    ->step(0.01)
+                    ->default(0.00),
+
+                TextInput::make('max_amount_bdt')
+                    ->label('Maximum Amount (BDT)')
+                    ->numeric()
+                    ->step(0.01)
+                    ->default(0.00),
             ]);
     }
 
@@ -125,95 +111,56 @@ class AgentCommissionResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('agent.name')
-                    ->label('Agent Name')
+                    ->label('Agent')
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('invoice.invoice_id')
-                    ->label('Invoice ID')
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('commission_amount_bdt')
-                    ->label('Commission Amount')
-                    ->money('BDT')
-                    ->sortable(),
-
-                TextColumn::make('net_payable_bdt')
-                    ->label('Net Payable')
-                    ->money('BDT')
-                    ->sortable(),
-
-                Select::make('commission_type')
+                TextColumn::make('commission_type')
                     ->label('Commission Type')
-                    ->options([
-                        'percentage' => 'Percentage-based',
-                        'fixed' => 'Fixed Amount',
-                    ])
                     ->sortable(),
 
-                TextColumn::make('commission_rate_percent')
-                    ->label('Rate (%)')
+                TextColumn::make('percentage')
+                    ->label('Percentage')
+                    ->numeric()
+                    ->suffix('%')
                     ->sortable(),
 
-                BadgeColumn::make('status')
-                    ->label('Status')
-                    ->colors([
-                        'primary' => 'pending',
-                        'success' => 'paid',
-                        'danger' => 'reversed',
-                    ])
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'pending' => '🟡 Pending',
-                        'paid' => '✅ Paid',
-                        'reversed' => '🟫 Reversed',
-                        default => $state,
-                    }),
+                TextColumn::make('fixed_amount')
+                    ->label('Fixed Amount')
+                    ->money('BDT')
+                    ->sortable(),
+
+                TextColumn::make('min_amount_bdt')
+                    ->label('Min Amount')
+                    ->numeric()
+                    ->sortable(),
+
+                TextColumn::make('max_amount_bdt')
+                    ->label('Max Amount')
+                    ->numeric()
+                    ->sortable(),
+
+                TextColumn::make('created_at')
+                    ->label('Created')
+                    ->dateTime('M j, Y H:i')
+                    ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('agent_id')
-                    ->label('Agent')
-                    ->relationship('agent', 'name'),
                 SelectFilter::make('commission_type')
                     ->label('Commission Type')
                     ->options([
-                        'percentage' => 'Percentage-based',
+                        'percentage' => 'Percentage',
                         'fixed' => 'Fixed Amount',
-                    ]),
-                SelectFilter::make('status')
-                    ->label('Status')
-                    ->options([
-                        'pending' => 'Pending',
-                        'paid' => 'Paid',
-                        'reversed' => 'Reversed',
                     ]),
             ])
             ->actions([
-                Action::make('view')
-                    ->icon('heroicon-o-eye')
-                    ->color('primary')
-                    ->action(function (AgentCommission $record): void {
-                        Notification::make()
-                            ->title('Commission Details')
-                            ->body("Agent: {$record->agent->name}\nInvoice: ".(($record->invoice?->invoice_id) ?? 'N/A')."\nAmount: {$record->commission_amount_bdt} BDT\nStatus: {$record->status}")
-                            ->info()
-                            ->send();
-                    }),
-
-                Action::make('mark-as-paid')
-                    ->icon('heroicon-o-check-circle')
-                    ->color('success')
-                    ->action(function (AgentCommission $record): void {
-                        Notification::make()
-                            ->title('Commission Marked Paid')
-                            ->body("Commission of {$record->commission_amount_bdt} BDT for {$record->agent->name} marked as paid")
-                            ->success()
-                            ->send();
-                    }),
+                Tables\Actions\ViewAction::make(),
+                Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteBulkAction::make(),
             ])
             ->bulkActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

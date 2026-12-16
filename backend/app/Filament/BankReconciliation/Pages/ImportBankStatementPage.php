@@ -54,11 +54,11 @@ class ImportBankStatementPage extends Page
                     ->reactive()
                     ->afterStateUpdated(function (?string $state, Form $form): void {
                         if ($state === 'cash') {
-                            $form->fill(['format_selector' => 'cash_ledger']);
+                            $form->fill(['import_format' => 'cash_ledger']);
                         } elseif ($state === 'reseller') {
-                            $form->fill(['format_selector' => 'reseller_csv']);
+                            $form->fill(['import_format' => 'reseller_csv']);
                         } else {
-                            $form->fill(['format_selector' => 'standard_csv']);
+                            $form->fill(['import_format' => 'standard_csv']);
                         }
                     }),
 
@@ -67,8 +67,8 @@ class ImportBankStatementPage extends Page
                     ->acceptedFileTypes(['text/csv', 'text/plain', '.csv'])
                     ->maxSize(10240), // 10MB
 
-                Select::make('format_selector')
-                    ->label('CSV Format')
+                Select::make('import_format')
+                    ->label('Import Format')
                     ->options([
                         'standard_csv' => 'Standard CSV (date,reference_number,amount_bdt,description)',
                         'bkash_csv' => 'bKash CSV Format',
@@ -78,13 +78,7 @@ class ImportBankStatementPage extends Page
                         'reseller_csv' => 'Reseller CSV Format',
                     ])
                     ->default('standard_csv')
-                    ->reactive()
-                    ->afterStateUpdated(function (?string $state, Form $form): void {
-                        // Validate CSV when format changes
-                        if ($state && $form->getState()['csv_file']) {
-                            $this->validateAndImport($form->getState());
-                        }
-                    }),
+                    ->disabled(),
 
                 TextInput::make('tenant_id')
                     ->label('Tenant ID')
@@ -159,7 +153,7 @@ class ImportBankStatementPage extends Page
 
                         $gateway = $state['gateway'] ?? 'bank_transfer';
                         $file = $state['csv_file'] ?? null;
-                        $format = $state['format_selector'] ?? 'standard_csv';
+                        $format = $state['import_format'] ?? 'standard_csv';
                         $tenantId = $state['tenant_id'] ?? 1;
 
                         if (! $file) {
@@ -208,9 +202,12 @@ class ImportBankStatementPage extends Page
 
                             $this->importedStatementId = $statement->statement_id;
 
+                            $totalLines = $statement->lines->count();
+                            $reconciledLines = $statement->lines->where('match_status', 'reconciled')->count();
+
                             Notification::make()
                                 ->title('Import Successful')
-                                ->body("Bank statement {$statement->statement_id} imported with {$statement->lines->count()} line items.")
+                                ->body("{$totalLines} line(s) imported. {$reconciledLines} reconciled automatically.")
                                 ->success()
                                 ->send();
                         } catch (\Exception $e) {

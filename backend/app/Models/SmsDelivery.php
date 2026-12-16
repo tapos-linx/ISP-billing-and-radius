@@ -41,6 +41,7 @@ class SmsDelivery extends Model
         'delivered_at',
         'error_message',
         'batch_id',
+        'template_id',
     ];
 
     protected $casts = [
@@ -49,6 +50,7 @@ class SmsDelivery extends Model
         'max_attempts' => 'integer',
         'sent_at' => 'datetime',
         'delivered_at' => 'datetime',
+        'template_id' => 'string',
     ];
 
     /**

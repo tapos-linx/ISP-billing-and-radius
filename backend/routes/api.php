@@ -34,6 +34,12 @@ use App\Http\Controllers\Api\V1\NetworkOperationsController;
 use App\Http\Controllers\Api\V1\PayrollController;
 use App\Http\Controllers\Api\V1\SalaryStructureController;
 use App\Http\Controllers\Api\V1\SipSignalingController;
+use App\Http\Controllers\Api\V1\BrandingController;
+use App\Http\Controllers\Api\V1\ImportController;
+use App\Http\Controllers\Api\V1\NetworkSyncController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\RegionController;
+use App\Http\Controllers\Api\V1\SmsSendController;
 use App\Http\Controllers\Api\V1\SslCommerzWebhookController;
 use App\Http\Controllers\Api\V1\SubscriberController;
 use App\Http\Controllers\Api\V1\SubscriberSearchController;
@@ -579,4 +585,59 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
     // Public support bot WhatsApp webhook
     Route::match(['get', 'post'], '/support/bot/webhook', [SupportBotController::class, 'whatsappWebhook'])->middleware('throttle:public-webhook');
+
+    // Phase 2: SMS Delivery Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('sms')->group(function (): void {
+        Route::post('/send', [SmsSendController::class, 'send'])->middleware('permission:subscribers.view');
+        Route::get('/status/{smsDeliveryId}', [SmsSendController::class, 'status'])->middleware('permission:subscribers.view');
+        Route::post('/retry/{smsDeliveryId}', [SmsSendController::class, 'retry'])->middleware('permission:subscribers.view');
+        Route::get('/failed', [SmsSendController::class, 'failed'])->middleware('permission:subscribers.view');
+    });
+
+    // Phase 3: Notification Management Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('notifications')->group(function (): void {
+        Route::get('/templates', [NotificationController::class, 'templatesIndex'])->middleware('permission:subscribers.view');
+        Route::post('/templates', [NotificationController::class, 'templatesStore'])->middleware('permission:subscribers.view');
+        Route::delete('/templates/{channel}/{code}', [NotificationController::class, 'templatesDestroy'])->middleware('permission:subscribers.view');
+        Route::get('/preferences/{subscriberId}', [NotificationController::class, 'preferencesIndex'])->middleware('permission:subscribers.view');
+        Route::post('/preferences', [NotificationController::class, 'preferencesStore'])->middleware('permission:subscribers.view');
+        Route::get('/preferences/{subscriberId}/channels', [NotificationController::class, 'availableChannels'])->middleware('permission:subscribers.view');
+    });
+
+    // Phase 4: Network Sync History & Retry Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/sync')->group(function (): void {
+        Route::get('/', [NetworkSyncController::class, 'index'])->middleware('permission:nas.view');
+        Route::post('/', [NetworkSyncController::class, 'store'])->middleware('permission:nas.manage');
+        Route::get('/{syncId}', [NetworkSyncController::class, 'show'])->middleware('permission:nas.view');
+        Route::post('/{syncId}/retry', [NetworkSyncController::class, 'retry'])->middleware('permission:nas.manage');
+        Route::get('/statistics', [NetworkSyncController::class, 'statistics'])->middleware('permission:nas.view');
+        Route::get('/retryable', [NetworkSyncController::class, 'retryable'])->middleware('permission:nas.view');
+    });
+
+    // Phase 5: Bulk Subscriber Import Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('subscribers/import')->group(function (): void {
+        Route::post('/', [ImportController::class, 'store'])->middleware('permission:subscribers.create');
+        Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
+        Route::get('/', [ImportController::class, 'index'])->middleware('permission:subscribers.view');
+    });
+
+    // Phase 6: Reseller Profitability & Commission Report Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('reseller')->group(function (): void {
+        Route::get('/profitability/{walletId}', [CommercialAndResellerController::class, 'getResellerProfitability'])->middleware('permission:reports.reseller');
+        Route::get('/profitability/{walletId}/commission-by-subscriber', [CommercialAndResellerController::class, 'getResellerCommissionBySubscriber'])->middleware('permission:reports.reseller');
+        Route::get('/profitability/{walletId}/monthly-trend', [CommercialAndResellerController::class, 'getResellerMonthlyTrend'])->middleware('permission:reports.reseller');
+        Route::get('/profitability/all', [CommercialAndResellerController::class, 'getAllResellerProfitability'])->middleware('permission:reports.reseller');
+    });
+
+    // Phase 7: White-label Branding Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('branding')->group(function (): void {
+        Route::get('/', [BrandingController::class, 'show'])->middleware('permission:subscribers.view');
+        Route::put('/', [BrandingController::class, 'update'])->middleware('permission:subscribers.view');
+    });
+
+    // Phase 9: Multi-region Visibility Routes — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('regions')->group(function (): void {
+        Route::get('/', [RegionController::class, 'index'])->middleware('permission:subscribers.view');
+        Route::get('/{code}', [RegionController::class, 'show'])->middleware('permission:subscribers.view');
+    });
 });

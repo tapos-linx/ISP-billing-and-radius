@@ -1,7 +1,6 @@
 <?php
 
 declare(strict_types=1);
-use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
@@ -9,7 +8,6 @@ use App\Filament\Resources\AttendanceResource\Pages;
 use App\Models\Attendance;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
@@ -24,11 +22,11 @@ class AttendanceResource extends Resource
 {
     protected static ?string $model = Attendance::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-clock';
+    protected static ?string $navigationIcon = 'heroicon-o-calendar';
 
-    protected static ?string $navigationGroup = 'Human Resources';
+    protected static ?string $navigationGroup = 'Operations';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 1;
 
     public static function canViewAny(): bool
     {
@@ -59,41 +57,29 @@ class AttendanceResource extends Resource
     {
         return $form
             ->schema([
-                Select::make('employee_id')
-                    ->label('Employee')
-                    ->relationship('employee', 'employee_id')
-                    ->searchable()
-                    ->preload(),
-
                 DatePicker::make('date')
                     ->label('Date')
                     ->required()
                     ->displayFormat('Y-m-d'),
 
-                TextInput::make('check_in')
-                    ->label('Check In')
+                Select::make('type')
+                    ->label('Type')
                     ->required()
-                    ->maxLength(32),
-
-                TextInput::make('check_out')
-                    ->label('Check Out')
-                    ->maxLength(32),
-
-                Select::make('status')
-                    ->label('Status')
                     ->options([
                         'present' => 'Present',
                         'absent' => 'Absent',
                         'late' => 'Late',
                         'half_day' => 'Half Day',
-                    ])
-                    ->default('present')
-                    ->required(),
+                    ]),
 
-                TextInput::make('notes')
-                    ->label('Notes')
-                    ->maxLength(512)
-                    ->nullable(),
+                Select::make('status')
+                    ->label('Status')
+                    ->required()
+                    ->options([
+                        'active' => 'Active',
+                        'excused' => 'Excused',
+                    ])
+                    ->default('active'),
             ]);
     }
 
@@ -101,54 +87,35 @@ class AttendanceResource extends Resource
     {
         return $table
             ->columns([
-                TextColumn::make('employee.employee_id')
-                    ->label('Employee ID')
-                    ->searchable()
-                    ->sortable(),
-
                 TextColumn::make('date')
                     ->label('Date')
-                    ->date('M j, Y')
+                    ->date('M d, Y')
                     ->sortable(),
 
-                BadgeColumn::make('status')
+                TextColumn::make('type')
+                    ->label('Type')
+                    ->sortable(),
+
+                TextColumn::make('status')
                     ->label('Status')
-                    ->colors([
-                        'success' => 'present',
-                        'warning' => 'late',
-                        'info' => 'half_day',
-                        'danger' => 'absent',
-                    ])
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'present' => '🟢 Present',
-                        'absent' => '🔴 Absent',
-                        'late' => '🟡 Late',
-                        'half_day' => '🟤 Half Day',
-                        default => $state,
+                    ->badge()
+                    ->color(function (string $state): string {
+                        return match ($state) {
+                            'active' => 'success',
+                            'excused' => 'primary',
+                            default => 'primary',
+                        };
                     })
                     ->sortable(),
 
-                TextColumn::make('check_in')
-                    ->label('Check In')
-                    ->time('H:i')
-                    ->sortable(),
-
-                TextColumn::make('check_out')
-                    ->label('Check Out')
-                    ->time('H:i')
-                    ->sortable(),
-
-                TextColumn::make('notes')
-                    ->label('Notes')
-                    ->limit(50)
+                TextColumn::make('created_at')
+                    ->label('Created')
+                    ->dateTime('M j, Y H:i')
                     ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('employee_id')
-                    ->label('Employee')
-                    ->relationship('employee', 'employee_id'),
-                SelectFilter::make('status')
-                    ->label('Status')
+                SelectFilter::make('type')
+                    ->label('Type')
                     ->options([
                         'present' => 'Present',
                         'absent' => 'Absent',
@@ -157,19 +124,13 @@ class AttendanceResource extends Resource
                     ]),
             ])
             ->actions([
-                Action::make('edit')
-                    ->icon('heroicon-o-pencil')
-                    ->color('primary')
-                    ->authorize(fn (Attendance $record): bool => Gate::allows('update', $record)),
-
-                Action::make('delete')
-                    ->icon('heroicon-o-trash')
-                    ->color('danger')
-                    ->authorize(fn (Attendance $record): bool => Gate::allows('delete', $record)),
+                Tables\Actions\ViewAction::make(),
+                Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteBulkAction::make(),
             ])
             ->bulkActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

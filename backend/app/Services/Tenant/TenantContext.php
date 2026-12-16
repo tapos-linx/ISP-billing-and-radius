@@ -15,6 +15,8 @@ class TenantContext
 {
     private ?int $tenantId = null;
 
+    private ?int $regionId = null;
+
     private bool $isSuperAdmin = false;
 
     public function setTenantId(?int $tenantId): void
@@ -26,6 +28,16 @@ class TenantContext
     public function getTenantId(): ?int
     {
         return $this->tenantId;
+    }
+
+    public function setRegionId(?int $regionId): void
+    {
+        $this->regionId = $regionId;
+    }
+
+    public function getRegionId(): ?int
+    {
+        return $this->regionId;
     }
 
     /**

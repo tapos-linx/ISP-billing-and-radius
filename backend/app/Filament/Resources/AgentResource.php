@@ -1,12 +1,11 @@
 <?php
-
 declare(strict_types=1);
-use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\AgentResource\Pages;
 use App\Models\Agent;
+use Illuminate\Database\Eloquent\Model;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
@@ -23,11 +22,11 @@ class AgentResource extends Resource
 {
     protected static ?string $model = Agent::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-user-group';
+    protected static ?string $navigationIcon = 'heroicon-o-user';
 
     protected static ?string $navigationGroup = 'Human Resources';
 
-    protected static ?int $navigationSort = 11;
+    protected static ?int $navigationSort = 0;
 
     public static function canViewAny(): bool
     {
@@ -63,45 +62,34 @@ class AgentResource extends Resource
                     ->required()
                     ->maxLength(191),
 
-                TextInput::make('code')
-                    ->label('Agent Code')
-                    ->required()
-                    ->maxLength(32)
-                    ->unique(ignoreRecord: true),
+                TextInput::make('email')
+                    ->label('Email')
+                    ->email()
+                    ->maxLength(191),
 
-                Select::make('employee_id')
-                    ->label('Related Employee')
-                    ->relationship('employee', 'user.name')
-                    ->searchable()
-                    ->preload()
-                    ->nullable(),
+                Select::make('role')
+                    ->label('Role')
+                    ->options([
+                        'super_admin' => 'Super Admin',
+                        'admin' => 'Admin',
+                        'billing' => 'Billing',
+                        'noc' => 'NOC',
+                        'reseller' => 'Reseller Agent',
+                    ])
+                    ->required(),
 
-                TextInput::make('commission_rate_percent')
-                    ->label('Commission Rate (%)')
-                    ->numeric()
-                    ->default(15.00)
-                    ->step('0.01')
-                    ->placeholder('e.g., 15.00 for 15%'),
+                TextInput::make('phone')
+                    ->label('Phone')
+                    ->maxLength(64),
 
                 Select::make('status')
                     ->label('Status')
+                    ->required()
                     ->options([
                         'active' => 'Active',
-                        'inactive' => 'Inactive',
                         'suspended' => 'Suspended',
                     ])
-                    ->default('active')
-                    ->required(),
-
-                TextInput::make('contact_info')
-                    ->label('Contact Info')
-                    ->maxLength(256)
-                    ->placeholder('Phone/Email'),
-
-                TextInput::make('address')
-                    ->label('Address')
-                    ->maxLength(256)
-                    ->placeholder('Agent address'),
+                    ->default('active'),
             ]);
     }
 
@@ -114,71 +102,50 @@ class AgentResource extends Resource
                     ->searchable()
                     ->sortable(),
 
-                TextColumn::make('code')
-                    ->label('Agent Code')
-                    ->sortable()
-                    ->copyable(),
-
-                TextColumn::make('employee.user.name')
-                    ->label('Related Employee')
-                    ->searchable()
+                TextColumn::make('email')
+                    ->label('Email')
                     ->sortable(),
 
-                TextColumn::make('commission_rate_percent')
-                    ->label('Commission Rate (%)')
+                TextColumn::make('role')
+                    ->label('Role')
                     ->sortable(),
 
-                BadgeColumn::make('status')
+                TextColumn::make('status')
                     ->label('Status')
-                    ->colors([
-                        'success' => 'active',
-                        'warning' => 'inactive',
-                        'danger' => 'suspended',
-                    ])
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'active' => '🟢 Active',
-                        'inactive' => '🔴 Inactive',
-                        'suspended' => '🟠 Suspended',
-                        default => $state,
-                    }),
+                    ->badge()
+                    ->color(function (string $state): string {
+                        return match ($state) {
+                            'active' => 'success',
+                            'suspended' => 'danger',
+                            default => 'primary',
+                        };
+                    })
+                    ->sortable(),
+
+                TextColumn::make('created_at')
+                    ->label('Created')
+                    ->dateTime('M j, Y H:i')
+                    ->sortable(),
             ])
             ->filters([
-                SelectFilter::make('employee_id')
-                    ->label('Related Employee')
-                    ->relationship('employee', 'user.name'),
-                SelectFilter::make('status')
-                    ->label('Status')
+                SelectFilter::make('role')
+                    ->label('Role')
                     ->options([
-                        'active' => 'Active',
-                        'inactive' => 'Inactive',
-                        'suspended' => 'Suspended',
+                        'super_admin' => 'Super Admin',
+                        'admin' => 'Admin',
+                        'billing' => 'Billing',
+                        'noc' => 'NOC',
+                        'reseller' => 'Reseller Agent',
                     ]),
             ])
             ->actions([
-                Action::make('view')
-                    ->icon('heroicon-o-eye')
-                    ->color('primary')
-                    ->action(function (Agent $record): void {
-                        Notification::make()
-                            ->title('Agent Details')
-                            ->body("Name: {$record->name}\nCode: {$record->code}\nEmployee: ".(($record->employee?->user->name) ?? 'None')."\nCommission: {$record->commission_rate_percent}%")
-                            ->info()
-                            ->send();
-                    }),
-
-                Action::make('edit')
-                    ->icon('heroicon-o-pencil')
-                    ->color('primary')
-                    ->authorize(fn (Agent $record): bool => Gate::allows('update', $record)),
-
-                Action::make('delete')
-                    ->icon('heroicon-o-trash')
-                    ->color('danger')
-                    ->authorize(fn (Agent $record): bool => Gate::allows('delete', $record)),
+                Tables\Actions\ViewAction::make(),
+                Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteBulkAction::make(),
             ])
             ->bulkActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

@@ -10,6 +10,7 @@ use App\Services\Compliance\EkycVerificationService;
 use App\Services\Crm\LeadManagementService;
 use App\Services\Hotspot\CaptivePortalBuilderService;
 use App\Services\Rbac\RbacService;
+use App\Services\Reseller\ProfitabilityService;
 use App\Services\Reseller\ResellerWalletService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +28,7 @@ class CommercialAndResellerController extends Controller
         protected LeadManagementService $leadService,
         protected EkycVerificationService $ekycService,
         protected ResellerWalletService $resellerService,
+        protected ProfitabilityService $profitabilityService,
         protected SelfSignupService $signupService,
         protected CaptivePortalBuilderService $portalService,
         protected TenantContext $tenantContext,
@@ -302,5 +304,58 @@ class CommercialAndResellerController extends Controller
         );
 
         return response()->json($result, ($result['authorized'] ?? false) ? 200 : 401);
+    }
+
+    // --- P1-6: Reseller Profitability & Commission Reports ---
+
+    public function getResellerProfitability(string $walletId): JsonResponse
+    {
+        $from = request('from') ? \Carbon\Carbon::parse(request('from')) : null;
+        $to = request('to') ? \Carbon\Carbon::parse(request('to')) : null;
+
+        $summary = $this->profitabilityService->getProfitabilitySummary($walletId, $from, $to);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $summary,
+        ]);
+    }
+
+    public function getResellerCommissionBySubscriber(string $walletId): JsonResponse
+    {
+        $from = request('from') ? \Carbon\Carbon::parse(request('from')) : null;
+        $to = request('to') ? \Carbon\Carbon::parse(request('to')) : null;
+
+        $breakdown = $this->profitabilityService->getCommissionBySubscriber($walletId, $from, $to);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $breakdown,
+        ]);
+    }
+
+    public function getResellerMonthlyTrend(string $walletId): JsonResponse
+    {
+        $months = (int) request('months', 6);
+
+        $trend = $this->profitabilityService->getMonthlyTrend($walletId, $months);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $trend,
+        ]);
+    }
+
+    public function getAllResellerProfitability(): JsonResponse
+    {
+        $from = request('from') ? \Carbon\Carbon::parse(request('from')) : null;
+        $to = request('to') ? \Carbon\Carbon::parse(request('to')) : null;
+
+        $all = $this->profitabilityService->getAllResellerProfitability($from, $to);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $all,
+        ]);
     }
 }

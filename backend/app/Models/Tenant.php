@@ -22,6 +22,9 @@ class Tenant extends Model
         'slug',
         'type',
         'status',
+        'region_id',
+        'region_code',
+        'timezone',
         'ip_pool_cidr',
         'bandwidth_quota_mbps',
         'contact_email',
@@ -32,9 +35,18 @@ class Tenant extends Model
     {
         return [
             'bandwidth_quota_mbps' => 'integer',
+            'region_id' => 'integer',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The region this tenant belongs to.
+     */
+    public function region()
+    {
+        return $this->belongsTo(Region::class, 'region_id');
     }
 
     public function users(): HasMany
