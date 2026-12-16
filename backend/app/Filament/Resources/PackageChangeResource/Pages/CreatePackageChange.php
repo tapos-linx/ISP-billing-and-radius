@@ -6,6 +6,7 @@ namespace App\Filament\Resources\PackageChangeResource\Pages;
 
 use App\Filament\Resources\PackageChangeResource;
 use App\Models\PackageChange;
+use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Billing\PlanChangeService;
 use Filament\Notifications\Notification;
@@ -20,14 +21,14 @@ class CreatePackageChange extends CreateRecord
         // Pre-calculate pro-rata for immediate changes so the charge is visible
         // before the record is persisted.
         if (($data['change_type'] ?? '') === 'immediate') {
-            $subscriber = \App\Models\Subscriber::find($data['subscriber_id'] ?? null);
+            $subscriber = Subscriber::find($data['subscriber_id'] ?? null);
             $newTariffId = (int) ($data['new_tariff_id'] ?? 0);
 
             if ($subscriber && $newTariffId > 0) {
                 $tariff = Tariff::find($newTariffId);
 
                 if ($tariff) {
-                    /** @var \App\Services\Billing\PlanChangeService $planChangeService */
+                    /** @var PlanChangeService $planChangeService */
                     $planChangeService = app(PlanChangeService::class);
                     $calc = $planChangeService->calculateProRata($subscriber, $tariff);
 
@@ -102,7 +103,7 @@ class CreatePackageChange extends CreateRecord
             return;
         }
 
-        /** @var \App\Services\Billing\PlanChangeService $planChangeService */
+        /** @var PlanChangeService $planChangeService */
         $planChangeService = app(PlanChangeService::class);
 
         $calc = $planChangeService->calculateProRata($subscriber, $tariff);

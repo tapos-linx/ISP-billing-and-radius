@@ -20,15 +20,15 @@ class EmployeePolicy
     public function view($user, Employee $employee)
     {
         // Technicians can view employee basic info but NOT salary-related fields
-        if (!RbacService::can($user, 'employees.view')) {
+        if (! RbacService::can($user, 'employees.view')) {
             return false;
         }
 
         // Check if user can access salary data - only SuperAdmin and BillingAuditor/BillingClerk
         $role = RbacService::normalizeRole($user->role);
         $allowedRoles = [RbacService::ROLE_SUPER_ADMIN, RbacService::ROLE_BILLING_AUDITOR, RbacService::ROLE_BILLING_CLERK];
-        
-        if (!in_array($role, $allowedRoles)) {
+
+        if (! in_array($role, $allowedRoles)) {
             // Remove salary-related data from the response for non-salary-allowed roles
             // This is handled at the resource level by not showing salary fields
         }
@@ -45,7 +45,7 @@ class EmployeePolicy
     {
         // Only allow updating non-sensitive fields for non-admin roles
         // Salary structure updates require BillingAuditor/BillingClerk/SuperAdmin
-        if (!RbacService::can($user, 'employees.update')) {
+        if (! RbacService::can($user, 'employees.update')) {
             return false;
         }
 

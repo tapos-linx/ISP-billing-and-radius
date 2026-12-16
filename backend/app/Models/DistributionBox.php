@@ -6,6 +6,8 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,12 +34,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property float|null $longitude
  * @property string|null $notes
  * @property array|null $metadata
- * @property \Carbon\Carbon $created_at
- * @property \Carbon\Carbon $updated_at
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
  * @property-read Branch $branch
  * @property-read Subzone $subzone
  * @property-read Zone $zone
- * @property-read \Illuminate\Database\Eloquent\Collection<int, Subscriber> $subscribers
+ * @property-read Collection<int, Subscriber> $subscribers
  */
 class DistributionBox extends Model
 {
@@ -132,6 +134,7 @@ class DistributionBox extends Model
         if ($this->total_ports === 0) {
             return 0.0;
         }
+
         return round(($this->used_ports / $this->total_ports) * 100, 2);
     }
 
@@ -187,6 +190,7 @@ class DistributionBox extends Model
         }
 
         $this->increment('reserved_ports', $count);
+
         return true;
     }
 
@@ -194,6 +198,7 @@ class DistributionBox extends Model
     {
         $newReserved = max(0, $this->reserved_ports - $count);
         $this->update(['reserved_ports' => $newReserved]);
+
         return true;
     }
 }

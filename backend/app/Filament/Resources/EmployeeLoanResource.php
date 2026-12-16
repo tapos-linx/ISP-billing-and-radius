@@ -6,28 +6,29 @@ use Illuminate\Database\Eloquent\Model;
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\EmployeeLoanResource\Pages;
-use App\Filament\Resources\EmployeeLoanResource\Widgets;
 use App\Models\EmployeeLoan;
-use App\Models\Employee;
-use Filament\Forms\Components\Select;
-use Filament\Resources\Resource;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 
 class EmployeeLoanResource extends Resource
 {
     protected static ?string $model = EmployeeLoan::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-money-bill-wave';
+
     protected static ?string $navigationGroup = 'Human Resources';
+
     protected static ?int $navigationSort = 9;
 
     public static function canViewAny(): bool
@@ -190,8 +191,8 @@ class EmployeeLoanResource extends Resource
                     }),
             ])
             ->bulkActions([
-                \Filament\Tables\Actions\BulkActionGroup::make([
-                    \Filament\Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

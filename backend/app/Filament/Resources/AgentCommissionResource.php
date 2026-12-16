@@ -6,27 +6,27 @@ use Illuminate\Database\Eloquent\Model;
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\AgentCommissionResource\Pages;
-use App\Filament\Resources\AgentCommissionResource\Widgets;
 use App\Models\AgentCommission;
-use App\Models\Agent;
-use App\Models\Invoice;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Filament\Resources\Resource;
 
 class AgentCommissionResource extends Resource
 {
     protected static ?string $model = AgentCommission::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-percent';
+
     protected static ?string $navigationGroup = 'Human Resources';
+
     protected static ?int $navigationSort = 12;
 
     public static function canViewAny(): bool
@@ -100,7 +100,7 @@ class AgentCommissionResource extends Resource
                     ->default(15.00)
                     ->step('0.01')
                     ->placeholder('e.g., 15.00 for 15%')
-                    ->disabled(fn (string $state, ?form $form): bool => $state === 'fixed'),
+                    ->disabled(fn (string $state, ?Form $form): bool => $state === 'fixed'),
 
                 Select::make('status')
                     ->label('Status')
@@ -212,8 +212,8 @@ class AgentCommissionResource extends Resource
                     }),
             ])
             ->bulkActions([
-                \Filament\Tables\Actions\BulkActionGroup::make([
-                    \Filament\Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

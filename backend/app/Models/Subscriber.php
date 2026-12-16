@@ -158,6 +158,7 @@ class Subscriber extends Model
                 $parts[] = "Port {$this->port_number}";
             }
         }
+
         return implode(' > ', $parts) ?: 'Unassigned';
     }
 

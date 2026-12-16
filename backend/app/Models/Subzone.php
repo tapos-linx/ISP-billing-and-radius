@@ -6,6 +6,9 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,11 +30,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property float|null $latitude
  * @property float|null $longitude
  * @property array|null $metadata
- * @property \Carbon\Carbon $created_at
- * @property \Carbon\Carbon $updated_at
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
  * @property-read Zone $zone
- * @property-read \Illuminate\Database\Eloquent\Collection<int, Branch> $branches
- * @property-read \Illuminate\Database\Eloquent\Collection<int, Subscriber> $subscribers
+ * @property-read Collection<int, Branch> $branches
+ * @property-read Collection<int, Subscriber> $subscribers
  */
 class Subzone extends Model
 {
@@ -119,7 +122,7 @@ class Subzone extends Model
 
     public function getAvailablePortsAttribute(): int
     {
-        return $this->distributionBoxes()->sum(\Illuminate\Database\Eloquent\Builder::raw('total_ports - used_ports - reserved_ports'));
+        return $this->distributionBoxes()->sum(Builder::raw('total_ports - used_ports - reserved_ports'));
     }
 
     public function getUtilizationPercentageAttribute(): float
@@ -128,6 +131,7 @@ class Subzone extends Model
         if ($total === 0) {
             return 0.0;
         }
+
         return round(($this->used_ports / $total) * 100, 2);
     }
 }

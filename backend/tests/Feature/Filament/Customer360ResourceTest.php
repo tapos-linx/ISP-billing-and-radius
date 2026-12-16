@@ -116,7 +116,7 @@ class Customer360ResourceTest extends TestCase
 
     public function test_list_customer_360_exposes_nine_quick_actions(): void
     {
-        $page = new ListCustomer360();
+        $page = new ListCustomer360;
         $actions = $page->getTableActions();
 
         $this->assertCount(9, $actions, 'Customer 360 must expose exactly 9 quick actions');

@@ -9,6 +9,9 @@ use App\Models\Agent;
 use App\Models\AgentCommission;
 use App\Models\Employee;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
+use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
@@ -339,9 +342,9 @@ class AgentCommissionResourceTest extends TestCase
         $agent = $this->createAgent($employee);
 
         // Ensure ledger accounts exist
-        $gatewayExpenseAccount = \App\Models\LedgerAccount::where('code', '5100')->first();
+        $gatewayExpenseAccount = LedgerAccount::where('code', '5100')->first();
         $this->assertNotNull($gatewayExpenseAccount, 'Gateway Expense (5100) must exist');
-        $arAccount = \App\Models\LedgerAccount::where('code', '1100')->first();
+        $arAccount = LedgerAccount::where('code', '1100')->first();
         $this->assertNotNull($arAccount, 'Accounts Receivable (1100) must exist');
 
         // Create commission via resource (simulating the controller's store action)
@@ -372,13 +375,13 @@ class AgentCommissionResourceTest extends TestCase
         $this->assertNotNull($journalId, 'Journal entry should be created');
 
         // Verify journal entry exists and is balanced
-        $journal = \App\Models\JournalEntry::where('journal_entry_id', $journalId)->first();
+        $journal = JournalEntry::where('journal_entry_id', $journalId)->first();
         $this->assertNotNull($journal, 'Journal entry should exist');
         $this->assertEquals('agent_commission', $journal->reference_type);
         $this->assertEquals((string) $commission->id, $journal->reference_id);
 
         // Verify ledger entries
-        $entries = \App\Models\LedgerEntry::where('journal_entry_id', $journalId)->get();
+        $entries = LedgerEntry::where('journal_entry_id', $journalId)->get();
         $this->assertEquals(2, $entries->count(), 'Should have exactly 2 ledger entries (DR + CR)');
 
         $debitEntry = $entries->where('debit_bdt', '>', 0)->first();
@@ -390,8 +393,8 @@ class AgentCommissionResourceTest extends TestCase
         $this->assertEquals((float) $commission->commission_amount_bdt, (float) $creditEntry->credit_bdt, 'Credit amount should match commission amount');
 
         // Verify accounts
-        $debitAccount = \App\Models\LedgerAccount::find($debitEntry->account_id);
-        $creditAccount = \App\Models\LedgerAccount::find($creditEntry->account_id);
+        $debitAccount = LedgerAccount::find($debitEntry->account_id);
+        $creditAccount = LedgerAccount::find($creditEntry->account_id);
         $this->assertEquals('5100', $debitAccount->code, 'Debit should be to Gateway Expense');
         $this->assertEquals('1100', $creditAccount->code, 'Credit should be to Accounts Receivable');
 
@@ -434,11 +437,11 @@ class AgentCommissionResourceTest extends TestCase
         $this->assertNotNull($journalId, 'Journal entry should be created');
 
         // Verify journal entry
-        $journal = \App\Models\JournalEntry::where('journal_entry_id', $journalId)->first();
+        $journal = JournalEntry::where('journal_entry_id', $journalId)->first();
         $this->assertNotNull($journal, 'Journal entry should exist');
 
         // Verify ledger entries
-        $entries = \App\Models\LedgerEntry::where('journal_entry_id', $journalId)->get();
+        $entries = LedgerEntry::where('journal_entry_id', $journalId)->get();
         $this->assertEquals(2, $entries->count(), 'Should have exactly 2 ledger entries (DR + CR)');
 
         $debitEntry = $entries->where('debit_bdt', '>', 0)->first();

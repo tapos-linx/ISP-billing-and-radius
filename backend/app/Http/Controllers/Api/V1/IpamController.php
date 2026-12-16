@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
-use function App\Helpers\ipam_check_conflict;
-
 use App\Http\Controllers\Controller as BaseController;
 use App\Models\IpAssignmentHistory;
 use App\Models\IpPool;
@@ -15,6 +13,9 @@ use App\Services\Ipam\IpamService;
 use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+
+use function ipam_check_conflict;
+
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -170,8 +171,12 @@ class IpamController extends BaseController
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        $subscriberId = $user?->subscriber_id;
-        $tenantId = $user?->tenant_id;
+        if (! $user) {
+            return response()->json(['error' => 'Unauthenticated'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $subscriberId = $user->subscriber_id;
+        $tenantId = $user->tenant_id;
         $result = $this->ipamService->releaseIpAssignment($framedIp, $subscriberId, $tenantId);
 
         if (! $result) {

@@ -22,7 +22,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -41,7 +40,7 @@ class GeographicHierarchyController extends Controller
     ) {}
 
     /* ------------------------------------------------------------------ */
-    /* Zones                                                              */
+    /* Zones */
     /* ------------------------------------------------------------------ */
 
     public function indexZones(Request $request): JsonResponse
@@ -167,7 +166,7 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
-    /* Subzones                                                           */
+    /* Subzones */
     /* ------------------------------------------------------------------ */
 
     public function indexSubzones(Request $request): JsonResponse
@@ -292,7 +291,7 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
-    /* Branches                                                           */
+    /* Branches */
     /* ------------------------------------------------------------------ */
 
     public function indexBranches(Request $request): JsonResponse
@@ -423,7 +422,7 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
-    /* Distribution Boxes                                                 */
+    /* Distribution Boxes */
     /* ------------------------------------------------------------------ */
 
     public function indexBoxes(Request $request): JsonResponse
@@ -563,7 +562,7 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
-    /* Box port allocation                                                */
+    /* Box port allocation */
     /* ------------------------------------------------------------------ */
 
     public function allocatePorts(Request $request, string $id): JsonResponse
@@ -622,7 +621,7 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
-    /* Subscriber Move History                                            */
+    /* Subscriber Move History */
     /* ------------------------------------------------------------------ */
 
     public function indexMoves(Request $request): JsonResponse
@@ -813,7 +812,7 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
-    /* Subscriber relocation (apply an approved move)                     */
+    /* Subscriber relocation (apply an approved move) */
     /* ------------------------------------------------------------------ */
 
     public function relocateSubscriber(Request $request, string $subscriberId): JsonResponse

@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use Illuminate\Database\Eloquent\Model;
-
 use App\Filament\Resources\PackageChangeResource\Pages;
 use App\Models\PackageChange;
+use App\Models\Tariff;
 use App\Services\Billing\PlanChangeService;
 use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Section;
@@ -21,6 +20,7 @@ use Filament\Tables\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class PackageChangeResource extends Resource
 {
@@ -209,7 +209,7 @@ class PackageChangeResource extends Resource
                     ->visible(fn (PackageChange $record): bool => $record->status === 'pending' && $record->change_type === 'immediate')
                     ->confirm()
                     ->action(function (PackageChange $record): void {
-                        /** @var \App\Services\Billing\PlanChangeService $planChangeService */
+                        /** @var PlanChangeService $planChangeService */
                         $planChangeService = app(PlanChangeService::class);
 
                         $subscriber = $record->subscriber;
@@ -236,7 +236,7 @@ class PackageChangeResource extends Resource
                             return;
                         }
 
-                        $tariff = \App\Models\Tariff::find($newTariffId);
+                        $tariff = Tariff::find($newTariffId);
 
                         if (! $tariff) {
                             Notification::make()

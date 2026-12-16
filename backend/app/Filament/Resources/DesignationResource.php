@@ -6,18 +6,17 @@ use Illuminate\Database\Eloquent\Model;
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\DesignationResource\Pages;
-use App\Filament\Resources\DesignationResource\Widgets;
 use App\Models\Designation;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
+use Filament\Resources\Resource;
 use Filament\Tables\Actions\Action;
-use Filament\Tables\Columns\BadgeColumn;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Filament\Resources\Resource;
 
 class DesignationResource extends Resource
 {
@@ -132,8 +131,8 @@ class DesignationResource extends Resource
                     ->authorize(fn (Designation $record): bool => Gate::allows('delete', $record)),
             ])
             ->bulkActions([
-                \Filament\Tables\Actions\BulkActionGroup::make([
-                    \Filament\Tables\Actions\DeleteBulkAction::make(),
+                BulkActionGroup::make([
+                    DeleteBulkAction::make(),
                 ]),
             ])
             ->defaultSort('created_at', 'desc');

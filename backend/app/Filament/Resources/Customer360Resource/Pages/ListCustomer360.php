@@ -118,9 +118,9 @@ class ListCustomer360 extends ListRecords
                     Notification::make()
                         ->title('Package Details')
                         ->body(
-                            'Plan: ' . ($tariff?->name ?? 'N/A') .
-                            ' | Rate: ' . ($tariff?->rate_limit ?? 'N/A') .
-                            ' | Price: BDT ' . number_format((float) ($tariff?->price_bdt ?? 0), 2)
+                            'Plan: '.($tariff?->name ?? 'N/A').
+                            ' | Rate: '.($tariff?->rate_limit ?? 'N/A').
+                            ' | Price: BDT '.number_format((float) ($tariff?->price_bdt ?? 0), 2)
                         )
                         ->info()
                         ->send();
@@ -153,7 +153,7 @@ class ListCustomer360 extends ListRecords
                         return;
                     }
 
-                    /** @var \App\Services\Billing\PlanChangeService $planChangeService */
+                    /** @var PlanChangeService $planChangeService */
                     $planChangeService = app(PlanChangeService::class);
 
                     $calc = $planChangeService->calculateProRata($record, $newTariff);
@@ -162,7 +162,7 @@ class ListCustomer360 extends ListRecords
                     Notification::make()
                         ->title('Plan Changed')
                         ->body(
-                            "{$record->username}: {$calc['current_tariff']} → {$calc['new_tariff']}, " .
+                            "{$record->username}: {$calc['current_tariff']} → {$calc['new_tariff']}, ".
                             "pro-rata charge of BDT {$calc['net_adjustment_bdt']}"
                         )
                         ->success($result['success'] ?? false)
@@ -201,7 +201,7 @@ class ListCustomer360 extends ListRecords
                         return;
                     }
 
-                    /** @var \App\Services\Billing\InvoiceLifecycleService $invoiceLifecycleService */
+                    /** @var InvoiceLifecycleService $invoiceLifecycleService */
                     $invoiceLifecycleService = app(InvoiceLifecycleService::class);
 
                     try {
@@ -265,7 +265,7 @@ class ListCustomer360 extends ListRecords
                         return;
                     }
 
-                    /** @var \App\Services\Billing\InvoiceLifecycleService $invoiceLifecycleService */
+                    /** @var InvoiceLifecycleService $invoiceLifecycleService */
                     $invoiceLifecycleService = app(InvoiceLifecycleService::class);
 
                     try {
@@ -305,7 +305,7 @@ class ListCustomer360 extends ListRecords
                         ->default(30),
                 ])
                 ->action(function (array $data, Subscriber $record): void {
-                    /** @var \App\Services\Billing\DunningPipelineService $dunningPipelineService */
+                    /** @var DunningPipelineService $dunningPipelineService */
                     $dunningPipelineService = app(DunningPipelineService::class);
 
                     try {
@@ -346,7 +346,7 @@ class ListCustomer360 extends ListRecords
                     Notification::make()
                         ->title('Billing History')
                         ->body(
-                            "{$invoices->count()} recent invoices, total BDT " .
+                            "{$invoices->count()} recent invoices, total BDT ".
                             number_format((float) $total, 2)
                         )
                         ->info()

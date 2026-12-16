@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,13 +24,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $subscriber_id
  * @property string $change_type
  * @property int|null $new_tariff_id
- * @property \Carbon\Carbon|null $scheduled_at
- * @property \Carbon\Carbon|null $executed_at
+ * @property Carbon|null $scheduled_at
+ * @property Carbon|null $executed_at
  * @property float $net_adjustment_bdt
  * @property string $status
  * @property string|null $approval_notes
- * @property \Carbon\Carbon|null $created_at
- * @property \Carbon\Carbon|null $updated_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  */
 class PackageChange extends Model
 {

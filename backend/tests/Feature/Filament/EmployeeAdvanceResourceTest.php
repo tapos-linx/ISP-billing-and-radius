@@ -7,6 +7,9 @@ namespace Tests\Feature\Filament;
 use App\Filament\Resources\EmployeeAdvanceResource;
 use App\Models\Employee;
 use App\Models\EmployeeAdvance;
+use App\Models\JournalEntry;
+use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Ledger\DoubleEntryLedgerService;
@@ -259,9 +262,9 @@ class EmployeeAdvanceResourceTest extends TestCase
         $employee = $this->createEmployee($superAdmin);
 
         // Ensure ledger accounts exist
-        $arAccount = \App\Models\LedgerAccount::where('code', '1100')->first();
+        $arAccount = LedgerAccount::where('code', '1100')->first();
         $this->assertNotNull($arAccount, 'Accounts Receivable (1100) must exist');
-        $lateFeeAccount = \App\Models\LedgerAccount::where('code', '4200')->first();
+        $lateFeeAccount = LedgerAccount::where('code', '4200')->first();
         $this->assertNotNull($lateFeeAccount, 'Late Fee Revenue (4200) must exist');
 
         // Create advance via resource (simulating the controller's store action)
@@ -293,13 +296,13 @@ class EmployeeAdvanceResourceTest extends TestCase
         $this->assertNotNull($journalId, 'Journal entry should be created');
 
         // Verify journal entry exists and is balanced
-        $journal = \App\Models\JournalEntry::where('journal_entry_id', $journalId)->first();
+        $journal = JournalEntry::where('journal_entry_id', $journalId)->first();
         $this->assertNotNull($journal, 'Journal entry should exist');
         $this->assertEquals('employee_advance_issuance', $journal->reference_type);
         $this->assertEquals((string) $advance->id, $journal->reference_id);
 
         // Verify ledger entries
-        $entries = \App\Models\LedgerEntry::where('journal_entry_id', $journalId)->get();
+        $entries = LedgerEntry::where('journal_entry_id', $journalId)->get();
         $this->assertEquals(2, $entries->count(), 'Should have exactly 2 ledger entries (DR + CR)');
 
         $debitEntry = $entries->where('debit_bdt', '>', 0)->first();
@@ -311,8 +314,8 @@ class EmployeeAdvanceResourceTest extends TestCase
         $this->assertEquals((float) $advance->advance_amount_bdt, (float) $creditEntry->credit_bdt, 'Credit amount should match advance amount');
 
         // Verify accounts
-        $debitAccount = \App\Models\LedgerAccount::find($debitEntry->account_id);
-        $creditAccount = \App\Models\LedgerAccount::find($creditEntry->account_id);
+        $debitAccount = LedgerAccount::find($debitEntry->account_id);
+        $creditAccount = LedgerAccount::find($creditEntry->account_id);
         $this->assertEquals('1100', $debitAccount->code, 'Debit should be to Accounts Receivable');
         $this->assertEquals('4200', $creditAccount->code, 'Credit should be to Late Fee Revenue');
 

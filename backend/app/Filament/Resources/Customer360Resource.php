@@ -5,22 +5,12 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\Customer360Resource\Pages;
-use App\Models\Invoice;
-use App\Models\Package;
 use App\Models\Subscriber;
-use App\Services\Billing\DunningPipelineService;
-use App\Services\Billing\InvoiceLifecycleService;
-use App\Services\Billing\PlanChangeService;
 use App\Services\Rbac\RbacService;
-use App\Services\Radius\RadiusCoaService;
-use App\Services\Radius\RadiusSyncService;
 use Filament\Forms\Components\Section;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
-use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,17 +18,19 @@ use Illuminate\Database\Eloquent\Builder;
 class Customer360Resource extends Resource
 {
     protected static ?string $navigationIcon = 'heroicon-o-user-group';
+
     protected static ?string $navigationGroup = 'Customer';
+
     protected static ?int $navigationSort = 1;
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
+        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
     }
 
     public static function canCreate(): bool
     {
-        return auth()->user()?->role === \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN;
+        return auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN;
     }
 
     public static function canEdit(Model $record): bool

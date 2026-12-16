@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\AgentCommissionController;
+use App\Http\Controllers\Api\V1\AgentController;
 use App\Http\Controllers\Api\V1\AiCopilotController;
 use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
@@ -10,11 +12,9 @@ use App\Http\Controllers\Api\V1\CardPaymentController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
 use App\Http\Controllers\Api\V1\DesignationController;
 use App\Http\Controllers\Api\V1\EmployeeAdvanceController;
-use App\Http\Controllers\Api\V1\EmployeeLoanController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\EmployeeDepartmentController;
-use App\Http\Controllers\Api\V1\AgentController;
-use App\Http\Controllers\Api\V1\AgentCommissionController;
+use App\Http\Controllers\Api\V1\EmployeeLoanController;
 use App\Http\Controllers\Api\V1\EnterpriseAndVoipController;
 use App\Http\Controllers\Api\V1\FieldAndCpeController;
 use App\Http\Controllers\Api\V1\FinOpsAndBiController;
@@ -36,6 +36,7 @@ use App\Http\Controllers\Api\V1\SalaryStructureController;
 use App\Http\Controllers\Api\V1\SipSignalingController;
 use App\Http\Controllers\Api\V1\SslCommerzWebhookController;
 use App\Http\Controllers\Api\V1\SubscriberController;
+use App\Http\Controllers\Api\V1\SubscriberSearchController;
 use App\Http\Controllers\Api\V1\SupportBotController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TrafficAndAaaController;
@@ -454,6 +455,17 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
 
         // Subscriber relocation (apply an approved move)
         Route::post('/subscribers/{subscriberId}/relocate', [GeographicHierarchyController::class, 'relocateSubscriber'])->middleware('permission:subscribers.update');
+    });
+
+    // Phase 7 (P1): Multi-Field Customer Search Endpoints — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('customer-search')->group(function (): void {
+        Route::get('/', [SubscriberSearchController::class, 'search']);
+        Route::get('/suggestions', [SubscriberSearchController::class, 'suggestions']);
+    });
+
+    // Geography-aware search endpoints
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('search-by-location/{locationLevel}/{locationId}')->group(function (): void {
+        Route::get('/', [SubscriberSearchController::class, 'searchByLocation']);
     });
 
     // Release 2.2: Mobile Self-Care & Push Notification Gateway Endpoints — Authenticated + RBAC

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\DistributionBoxResource\Pages;
-use App\Models\Branch;
 use App\Models\DistributionBox;
 use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Grid;

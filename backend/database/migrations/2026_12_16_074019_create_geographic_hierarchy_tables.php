@@ -165,16 +165,20 @@ return new class extends Migration
                 // Only add FK if columns exist and FKs don't already exist
                 try {
                     $table->foreign('zone_id')->references('zone_id')->on('zones')->onDelete('set null');
-                } catch (\Throwable) {}
+                } catch (Throwable) {
+                }
                 try {
                     $table->foreign('subzone_id')->references('subzone_id')->on('subzones')->onDelete('set null');
-                } catch (\Throwable) {}
+                } catch (Throwable) {
+                }
                 try {
                     $table->foreign('branch_id')->references('branch_id')->on('branches')->onDelete('set null');
-                } catch (\Throwable) {}
+                } catch (Throwable) {
+                }
                 try {
                     $table->foreign('box_id')->references('box_id')->on('distribution_boxes')->onDelete('set null');
-                } catch (\Throwable) {}
+                } catch (Throwable) {
+                }
             });
         }
     }

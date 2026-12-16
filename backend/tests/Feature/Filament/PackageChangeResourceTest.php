@@ -215,7 +215,7 @@ class PackageChangeResourceTest extends TestCase
             $change = PackageChange::create([
                 'tenant_id' => 1,
                 'package_id' => 1,
-                'subscriber_id' => 'sub-p008-' . Str::random(6),
+                'subscriber_id' => 'sub-p008-'.Str::random(6),
                 'change_type' => $type,
                 'status' => 'pending',
                 'net_adjustment_bdt' => 0.00,

@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\AgentResource;
-use App\Filament\Resources\AgentCommissionResource;
-use App\Filament\Resources\EmployeeLoanResource;
-use App\Filament\Resources\EmployeeAdvanceResource;
 use App\Models\Agent;
 use App\Models\AgentCommission;
 use App\Models\Employee;
 use App\Models\EmployeeAdvance;
 use App\Models\EmployeeLoan;
+use App\Models\User;
+use App\Services\Rbac\RbacService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 /**
@@ -22,7 +21,7 @@ use Tests\TestCase;
  */
 class P012LoanAdvanceAgentFeatureTest extends TestCase
 {
-    use \Illuminate\Foundation\Testing\DatabaseTransactions;
+    use DatabaseTransactions;
 
     protected function setUp(): void
     {
@@ -31,56 +30,56 @@ class P012LoanAdvanceAgentFeatureTest extends TestCase
 
     // ── Helpers ────────────────────────────────────────────────────────
 
-    private function superAdmin(): \App\Models\User
+    private function superAdmin(): User
     {
-        return \App\Models\User::firstOrCreate(
+        return User::firstOrCreate(
             ['email' => 'p012-superadmin@example.isp'],
             [
                 'name' => 'P0-12 SuperAdmin',
                 'password' => bcrypt('password'),
-                'role' => \App\Services\Rbac\RbacService::ROLE_SUPER_ADMIN,
+                'role' => RbacService::ROLE_SUPER_ADMIN,
                 'status' => 'active',
                 'tenant_id' => 1,
             ]
         );
     }
 
-    private function billingClerk(int $tenantId = 1): \App\Models\User
+    private function billingClerk(int $tenantId = 1): User
     {
-        return \App\Models\User::firstOrCreate(
+        return User::firstOrCreate(
             ['email' => "p012-billingclerk{$tenantId}@example.isp"],
             [
                 'name' => "BillingClerk Tenant {$tenantId}",
                 'password' => bcrypt('password'),
-                'role' => \App\Services\Rbac\RbacService::ROLE_BILLING_CLERK,
+                'role' => RbacService::ROLE_BILLING_CLERK,
                 'status' => 'active',
                 'tenant_id' => $tenantId,
             ]
         );
     }
 
-    private function billingAuditor(int $tenantId = 1): \App\Models\User
+    private function billingAuditor(int $tenantId = 1): User
     {
-        return \App\Models\User::firstOrCreate(
+        return User::firstOrCreate(
             ['email' => "p012-billingauditor{$tenantId}@example.isp"],
             [
                 'name' => "BillingAuditor Tenant {$tenantId}",
                 'password' => bcrypt('password'),
-                'role' => \App\Services\Rbac\RbacService::ROLE_BILLING_AUDITOR,
+                'role' => RbacService::ROLE_BILLING_AUDITOR,
                 'status' => 'active',
                 'tenant_id' => $tenantId,
             ]
         );
     }
 
-    private function nocEngineer(int $tenantId = 1): \App\Models\User
+    private function nocEngineer(int $tenantId = 1): User
     {
-        return \App\Models\User::firstOrCreate(
+        return User::firstOrCreate(
             ['email' => "p012-nocengineer{$tenantId}@example.isp"],
             [
                 'name' => "NocEngineer Tenant {$tenantId}",
                 'password' => bcrypt('password'),
-                'role' => \App\Services\Rbac\RbacService::ROLE_NOC_ENGINEER,
+                'role' => RbacService::ROLE_NOC_ENGINEER,
                 'status' => 'active',
                 'tenant_id' => $tenantId,
             ]
@@ -100,9 +99,10 @@ class P012LoanAdvanceAgentFeatureTest extends TestCase
         ]);
     }
 
-    private function agent(\App\Models\Employee $employee = null): Agent
+    private function agent(?Employee $employee = null): Agent
     {
         $employeeId = $employee?->id ?? null;
+
         return Agent::withoutGlobalScopes()->create([
             'name' => 'Test Agent P0-12',
             'code' => 'AGENT-P012',
@@ -112,10 +112,11 @@ class P012LoanAdvanceAgentFeatureTest extends TestCase
         ]);
     }
 
-    private function agentCommission(Agent $agent = null, Invoice $invoice = null): AgentCommission
+    private function agentCommission(?Agent $agent = null, ?Invoice $invoice = null): AgentCommission
     {
         $agentId = $agent?->id ?? 1;
         $invoiceId = $invoice?->invoice_id ?? null;
+
         return AgentCommission::withoutGlobalScopes()->create([
             'agent_id' => $agentId,
             'invoice_id' => $invoiceId,

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Api;
 
+use App\Http\Controllers\Api\V1\GeographicHierarchyController;
 use App\Models\Branch;
 use App\Models\DistributionBox;
 use App\Models\Subscriber;
 use App\Models\SubscriberMoveHistory;
 use App\Models\Subzone;
 use App\Models\Tenant;
-use App\Models\User;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -24,7 +24,7 @@ use Tests\TestCase;
  * Covers Zone, Subzone, Branch, DistributionBox CRUD, port capacity/utilization,
  * subscriber move history, and subscriber relocation across the hierarchy.
  *
- * @see \App\Http\Controllers\Api\V1\GeographicHierarchyController
+ * @see GeographicHierarchyController
  */
 class GeographicHierarchyTest extends TestCase
 {
@@ -41,7 +41,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Zones                                                              */
+    /* Zones */
     /* ------------------------------------------------------------------ */
 
     public function test_can_list_zones(): void
@@ -154,7 +154,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Subzones                                                           */
+    /* Subzones */
     /* ------------------------------------------------------------------ */
 
     public function test_can_create_subzone_under_zone(): void
@@ -207,7 +207,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Branches                                                           */
+    /* Branches */
     /* ------------------------------------------------------------------ */
 
     public function test_can_create_branch_under_subzone(): void
@@ -279,7 +279,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Distribution Boxes (port capacity/utilization)                     */
+    /* Distribution Boxes (port capacity/utilization) */
     /* ------------------------------------------------------------------ */
 
     public function test_can_create_distribution_box_with_ports(): void
@@ -413,7 +413,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Subscriber Move History                                            */
+    /* Subscriber Move History */
     /* ------------------------------------------------------------------ */
 
     public function test_can_create_subscriber_move_history(): void
@@ -513,7 +513,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Tenant isolation                                                   */
+    /* Tenant isolation */
     /* ------------------------------------------------------------------ */
 
     public function test_tenant2_actor_cannot_see_tenant1_zone(): void
@@ -536,7 +536,7 @@ class GeographicHierarchyTest extends TestCase
     }
 
     /* ------------------------------------------------------------------ */
-    /* Helpers                                                            */
+    /* Helpers */
     /* ------------------------------------------------------------------ */
 
     private function makeBranch(): Branch

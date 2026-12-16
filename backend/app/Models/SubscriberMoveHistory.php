@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -32,10 +33,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $requested_by_user_id
  * @property int|null $approved_by_user_id
  * @property string $status
- * @property \Carbon\Carbon|null $scheduled_at
- * @property \Carbon\Carbon|null $completed_at
- * @property \Carbon\Carbon $created_at
- * @property \Carbon\Carbon $updated_at
+ * @property Carbon|null $scheduled_at
+ * @property Carbon|null $completed_at
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
  * @property-read Subscriber $subscriber
  * @property-read Zone|null $fromZone
  * @property-read Subzone|null $fromSubzone
@@ -234,6 +235,7 @@ class SubscriberMoveHistory extends Model
         }
 
         $this->update(['status' => 'in_progress']);
+
         return true;
     }
 
@@ -258,6 +260,7 @@ class SubscriberMoveHistory extends Model
         }
 
         $this->update(['status' => 'cancelled']);
+
         return true;
     }
 
@@ -268,6 +271,7 @@ class SubscriberMoveHistory extends Model
         }
 
         $this->update(['status' => 'rolled_back']);
+
         return true;
     }
 }

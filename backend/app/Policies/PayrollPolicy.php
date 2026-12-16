@@ -17,6 +17,7 @@ class PayrollPolicy
         // Only SuperAdmin, BillingAuditor, and BillingClerk can view payroll data
         // Salaries are never exposed to technicians
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
@@ -28,6 +29,7 @@ class PayrollPolicy
     {
         // Same strict restriction - salary data never exposed to non-billing roles
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
@@ -39,6 +41,7 @@ class PayrollPolicy
     {
         // Only SuperAdmin and Billing roles can create payroll
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
@@ -50,6 +53,7 @@ class PayrollPolicy
     {
         // Only SuperAdmin and Billing roles can update payroll
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,

@@ -17,6 +17,7 @@ class SalaryStructurePolicy
         // Only SuperAdmin, BillingAuditor, and BillingClerk can view salary structures
         // Technicians and other roles are strictly denied
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
@@ -28,6 +29,7 @@ class SalaryStructurePolicy
     {
         // Same strict restriction - only allowed roles can view salary data
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
@@ -39,6 +41,7 @@ class SalaryStructurePolicy
     {
         // Only SuperAdmin and Billing roles can create salary structures
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
@@ -50,6 +53,7 @@ class SalaryStructurePolicy
     {
         // Only SuperAdmin and Billing roles can update salary structures
         $role = RbacService::normalizeRole($user->role);
+
         return in_array($role, [
             RbacService::ROLE_SUPER_ADMIN,
             RbacService::ROLE_BILLING_AUDITOR,
