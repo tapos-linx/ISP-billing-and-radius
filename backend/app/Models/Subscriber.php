@@ -26,6 +26,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property Carbon|null $grace_until
  * @property Carbon|null $vacation_until
  * @property Carbon|null $created_at
+ * @property int|null $zone_id
+ * @property int|null $subzone_id
+ * @property int|null $branch_id
+ * @property int|null $box_id
+ * @property int|null $port_number
  */
 class Subscriber extends Model
 {
@@ -57,6 +62,11 @@ class Subscriber extends Model
         'auto_pay_enabled',
         'pro_rata_balance',
         'created_at',
+        'zone_id',
+        'subzone_id',
+        'branch_id',
+        'box_id',
+        'port_number',
     ];
 
     protected function casts(): array
@@ -71,6 +81,11 @@ class Subscriber extends Model
             'grace_until' => 'datetime',
             'vacation_until' => 'datetime',
             'created_at' => 'datetime',
+            'zone_id' => 'integer',
+            'subzone_id' => 'integer',
+            'branch_id' => 'integer',
+            'box_id' => 'integer',
+            'port_number' => 'integer',
         ];
     }
 
@@ -97,5 +112,127 @@ class Subscriber extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class, 'subscriber_id', 'subscriber_id');
+    }
+
+    // P0-4: Geographic Hierarchy Relationships
+    public function zone(): BelongsTo
+    {
+        return $this->belongsTo(Zone::class, 'zone_id', 'zone_id');
+    }
+
+    public function subzone(): BelongsTo
+    {
+        return $this->belongsTo(Subzone::class, 'subzone_id', 'subzone_id');
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'branch_id', 'branch_id');
+    }
+
+    public function distributionBox(): BelongsTo
+    {
+        return $this->belongsTo(DistributionBox::class, 'box_id', 'box_id');
+    }
+
+    public function moveHistory(): HasMany
+    {
+        return $this->hasMany(SubscriberMoveHistory::class, 'subscriber_id', 'subscriber_id');
+    }
+
+    public function getLocationPathAttribute(): string
+    {
+        $parts = [];
+        if ($this->zone?->name) {
+            $parts[] = $this->zone->name;
+        }
+        if ($this->subzone?->name) {
+            $parts[] = $this->subzone->name;
+        }
+        if ($this->branch?->name) {
+            $parts[] = $this->branch->name;
+        }
+        if ($this->distributionBox?->name) {
+            $parts[] = $this->distributionBox->name;
+            if ($this->port_number) {
+                $parts[] = "Port {$this->port_number}";
+            }
+        }
+        return implode(' > ', $parts) ?: 'Unassigned';
+    }
+
+    public function getFullLocationAttribute(): ?array
+    {
+        return [
+            'zone' => $this->zone?->only(['zone_id', 'code', 'name']),
+            'subzone' => $this->subzone?->only(['subzone_id', 'code', 'name']),
+            'branch' => $this->branch?->only(['branch_id', 'code', 'name', 'address']),
+            'box' => $this->distributionBox?->only(['box_id', 'code', 'name', 'address', 'port_number' => $this->port_number]),
+        ];
+    }
+
+    public function moveTo(
+        ?int $zoneId = null,
+        ?int $subzoneId = null,
+        ?int $branchId = null,
+        ?int $boxId = null,
+        ?int $portNumber = null,
+        string $reason = 'relocation',
+        ?string $notes = null,
+        ?int $requestedByUserId = null
+    ): SubscriberMoveHistory {
+        $move = SubscriberMoveHistory::create([
+            'tenant_id' => $this->tenant_id,
+            'subscriber_id' => $this->subscriber_id,
+            'from_zone_id' => $this->zone_id,
+            'from_subzone_id' => $this->subzone_id,
+            'from_branch_id' => $this->branch_id,
+            'from_box_id' => $this->box_id,
+            'to_zone_id' => $zoneId ?? $this->zone_id,
+            'to_subzone_id' => $subzoneId ?? $this->subzone_id,
+            'to_branch_id' => $branchId ?? $this->branch_id,
+            'to_box_id' => $boxId ?? $this->box_id,
+            'reason' => $reason,
+            'notes' => $notes,
+            'requested_by_user_id' => $requestedByUserId,
+            'status' => 'pending',
+        ]);
+
+        return $move;
+    }
+
+    public function applyMove(SubscriberMoveHistory $move): bool
+    {
+        if (! $move->isApproved() && ! $move->status === 'in_progress') {
+            return false;
+        }
+
+        // Release old box port if changing boxes
+        if ($this->box_id && $this->box_id !== $move->to_box_id) {
+            $oldBox = DistributionBox::find($this->box_id);
+            if ($oldBox) {
+                $oldBox->releasePorts(1);
+            }
+        }
+
+        // Allocate new box port
+        if ($move->to_box_id) {
+            $newBox = DistributionBox::find($move->to_box_id);
+            if ($newBox && ! $newBox->allocatePorts(1)) {
+                return false; // No available ports
+            }
+        }
+
+        $this->update([
+            'zone_id' => $move->to_zone_id,
+            'subzone_id' => $move->to_subzone_id,
+            'branch_id' => $move->to_branch_id,
+            'box_id' => $move->to_box_id,
+            'port_number' => $move->to_box_id ? ($this->port_number ?? 1) : null,
+        ]);
+
+        $move->complete();
+
+        return true;
     }
 }

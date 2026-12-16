@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\GeographicHierarchyController;
 use App\Http\Controllers\Api\V1\AiCopilotController;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
@@ -396,6 +397,52 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
             Route::get('/tenants', [TenantController::class, 'index']);
             Route::get('/tenants/{id}', [TenantController::class, 'show']);
         });
+    });
+
+    // P0-4: Geographic Hierarchy — Company -> Zone -> Subzone -> Branch -> Box -> Subscriber
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('geography')->group(function (): void {
+        // Zones
+        Route::get('/zones', [GeographicHierarchyController::class, 'indexZones'])->middleware('permission:subscribers.view');
+        Route::get('/zones/{id}', [GeographicHierarchyController::class, 'showZone'])->middleware('permission:subscribers.view');
+        Route::post('/zones', [GeographicHierarchyController::class, 'storeZone'])->middleware('permission:subscribers.create');
+        Route::put('/zones/{id}', [GeographicHierarchyController::class, 'updateZone'])->middleware('permission:subscribers.update');
+        Route::delete('/zones/{id}', [GeographicHierarchyController::class, 'destroyZone'])->middleware('permission:subscribers.delete');
+
+        // Subzones
+        Route::get('/subzones', [GeographicHierarchyController::class, 'indexSubzones'])->middleware('permission:subscribers.view');
+        Route::get('/subzones/{id}', [GeographicHierarchyController::class, 'showSubzone'])->middleware('permission:subscribers.view');
+        Route::post('/subzones', [GeographicHierarchyController::class, 'storeSubzone'])->middleware('permission:subscribers.create');
+        Route::put('/subzones/{id}', [GeographicHierarchyController::class, 'updateSubzone'])->middleware('permission:subscribers.update');
+        Route::delete('/subzones/{id}', [GeographicHierarchyController::class, 'destroySubzone'])->middleware('permission:subscribers.delete');
+
+        // Branches
+        Route::get('/branches', [GeographicHierarchyController::class, 'indexBranches'])->middleware('permission:subscribers.view');
+        Route::get('/branches/{id}', [GeographicHierarchyController::class, 'showBranch'])->middleware('permission:subscribers.view');
+        Route::post('/branches', [GeographicHierarchyController::class, 'storeBranch'])->middleware('permission:subscribers.create');
+        Route::put('/branches/{id}', [GeographicHierarchyController::class, 'updateBranch'])->middleware('permission:subscribers.update');
+        Route::delete('/branches/{id}', [GeographicHierarchyController::class, 'destroyBranch'])->middleware('permission:subscribers.delete');
+
+        // Distribution Boxes
+        Route::get('/boxes', [GeographicHierarchyController::class, 'indexBoxes'])->middleware('permission:subscribers.view');
+        Route::get('/boxes/{id}', [GeographicHierarchyController::class, 'showBox'])->middleware('permission:subscribers.view');
+        Route::post('/boxes', [GeographicHierarchyController::class, 'storeBox'])->middleware('permission:subscribers.create');
+        Route::put('/boxes/{id}', [GeographicHierarchyController::class, 'updateBox'])->middleware('permission:subscribers.update');
+        Route::delete('/boxes/{id}', [GeographicHierarchyController::class, 'destroyBox'])->middleware('permission:subscribers.delete');
+
+        // Box port allocation / release
+        Route::post('/boxes/{id}/allocate-ports', [GeographicHierarchyController::class, 'allocatePorts'])->middleware('permission:subscribers.update');
+        Route::post('/boxes/{id}/release-ports', [GeographicHierarchyController::class, 'releasePorts'])->middleware('permission:subscribers.update');
+
+        // Subscriber Move History
+        Route::get('/moves', [GeographicHierarchyController::class, 'indexMoves'])->middleware('permission:subscribers.view');
+        Route::get('/moves/{id}', [GeographicHierarchyController::class, 'showMove'])->middleware('permission:subscribers.view');
+        Route::post('/moves', [GeographicHierarchyController::class, 'storeMove'])->middleware('permission:subscribers.create');
+        Route::post('/moves/{id}/approve', [GeographicHierarchyController::class, 'approveMove'])->middleware('permission:subscribers.update');
+        Route::post('/moves/{id}/complete', [GeographicHierarchyController::class, 'completeMove'])->middleware('permission:subscribers.update');
+        Route::post('/moves/{id}/cancel', [GeographicHierarchyController::class, 'cancelMove'])->middleware('permission:subscribers.update');
+
+        // Subscriber relocation (apply an approved move)
+        Route::post('/subscribers/{subscriberId}/relocate', [GeographicHierarchyController::class, 'relocateSubscriber'])->middleware('permission:subscribers.update');
     });
 
     // Release 2.2: Mobile Self-Care & Push Notification Gateway Endpoints — Authenticated + RBAC
