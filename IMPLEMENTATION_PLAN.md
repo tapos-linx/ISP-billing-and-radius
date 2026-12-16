@@ -1,51 +1,86 @@
-# P0-9: Expense, Vendor & Purchase Management Implementation
+# Implementation Plan: P0-8 Package Change History & P0-13 Customer 360 Dashboard
 
 ## Overview
-Implementing P0-9 Expense, Vendor & Purchase Management (Menus #1 & #3) with the following resources:
-- ExpenseResource
-- VendorResource  
-- PurchaseOrderResource
-- SupplierInvoiceResource
-- ExpenseCategoryResource (update to separate commercial suppliers from network VendorProfile)
 
-## Existing Foundation
-- **Models**: Expense, ExpenseCategory, PurchaseOrder, SupplierInvoice, Vendor, VendorProfile
-- **Migrations**: All tables already created (2026_12_16_074013-074017)
-- **Filament**: ExpenseCategoryResource already exists in Financial Accounting group
-- **API**: Models have fillable fields, casts, and relationships defined
+Two P0 features to implement:
+- **P0-8**: Package Change History - Menu #9 in Filament, reusing PlanChangeService with immediate/scheduled/cancel/approval and prorated charge
+- **P0-13**: Customer 360 Dashboard - Unified view + 9 quick actions using domain services & RADIUS sync
 
-## Implementation Plan
+## P0-8 Package Change History
 
-### 1. ExpenseCategoryResource
-- [x] Already exists at `app/Filament/Resources/ExpenseCategoryResource.php`
-- Ensure it separates commercial supplier categorization from RADIUS VendorProfile
-- No fundamental changes needed - expense categories are for financial accounting, VendorProfile is for RADIUS
+### Design
 
-### 2. ExpenseResource (NEW)
-- Filament resource for managing expenses
-- Belongs to Financial Accounting group
-- Fields: expense_category_id, tenant_id, reference_number, amount_bdt, vat_amount_bdt, total_bdt, description, paid_by, payment_method, expense_date, payment_date, is_reimbursable, is_tax_deductible
-- Table view with filtering and actions
+**Location**: New `PackageChangeResource` Filament resource
+**Navigation**: Menu #9, under Configuration group (or Billing group)
+**Key Features**:
+- List package change history records
+- Immediate plan change (with pro-rata calculation)
+- Scheduled plan change (future-dated)
+- Cancel pending change
+- Approval workflow
+- Prorated charge calculation using PlanChangeService
 
-### 3. VendorResource (NEW)
-- Filament resource for managing commercial vendors
-- Separate from VendorProfile (which is for RADIUS multi-vendor settings)
-- Belongs to Administration group
-- Fields: vendor_code, vendor_name, contact_person, email, phone, address, tax_id, currency, is_active
-- Table view with vendor status filtering
+**Reuses**:
+- `App\Services\Billing\PlanChangeService` - pro-rata calculation and application
+- Existing `Package` model
+- Existing `Subscriber` model
 
-### 4. PurchaseOrderResource (NEW)
-- Filament resource for managing purchase orders
-- Belongs to Inventory & Procurement group (like InventoryResource)
-- Fields: po_number, vendor_id, tenant_id, reference_number, subtotal_bdt, discount_amount_bdt, vat_amount_bdt, total_bdt, description, status, order_date, expected_delivery_date, received_date
-- Table view with status filtering
+**Endpoints/Methods**:
+- `GET /packages/{id}/changes` - list changes
+- `POST /packages/{id}/change-immediate` - immediate change
+- `POST /packages/{id}/change-scheduled` - schedule change
+- `POST /packages/{id}/change-cancel` - cancel pending
+- `POST /packages/{id}/change-approve` - approve pending
 
-### 5. SupplierInvoiceResource (NEW)
-- Filament resource for managing supplier invoices
-- Belongs to Financial Accounting group
-- Fields: invoice_id, vendor_id, tenant_id, expense_category_id, reference_number, subtotal_bdt, discount_amount_bdt, vat_amount_bdt, total_bdt, description, status, invoice_date, due_date, paid_date, payment_method
-- Table view with status and payment filtering
+### Files to Create
 
-### 6. Feature Tests
-- Add feature tests for each new resource
-- Tests should cover CRUD operations and validation
+1. `backend/app/Filament/Resources/PackageChangeResource.php` - Main resource
+2. `backend/app/Filament/Resources/PackageChangeResource/Pages/ListPackageChanges.php` - List page
+3. `backend/app/Filament/Resources/PackageChangeResource/Pages/CreatePackageChange.php` - Create page
+4. `backend/app/Filament/Resources/PackageChangeResource/Pages/EditPackageChange.php` - Edit page
+5. `backend/app/Filament/Resources/PackageChangeResource/Pages/ViewPackageChange.php` - View page
+
+### Tests to Create
+
+1. `backend/tests/Feature/Filament/PackageChangeResourceTest.php` - Resource tests
+
+## P0-13 Customer 360 Dashboard
+
+### Design
+
+**Location**: New Filament page or resource
+**Navigation**: Top-level menu or sidebar section
+**Key Features**:
+- Unified customer view with subscriber info
+- 9 quick actions using domain services:
+  1. Sync RADIUS
+  2. CoA Bandwidth Change
+  3. PoD Disconnect
+  4. View Package Details
+  5. Change Plan (pro-rata)
+  6. Issue Credit Note
+  7. Process Refund
+  8. Set Vacation Mode
+  9. View Billing History
+
+**Domain Services Used**:
+- `RadiusSyncService` - RADIUS sync
+- `PlanChangeService` - pro-rata plan changes
+- `InvoiceLifecycleService` - credit notes/refunds
+- `DunningPipelineService` - vacation mode
+
+### Files to Create
+
+1. `backend/app/Filament/Resources/Customer360Resource.php` - New resource
+2. `backend/app/Filament/Resources/Customer360Resource/Pages/ListCustomer360.php` - List page
+3. Or as a standalone Page component
+
+### Tests to Create
+
+1. `backend/tests/Feature/Filament/Customer360ResourceTest.php` - Resource tests
+
+## Execution Order
+
+1. Implement P0-8 PackageChangeResource (resource + pages + tests)
+2. Implement P0-13 Customer360Dashboard (resource/page + tests)
+3. Run verification tests

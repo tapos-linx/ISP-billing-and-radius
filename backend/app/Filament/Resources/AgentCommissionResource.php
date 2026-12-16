@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
@@ -194,7 +195,7 @@ class AgentCommissionResource extends Resource
                     ->action(function (AgentCommission $record): void {
                         Notification::make()
                             ->title('Commission Details')
-                            ->body("Agent: {$record->agent->name}\nInvoice: {$record->invoice?->invoice_id ?? 'N/A'}\nAmount: {$record->commission_amount_bdt} BDT\nStatus: {$record->status}")
+                            ->body("Agent: {$record->agent->name}\nInvoice: ".(($record->invoice?->invoice_id) ?? 'N/A')."\nAmount: {$record->commission_amount_bdt} BDT\nStatus: {$record->status}")
                             ->info()
                             ->send();
                     }),

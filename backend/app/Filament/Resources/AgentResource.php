@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Illuminate\Database\Eloquent\Model;
 
 namespace App\Filament\Resources;
 
@@ -158,7 +159,7 @@ class AgentResource extends Resource
                     ->action(function (Agent $record): void {
                         Notification::make()
                             ->title('Agent Details')
-                            ->body("Name: {$record->name}\nCode: {$record->code}\nEmployee: {$record->employee?->user->name ?? 'None'}\nCommission: {$record->commission_rate_percent}%")
+                            ->body("Name: {$record->name}\nCode: {$record->code}\nEmployee: ".(($record->employee?->user->name) ?? 'None')."\nCommission: {$record->commission_rate_percent}%")
                             ->info()
                             ->send();
                     }),
