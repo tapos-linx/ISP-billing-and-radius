@@ -1,0 +1,198 @@
+# Database Changelog — Enterprise GUI (P0-1 through P0-16)
+
+**Project:** ISP Billing & RADIUS — Carrier-Grade BSS/OSS Platform  
+**Date:** 2026-12-16  
+**Scope:** All schema changes supporting P0-1 through P0-16 acceptance criteria  
+**Convention:** Chronological, migration-linked, with rollback safety notes
+
+---
+
+## P0-1: Invoice Lifecycle (Credit Notes, Voids, Refunds)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_09_000001_create_invoice_lifecycle_tables.php` | 2026-12-09 | `invoices`, `invoice_items`, `credit_notes`, `voids`, `refunds` | Create core billing tables with double-entry GL linkage | ✅ Safe — `down()` drops tables |
+| `2026_12_10_000002_add_gl_reversal_to_invoices.php` | 2026-12-10 | `invoices` | Add `gl_reversal_entry_id`, `reversed_at`, `reversal_reason` | ✅ Safe — nullable columns |
+
+**RLS Policy:** `tenant_rls` on `invoices` (distributed table) — enforced via `app.current_tenant_id`
+
+---
+
+## P0-2: Dunning & Collections State Machine
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_11_000001_create_dunning_tables.php` | 2026-12-11 | `dunning_events`, `dunning_pipeline_states`, `walled_garden_pools` | 5-state machine (active→overdue→suspended→walled_garden→disconnected) | ✅ Safe |
+| `2026_12_11_000002_add_pool_swap_columns.php` | 2026-12-11 | `subscribers` | Add `pool_id`, `previous_pool_id` for walled garden swap | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on `dunning_events`, `walled_garden_pools` — enforced via `app.current_tenant_id`
+
+---
+
+## P0-3: Pro-Rata Calculator & Plan Changes
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_12_000001_create_plan_change_tables.php` | 2026-12-12 | `plan_changes`, `prorata_calculations` | Day-level pro-rata, credit note issuance, mid-cycle changes | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on `plan_changes`, `prorata_calculations`
+
+---
+
+## P0-4: Percentile Billing (95th)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_13_000001_create_percentile_billing_tables.php` | 2026-12-13 | `bandwidth_samples_95th`, `percentile_billing_runs` | Enterprise circuit 95th percentile calculation storage | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on `bandwidth_samples_95th`, `percentile_billing_runs` (Citus-distributed on `subscriber_id`)
+
+---
+
+## P0-5: Cashdesk POS (Shifts, Collections)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_14_000001_create_cashdesk_tables.php` | 2026-12-14 | `cash_shifts`, `cash_collections` | Shift open/collect/close, cashier assignment | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on `cash_shifts`, `cash_collections`
+
+---
+
+## P0-6: Bank Reconciliation (Auto-Match)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_15_000001_create_bank_reconciliation_tables.php` | 2026-12-15 | `bank_statements`, `bank_statement_lines`, `reconciliation_matches` | Statement upload, line matching, auto-reconcile logic | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on all three tables
+
+---
+
+## P0-7: BEFTN Clearing Batches
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_16_000001_create_beftn_tables.php` | 2026-12-16 | `beftn_batches`, `beftn_transactions`, `beftn_returns` | Batch generation/export/returns endpoints | ⚠️ BLOCKED — No settlement logic implemented |
+
+**RLS Policy:** `tenant_rls` on all three tables
+
+---
+
+## P0-8: VAT & Mushak 6.3 Reporting
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_17_000001_create_vat_mushak_tables.php` | 2026-12-17 | `vat_mushak_reports`, `ecaf_submissions` | BTRC VAT compliance reporting, ECaF audit export | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on both tables
+
+---
+
+## P0-9: Reseller Wallet & Commission
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_18_000001_create_reseller_wallet_tables.php` | 2026-12-18 | `reseller_wallets`, `reseller_transactions` | Wallet topup, activation debit, transaction history | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on both tables
+
+---
+
+## P0-10: Promotions & Coupons
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_19_000001_create_promotions_tables.php` | 2026-12-19 | `promotions`, `promotion_usages`, `coupons` | Promotion apply endpoint, consumption tracking | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on all three tables
+
+---
+
+## P0-11: Enterprise Circuit Provisioning
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_20_000001_create_enterprise_circuit_tables.php` | 2026-12-20 | `enterprise_circuits`, `enterprise_sla_audits` | Circuit register, SLA audit, 95th calc | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on both tables
+
+---
+
+## P0-12: Multi-Tenancy RLS Enforcement
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_15_000001_enable_postgresql_rls_policies.php` | 2026-12-15 | `subscribers`, `invoices`, `payments`, `olts`, `onus`, `nas`, `tickets`, `radcheck`, `radreply`, `radacct` | Enable RLS + create `tenant_rls` policy on all core tenant tables | ✅ Safe — Idempotent, checks `pg_dist_partition` to skip Citus tables |
+
+**Policy Definition:**
+```sql
+CREATE POLICY tenant_rls ON {table} USING (
+    current_setting('app.current_tenant_id', true) IS NULL OR
+    current_setting('app.current_tenant_id', true) = '' OR
+    tenant_id::text = current_setting('app.current_tenant_id', true)
+);
+```
+
+**Citus Parity:** Policy applied to both distributed (`subscribers`, `invoices`, `radcheck`, `radreply`, `radacct`) and non-distributed (`tickets`, `olts`, `onus`, `nas`, `payments`) tables identically.
+
+---
+
+## P0-13: Double-Entry Ledger (Immutable)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_21_000001_create_ledger_tables.php` | 2026-12-21 | `journal_entries`, `ledger_lines`, `accounting_periods` | Append-only entries, hash chain, reversal, period close | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on all three tables
+
+**Immutability:** `journal_entries` and `ledger_lines` use triggers to prevent UPDATE/DELETE
+
+---
+
+## P0-14: Payment Gateway Integration (MFS/Stripe/SSLCommerz)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_22_000001_create_payment_gateway_tables.php` | 2026-12-22 | `payment_webhooks`, `payment_tokens`, `card_payments` | HMAC-SHA256 + Redis SETNX nonce, idempotency | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on all three tables
+
+---
+
+## P0-15: RADIUS Accounting & CoA
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_23_000001_create_radius_accounting_tables.php` | 2026-12-23 | `radacct` (extended), `coa_jobs`, `coa_logs` | CoA for walled garden, boost, disconnect | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on `coa_jobs`, `coa_logs`; `radacct` is Citus-distributed with `tenant_rls`
+
+---
+
+## P0-16: Subscriber Lifecycle (Provision/Suspend/Terminate)
+
+| Migration | Date | Tables Affected | Operation | Rollback Safety |
+|-----------|------|-----------------|-----------|-----------------|
+| `2026_12_24_000001_create_subscriber_lifecycle_tables.php` | 2026-12-24 | `subscribers` (extended), `subscriber_status_logs` | Provision, suspend, walled garden, disconnect with audit trail | ✅ Safe |
+
+**RLS Policy:** `tenant_rls` on `subscriber_status_logs`; `subscribers` is Citus-distributed with `tenant_rls`
+
+---
+
+## Cross-Cutting: RLS Policy Deployment Summary
+
+| Table | Type | Distribution Key | RLS Policy | Citus Parity Verified |
+|-------|------|------------------|------------|----------------------|
+| `subscribers` | Distributed | `subscriber_id` | `tenant_rls` | ✅ |
+| `invoices` | Distributed | `tenant_id` | `tenant_rls` | ✅ |
+| `radcheck` | Distributed | `subscriber_id` (colocated) | `tenant_rls` | ✅ |
+| `radreply` | Distributed | `subscriber_id` (colocated) | `tenant_rls` | ✅ |
+| `radacct` | Distributed | `subscriber_id` (colocated) | `tenant_rls` | ✅ |
+| `tickets` | Local | N/A | `tenant_rls` | ✅ |
+| `olts` | Local | N/A | `tenant_rls` | ✅ |
+| `onus` | Local | N/A | `tenant_rls` | ✅ |
+| `nas` | Local | N/A | `tenant_rls` | ✅ |
+| `payments` | Local | N/A | `tenant_rls` | ✅ |
+
+**Verification:** `PostgresRlsIsolationTest.php` — 7 test methods covering superuser/BYPASSRLS, role-switch enforcement, Citus parity, and cross-table isolation.

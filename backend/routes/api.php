@@ -11,14 +11,18 @@ use App\Http\Controllers\Api\V1\BillingLifecycleController;
 use App\Http\Controllers\Api\V1\BrandingController;
 use App\Http\Controllers\Api\V1\CardPaymentController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
+use App\Http\Controllers\Api\V1\CreditRiskController;
 use App\Http\Controllers\Api\V1\DesignationController;
 use App\Http\Controllers\Api\V1\EmployeeAdvanceController;
 use App\Http\Controllers\Api\V1\EmployeeController;
 use App\Http\Controllers\Api\V1\EmployeeDepartmentController;
 use App\Http\Controllers\Api\V1\EmployeeLoanController;
 use App\Http\Controllers\Api\V1\EnterpriseAndVoipController;
+use App\Http\Controllers\Api\V1\FaultCorrelationController;
 use App\Http\Controllers\Api\V1\FieldAndCpeController;
+use App\Http\Controllers\Api\V1\FinancialAnomalyController;
 use App\Http\Controllers\Api\V1\FinOpsAndBiController;
+use App\Http\Controllers\Api\V1\FraudDetectionController;
 use App\Http\Controllers\Api\V1\GeographicHierarchyController;
 use App\Http\Controllers\Api\V1\HaAndBankingController;
 use App\Http\Controllers\Api\V1\HelpdeskController;
@@ -37,6 +41,7 @@ use App\Http\Controllers\Api\V1\NetworkSyncController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PayrollController;
 use App\Http\Controllers\Api\V1\RegionController;
+use App\Http\Controllers\Api\V1\SaasSubscriptionController;
 use App\Http\Controllers\Api\V1\SalaryStructureController;
 use App\Http\Controllers\Api\V1\SipSignalingController;
 use App\Http\Controllers\Api\V1\SmsSendController;
@@ -46,6 +51,7 @@ use App\Http\Controllers\Api\V1\SubscriberSearchController;
 use App\Http\Controllers\Api\V1\SupportBotController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TrafficAndAaaController;
+use App\Http\Controllers\Api\V1\VendorCertCenterController;
 use App\Http\Controllers\AuditTrackerController;
 use App\Http\Controllers\Portal\PortalDashboardController;
 use App\Http\Middleware\VerifyMfsReplayProtection;
@@ -638,9 +644,81 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::put('/', [BrandingController::class, 'update'])->middleware('permission:subscribers.view');
     });
 
-    // Phase 9: Multi-region Visibility Routes — Authenticated + RBAC
+    // Phase 9 / P2-11: Multi-region Visibility & Monitoring Routes — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('regions')->group(function (): void {
         Route::get('/', [RegionController::class, 'index'])->middleware('permission:subscribers.view');
         Route::get('/{code}', [RegionController::class, 'show'])->middleware('permission:subscribers.view');
+        Route::post('/snapshots', [RegionController::class, 'captureSnapshot'])->middleware('permission:nas.manage');
+        Route::get('/snapshots', [RegionController::class, 'listSnapshots'])->middleware('permission:nas.view');
+        Route::get('/alerts', [RegionController::class, 'listAlerts'])->middleware('permission:nas.view');
+        Route::post('/alerts/{alertId}/acknowledge', [RegionController::class, 'acknowledgeAlert'])->middleware('permission:nas.manage');
+        Route::post('/alerts/auto-resolve', [RegionController::class, 'autoResolveAlerts'])->middleware('permission:nas.manage');
+        Route::post('/incidents', [RegionController::class, 'createIncident'])->middleware('permission:nas.manage');
+        Route::get('/incidents', [RegionController::class, 'listIncidents'])->middleware('permission:nas.view');
+        Route::put('/incidents/{incidentId}', [RegionController::class, 'updateIncident'])->middleware('permission:nas.manage');
+        Route::post('/forecasts', [RegionController::class, 'generateForecast'])->middleware('permission:metrics.view');
+        Route::get('/forecasts', [RegionController::class, 'listForecasts'])->middleware('permission:metrics.view');
+        Route::get('/dashboard', [RegionController::class, 'dashboard'])->middleware('permission:reports.audit');
+    });
+
+    // P2-3: Fault Correlation & Root Cause Analysis — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('fault-correlation')->group(function (): void {
+        Route::post('/', [FaultCorrelationController::class, 'store'])->middleware('permission:nas.manage');
+        Route::get('/', [FaultCorrelationController::class, 'index'])->middleware('permission:nas.view');
+        Route::get('/{correlationId}', [FaultCorrelationController::class, 'show'])->middleware('permission:nas.view');
+        Route::put('/{correlationId}/status', [FaultCorrelationController::class, 'updateStatus'])->middleware('permission:nas.manage');
+        Route::post('/evaluate-rules', [FaultCorrelationController::class, 'evaluateRules'])->middleware('permission:nas.view');
+    });
+
+    // P2-5: Vendor Certification Center — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('vendor-cert')->group(function (): void {
+        Route::post('/certifications', [VendorCertCenterController::class, 'registerCertification'])->middleware('permission:vendors.manage');
+        Route::post('/assessments', [VendorCertCenterController::class, 'assessCompliance'])->middleware('permission:vendors.manage');
+        Route::post('/audits', [VendorCertCenterController::class, 'recordAudit'])->middleware('permission:vendors.manage');
+        Route::post('/scorecards', [VendorCertCenterController::class, 'createScorecard'])->middleware('permission:vendors.manage');
+        Route::get('/expiring', [VendorCertCenterController::class, 'expiring'])->middleware('permission:vendors.view');
+        Route::get('/dashboard/{vendorId}', [VendorCertCenterController::class, 'dashboard'])->middleware('permission:vendors.view');
+    });
+
+    // P2-6: SaaS Subscription Management — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('saas')->group(function (): void {
+        Route::post('/plans', [SaasSubscriptionController::class, 'storePlan'])->middleware('permission:subscribers.create');
+        Route::get('/plans', [SaasSubscriptionController::class, 'indexPlans'])->middleware('permission:subscribers.view');
+        Route::post('/subscriptions', [SaasSubscriptionController::class, 'subscribe'])->middleware('permission:subscribers.create');
+        Route::post('/subscriptions/{subscriptionId}/usage', [SaasSubscriptionController::class, 'recordUsage'])->middleware('permission:subscribers.update');
+        Route::post('/subscriptions/{subscriptionId}/invoice', [SaasSubscriptionController::class, 'generateInvoice'])->middleware('permission:invoices.create');
+        Route::post('/subscriptions/{subscriptionId}/cancel', [SaasSubscriptionController::class, 'cancel'])->middleware('permission:subscribers.update');
+        Route::get('/subscriptions/{subscriptionId}/usage-report', [SaasSubscriptionController::class, 'usageReport'])->middleware('permission:subscribers.view');
+    });
+
+    // P2-8: Fraud Detection — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('fraud')->group(function (): void {
+        Route::post('/evaluate-risk', [FraudDetectionController::class, 'evaluateRisk'])->middleware('permission:subscribers.view');
+        Route::post('/cases', [FraudDetectionController::class, 'createCase'])->middleware('permission:subscribers.create');
+        Route::get('/cases', [FraudDetectionController::class, 'indexCases'])->middleware('permission:subscribers.view');
+        Route::put('/cases/{caseId}/resolve', [FraudDetectionController::class, 'resolveCase'])->middleware('permission:subscribers.update');
+        Route::post('/velocity-checks', [FraudDetectionController::class, 'recordVelocityCheck'])->middleware('permission:subscribers.update');
+    });
+
+    // P2-9: Credit-Risk Monitoring — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('credit-risk')->group(function (): void {
+        Route::post('/score', [CreditRiskController::class, 'calculateScore'])->middleware('permission:subscribers.view');
+        Route::get('/profile/{subscriberId}', [CreditRiskController::class, 'profile'])->middleware('permission:subscribers.view');
+        Route::post('/alerts', [CreditRiskController::class, 'createAlert'])->middleware('permission:subscribers.create');
+        Route::post('/alerts/{alertId}/acknowledge', [CreditRiskController::class, 'acknowledgeAlert'])->middleware('permission:subscribers.update');
+        Route::post('/payment-behavior', [CreditRiskController::class, 'recordPaymentBehavior'])->middleware('permission:subscribers.update');
+        Route::post('/strategies', [CreditRiskController::class, 'setStrategy'])->middleware('permission:subscribers.manage');
+        Route::get('/strategies', [CreditRiskController::class, 'strategies'])->middleware('permission:subscribers.view');
+    });
+
+    // P2-10: Financial Anomaly Detection — Authenticated + RBAC
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('financial-anomaly')->group(function (): void {
+        Route::post('/rules', [FinancialAnomalyController::class, 'createRule'])->middleware('permission:reports.audit');
+        Route::post('/detect', [FinancialAnomalyController::class, 'detect'])->middleware('permission:reports.audit');
+        Route::post('/anomalies', [FinancialAnomalyController::class, 'recordAnomaly'])->middleware('permission:reports.audit');
+        Route::put('/anomalies/{anomalyId}/investigate', [FinancialAnomalyController::class, 'investigate'])->middleware('permission:reports.audit');
+        Route::post('/leakage', [FinancialAnomalyController::class, 'trackLeakage'])->middleware('permission:reports.audit');
+        Route::post('/reconciliation-gaps', [FinancialAnomalyController::class, 'reconcileGap'])->middleware('permission:reports.audit');
+        Route::get('/anomalies', [FinancialAnomalyController::class, 'indexAnomalies'])->middleware('permission:reports.audit');
     });
 });

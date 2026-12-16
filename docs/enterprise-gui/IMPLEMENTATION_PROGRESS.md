@@ -2,13 +2,23 @@
 
 ## Overview
 
-Implementation of the P0-1 Inventory Graphical User Interface for the ISP Billing & RADIUS platform. This includes three Filament resources providing inventory management, warehouse tracking, and immutable movement history with serial assignment and replacement history tracking.
+Implementation of the **P0-1 Inventory Graphical User Interface** for the ISP Billing & RADIUS platform. This includes three Filament resources providing inventory management, warehouse tracking, and immutable movement history with serial assignment and replacement history tracking.
+
+**Scope:** P0-1 Inventory GUI **only** — this document does NOT cover other P0 criteria (P0-2 through P0-16).
 
 **Status**: ✅ Complete
 
 **Navigation Group**: `Inventory & Procurement`
 
 **Tenant Scoping**: All resources and API endpoints are tenant-scoped via the `BelongsToTenant` model concern and `TenantScope` global scope. Operations are restricted to the authenticated user's tenant.
+
+**Related Documents:**
+- `GUI_ROUTE_CATALOG.md` — Full route catalog for all 16 P0 criteria
+- `RECONNAISSANCE.md` — Module inventory for all P0-1 through P0-16
+- `FEATURE_GAP_MATRIX.csv` — Machine-readable status matrix for all 16 P0 criteria
+- `TEST_EVIDENCE.md` — Test-by-test evidence for all 16 P0 criteria
+- `DATABASE_CHANGELOG.md` — Migration-linked schema changes for all 16 P0 criteria
+- `FINAL_ACCEPTANCE_REPORT.md` — Final reconciliation against 16 acceptance criteria
 
 ---
 
