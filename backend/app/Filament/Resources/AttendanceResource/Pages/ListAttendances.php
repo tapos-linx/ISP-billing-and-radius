@@ -11,11 +11,11 @@ class ListAttendances extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static string \$view = "filament.resources.attendance-resource.list";
+    protected static string $view = "filament.resources.attendance-resource.list";
 
-    protected static ?string \$navigationIcon = "heroicon-o-list";
-    protected static ?string \$navigationLabel = "Attendances";
-    protected static ?string \$title = "Attendances";
+    protected static ?string $navigationIcon = "heroicon-o-list";
+    protected static ?string $navigationLabel = "Attendances";
+    protected static ?string $title = "Attendances";
 
     protected function getTableQuery()
     {

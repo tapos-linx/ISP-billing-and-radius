@@ -27,6 +27,11 @@ class SubscriberFactory extends Factory
             'tenant_id' => 1,
             'username' => fake()->unique()->userName(),
             'status' => 'active',
+            'zone_id' => null,
+            'subzone_id' => null,
+            'branch_id' => null,
+            'box_id' => null,
+            'port_number' => null,
         ];
     }
 
@@ -37,6 +42,25 @@ class SubscriberFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'status' => 'suspended',
+        ]);
+    }
+
+    /**
+     * Indicate the subscriber is in a geographic hierarchy location.
+     */
+    public function inZone(string $zoneCode, ?string $subzoneCode = null, ?string $branchCode = null, ?string $boxCode = null, int $portNumber = 1): static
+    {
+        $zone = \App\Models\Zone::where('code', $zoneCode)->first();
+        $subzone = $subzoneCode ? \App\Models\Subzone::where('code', $subzoneCode)->first() : null;
+        $branch = $branchCode ? \App\Models\Branch::where('code', $branchCode)->first() : null;
+        $box = $boxCode ? \App\Models\DistributionBox::where('code', $boxCode)->first() : null;
+
+        return $this->state(fn (array $attributes) use ($zone, $subzone, $branch, $box, $portNumber) => [
+            'zone_id' => $zone?->zone_id,
+            'subzone_id' => $subzone?->subzone_id,
+            'branch_id' => $branch?->branch_id,
+            'box_id' => $box?->box_id,
+            'port_number' => $portNumber,
         ]);
     }
 }

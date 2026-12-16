@@ -270,7 +270,11 @@ class GeographicHierarchyController extends Controller
 
         $subzone->update(array_filter($data));
 
-        return response()->json(new SubzoneResource($subzone));
+        return response()->json([
+            'status' => 'success',
+            'data' => new SubzoneResource($subzone),
+            'error' => null,
+        ]);
     }
 
     public function destroySubzone(string $id): JsonResponse
@@ -401,7 +405,11 @@ class GeographicHierarchyController extends Controller
 
         $branch->update(array_filter($data));
 
-        return response()->json(new BranchResource($branch));
+        return response()->json([
+            'status' => 'success',
+            'data' => new BranchResource($branch),
+            'error' => null,
+        ]);
     }
 
     public function destroyBranch(string $id): JsonResponse
@@ -812,6 +820,39 @@ class GeographicHierarchyController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
+    /* Subscriber location (read-only view) */
+    /* ------------------------------------------------------------------ */
+
+    public function showSubscriber(string $id): JsonResponse
+    {
+        $subscriber = Subscriber::with(['zone', 'subzone', 'branch', 'distributionBox'])->find($id);
+        if ($subscriber === null) {
+            return response()->json(['error' => 'Not Found', 'message' => 'Subscriber not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        $user = Auth::user();
+        if ($user && ! $this->rbacService->can($user, 'subscribers.view', $subscriber)) {
+            return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'subscriber_id' => $subscriber->subscriber_id,
+                'username' => $subscriber->username,
+                'zone_id' => $subscriber->zone_id,
+                'subzone_id' => $subscriber->subzone_id,
+                'branch_id' => $subscriber->branch_id,
+                'box_id' => $subscriber->box_id,
+                'port_number' => $subscriber->port_number,
+                'location_path' => $subscriber->location_path,
+                'full_location' => $subscriber->full_location,
+            ],
+            'error' => null,
+        ]);
+    }
+
+    /* ------------------------------------------------------------------ */
     /* Subscriber relocation (apply an approved move) */
     /* ------------------------------------------------------------------ */
 
@@ -845,7 +886,7 @@ class GeographicHierarchyController extends Controller
 
         return response()->json([
             'status' => 'relocated',
-            'subscriber' => $subscriber->fresh(['zone', 'subzone', 'branch', 'distributionBox']),
+            'subscriber' => $subscriber->refresh()->load(['zone', 'subzone', 'branch', 'distributionBox']),
             'location_path' => $subscriber->location_path,
         ]);
     }

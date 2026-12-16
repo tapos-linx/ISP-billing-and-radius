@@ -465,6 +465,9 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/moves/{id}/complete', [GeographicHierarchyController::class, 'completeMove'])->middleware('permission:subscribers.update');
         Route::post('/moves/{id}/cancel', [GeographicHierarchyController::class, 'cancelMove'])->middleware('permission:subscribers.update');
 
+        // Subscriber location (read-only view of a subscriber's place in the hierarchy)
+        Route::get('/subscribers/{id}', [GeographicHierarchyController::class, 'showSubscriber'])->middleware('permission:subscribers.view');
+
         // Subscriber relocation (apply an approved move)
         Route::post('/subscribers/{subscriberId}/relocate', [GeographicHierarchyController::class, 'relocateSubscriber'])->middleware('permission:subscribers.update');
     });
