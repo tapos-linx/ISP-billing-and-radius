@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\SaasPlan;
 use App\Services\Saas\SaasSubscriptionService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -69,7 +70,7 @@ class SaasSubscriptionController extends Controller
     public function indexPlans(): JsonResponse
     {
         // Plans are global (no tenant scope) per SaasPlan model definition.
-        $plans = \App\Models\SaasPlan::orderBy('sort_order')
+        $plans = SaasPlan::orderBy('sort_order')
             ->get();
 
         return response()->json([

@@ -1,9 +1,9 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\Customer360Resource\Pages;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 class Customer360Resource extends Resource
 {

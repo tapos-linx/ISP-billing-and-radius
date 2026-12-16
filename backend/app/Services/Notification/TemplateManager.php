@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Notification;
 
+use App\Jobs\SendTransactionalNotificationJob;
 use App\Models\NotificationPreference;
 use App\Models\NotificationTemplate;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use InvalidArgumentException;
 
 /**
  * Notification Template Manager
@@ -20,8 +20,6 @@ class TemplateManager
 {
     /**
      * Get a template by channel and code.
-     *
-     * @return NotificationTemplate|null
      */
     public function getTemplate(int $tenantId, string $channel, string $code): ?NotificationTemplate
     {
@@ -213,7 +211,7 @@ class TemplateManager
             ]);
 
             // Dispatch job
-            \App\Jobs\SendTransactionalNotificationJob::dispatch(
+            SendTransactionalNotificationJob::dispatch(
                 $channel,
                 $recipients[$channel],
                 $templateCode,
@@ -266,6 +264,7 @@ class TemplateManager
                     'channel' => $channel,
                     'error' => 'Template not found',
                 ];
+
                 continue;
             }
 
@@ -283,7 +282,7 @@ class TemplateManager
                 'updated_at' => now(),
             ]);
 
-            \App\Jobs\SendTransactionalNotificationJob::dispatch(
+            SendTransactionalNotificationJob::dispatch(
                 $channel,
                 $recipients[$channel],
                 $templateCode,

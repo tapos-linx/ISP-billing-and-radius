@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 /**
@@ -18,7 +19,7 @@ class ExpenseFactory extends Factory
     /**
      * The name of the factory's corresponding model.
      *
-     * @var class-string<\Illuminate\Database\Eloquent\Model>
+     * @var class-string<Model>
      */
     protected $model = Expense::class;
 
@@ -33,10 +34,10 @@ class ExpenseFactory extends Factory
         $category = ExpenseCategory::factory()->create(['tenant_id' => $tenant->id]);
 
         return [
-            'expense_id' => 'EXP-' . Str::upper(Str::random(8)),
+            'expense_id' => 'EXP-'.Str::upper(Str::random(8)),
             'expense_category_id' => $category->id,
             'tenant_id' => $tenant->id,
-            'reference_number' => 'REF-' . fake()->numerify('######'),
+            'reference_number' => 'REF-'.fake()->numerify('######'),
             'amount_bdt' => fake()->randomFloat(2, 100, 10000),
             'vat_amount_bdt' => fake()->randomFloat(2, 0, 1500),
             'total_bdt' => fake()->randomFloat(2, 100, 11500),

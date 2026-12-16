@@ -12,7 +12,7 @@ use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
-use App\Services\Sms\SmsService;
+use App\Services\Sms\SmsDeliveryService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -38,7 +38,7 @@ class ProcessAutoPayJob implements ShouldQueue
         RadiusSyncService $radiusSync,
         RadiusCoaService $coaService,
         BillingAuditService $auditService,
-        SmsService $smsService
+        SmsDeliveryService $smsService
     ): array {
         $now = Carbon::now();
         $processed = 0;
@@ -166,10 +166,11 @@ class ProcessAutoPayJob implements ShouldQueue
                     }
 
                     // Send SMS confirmation
-                    $smsService->sendPaymentConfirmation(
-                        '01700000000',
-                        $amount,
-                        $trxId
+                    $smsService->send(
+                        $subscriber->subscriber_id,
+                        $subscriber->phone_number ?? '01700000000',
+                        sprintf('Your auto-pay of %.2f BDT for invoice %s was successful. Transaction: %s', $amount, substr((string) $unpaidInvoice->invoice_id, 0, 8), $trxId),
+                        'AUTOPAY_SUCCESS'
                     );
                 } catch (Throwable $e) {
                     DB::rollBack();
@@ -192,7 +193,8 @@ class ProcessAutoPayJob implements ShouldQueue
 
                 // Send SMS alert on retry failure
                 $smsService->send(
-                    '01700000000',
+                    $subscriber->subscriber_id,
+                    $subscriber->phone_number ?? '01700000000',
                     sprintf('Auto-pay attempt %d/3 failed for invoice #%s. Please pay manually to avoid disconnection.', $token->retry_count, substr((string) $unpaidInvoice->invoice_id, 0, 8)),
                     'AUTOPAY_FAILED'
                 );

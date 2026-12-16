@@ -9,6 +9,7 @@ use App\Models\FinancialAnomaly;
 use App\Models\FinancialAnomalyRule;
 use App\Models\RevenueLeakageTracker;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 
 /**
@@ -251,7 +252,7 @@ class FinancialAnomalyService
     /**
      * List open anomalies for a tenant.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<int, FinancialAnomaly>
+     * @return LengthAwarePaginator<int, FinancialAnomaly>
      */
     public function listOpenAnomalies(int $tenantId, array $filters = [])
     {

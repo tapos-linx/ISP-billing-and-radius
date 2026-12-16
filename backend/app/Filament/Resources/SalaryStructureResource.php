@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\SalaryStructureResource\Pages;
 use App\Models\SalaryStructure;
 use Filament\Forms\Components\Select;
@@ -18,6 +17,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
 class SalaryStructureResource extends Resource

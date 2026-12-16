@@ -8,6 +8,7 @@ use App\Filament\Resources\OltResource;
 use App\Models\Olt;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -88,9 +89,9 @@ class OltResourceTest extends TestCase
             $olt = Olt::withoutGlobalScopes()->create([
                 'olt_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
-                'name' => 'OLT ' . $tenantId,
+                'name' => 'OLT '.$tenantId,
                 'vendor' => 'huawei',
-                'ip_address' => '10.10.' . $tenantId . '.1',
+                'ip_address' => '10.10.'.$tenantId.'.1',
                 'management_port' => 161,
                 'status' => 'active',
             ]);
@@ -182,7 +183,7 @@ class OltResourceTest extends TestCase
         $statePaths = [];
         foreach ($schema as $section) {
             foreach ($section->getChildren() as $child) {
-                if ($child instanceof \Filament\Forms\Components\TextInput) {
+                if ($child instanceof TextInput) {
                     $statePaths[] = $child->getStatePath();
                 }
             }

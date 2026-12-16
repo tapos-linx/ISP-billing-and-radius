@@ -8,6 +8,7 @@ use App\Filament\Resources\OltDeviceResource;
 use App\Models\OltDevice;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -153,7 +154,7 @@ class OltDeviceResourceTest extends TestCase
         $statePaths = [];
         foreach ($schema as $section) {
             foreach ($section->getChildren() as $child) {
-                if ($child instanceof \Filament\Forms\Components\TextInput) {
+                if ($child instanceof TextInput) {
                     $statePaths[] = $child->getStatePath();
                 }
             }

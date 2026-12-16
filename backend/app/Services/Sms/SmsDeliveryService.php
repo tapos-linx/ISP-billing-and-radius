@@ -6,6 +6,7 @@ namespace App\Services\Sms;
 
 use App\Models\SmsDelivery;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -37,7 +38,7 @@ class SmsDeliveryService
         }
 
         $config = $gateways[$gatewayName];
-        $driverClass = $config['driver'] ?? \App\Services\Sms\MockSmsDriver::class;
+        $driverClass = $config['driver'] ?? MockSmsDriver::class;
 
         // Remove the driver key before passing to constructor
         unset($config['driver']);
@@ -48,7 +49,7 @@ class SmsDeliveryService
     /**
      * Send an SMS message to a subscriber with full tracking.
      *
-     * @param  int|string  $subscriberId  The subscriber ID
+     * @param  int|string|null  $subscriberId  The subscriber ID (optional)
      * @param  string  $phoneNumber  Recipient phone number
      * @param  string  $message  SMS content
      * @param  string|null  $templateId  Optional template ID
@@ -56,7 +57,7 @@ class SmsDeliveryService
      * @return SmsDelivery The delivery record
      */
     public function send(
-        int|string $subscriberId,
+        int|string|null $subscriberId,
         string $phoneNumber,
         string $message,
         ?string $templateId = null,
@@ -248,11 +249,9 @@ class SmsDeliveryService
     /**
      * Get delivery statistics for a time period.
      *
-     * @param  \Illuminate\Support\Carbon|null  $from
-     * @param  \Illuminate\Support\Carbon|null  $to
      * @return array{total: int, sent: int, delivered: int, failed: int, pending: int}
      */
-    public function getStatistics(?\Illuminate\Support\Carbon $from = null, ?\Illuminate\Support\Carbon $to = null): array
+    public function getStatistics(?Carbon $from = null, ?Carbon $to = null): array
     {
         $query = SmsDelivery::query();
 

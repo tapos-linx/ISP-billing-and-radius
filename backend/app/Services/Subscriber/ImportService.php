@@ -33,7 +33,6 @@ class ImportService
      * Create a new import batch record from an uploaded file.
      *
      * @param  array<string, mixed>  $fileInfo  ['file_name', 'file_path', 'total_rows']
-     * @return ImportBatch
      */
     public function createBatch(array $fileInfo): ImportBatch
     {
@@ -124,7 +123,7 @@ class ImportService
                 $imported++;
             } catch (\Throwable $e) {
                 $failed++;
-                $errors[] = "Row ".($index + 1).": ".$e->getMessage();
+                $errors[] = 'Row '.($index + 1).': '.$e->getMessage();
 
                 Log::warning('Subscriber import row failed', [
                     'row' => $index + 1,

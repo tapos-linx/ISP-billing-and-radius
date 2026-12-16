@@ -12,7 +12,7 @@ return new class extends Migration
     {
         Schema::create('fund_transfers', function (Blueprint $table): void {
             $table->id();
-            $table->uuid('journal_entry_id')->index();
+            $table->uuid('journal_entry_id')->nullable()->index();
             $table->unsignedBigInteger('tenant_id')->default(1)->index();
             $table->string('from_wallet_id')->index();
             $table->string('to_wallet_id')->index();
@@ -25,16 +25,19 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->timestamps();
 
-            $table->foreign('journal_entry_id')
-                ->references('journal_entry_id')
-                ->on('ledger_entries')
-                ->onDelete('cascade');
+            // Indexes for common queries
+            $table->index(['from_wallet_id', 'status']);
+            $table->index(['to_wallet_id', 'status']);
+            $table->index(['tenant_id', 'status']);
         });
 
-        // Indexes for common queries
-        $table->index(['from_wallet_id', 'status']);
-        $table->index(['to_wallet_id', 'status']);
-        $table->index(['tenant_id', 'status']);
+        // Add foreign key after table creation (ledger_entries.journal_entry_id is unique)
+        Schema::table('fund_transfers', function (Blueprint $table): void {
+            $table->foreign('journal_entry_id')
+                ->references('journal_entry_id')
+                ->on('journal_entries')
+                ->onDelete('cascade');
+        });
     }
 
     public function down(): void

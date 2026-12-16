@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\NotificationPreferenceRequest;
 use App\Http\Requests\Api\V1\NotificationTemplateRequest;
 use App\Models\NotificationPreference;
-use App\Models\NotificationTemplate;
 use App\Services\Notification\TemplateManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;

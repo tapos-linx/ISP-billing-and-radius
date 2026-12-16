@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\OnuResource\Pages;
 use App\Models\Onu;
+use App\Models\Scopes\TenantScope;
 use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Select;
@@ -62,7 +63,7 @@ class OnuResource extends Resource
 
         // SuperAdmin has global visibility; other roles are scoped to their tenant
         if (auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN) {
-            return $query->withoutGlobalScope(\App\Models\Scopes\TenantScope::class);
+            return $query->withoutGlobalScope(TenantScope::class);
         }
 
         return $query;

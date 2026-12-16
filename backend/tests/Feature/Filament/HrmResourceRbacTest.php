@@ -18,7 +18,6 @@ use App\Models\EmployeeDepartment;
 use App\Models\Leave;
 use App\Models\Payroll;
 use App\Models\SalaryStructure;
-use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
@@ -290,10 +289,10 @@ class HrmResourceRbacTest extends TestCase
         foreach ([$this->superAdmin(), $this->billingClerk(), $this->billingAuditor()] as $user) {
             $this->acting($user);
 
-            $this->assertTrue(SalaryStructureResource::canViewAny(), ''. $user->role .' can viewAny salary structures');
-            $this->assertTrue(SalaryStructureResource::canCreate(), ''. $user->role .' can create salary structures');
-            $this->assertTrue(SalaryStructureResource::canEdit($salary), ''. $user->role .' can edit salary structure');
-            $this->assertFalse(SalaryStructureResource::canDelete($salary), ''. $user->role .' cannot delete salary structure (SuperAdmin only)');
+            $this->assertTrue(SalaryStructureResource::canViewAny(), ''.$user->role.' can viewAny salary structures');
+            $this->assertTrue(SalaryStructureResource::canCreate(), ''.$user->role.' can create salary structures');
+            $this->assertTrue(SalaryStructureResource::canEdit($salary), ''.$user->role.' can edit salary structure');
+            $this->assertFalse(SalaryStructureResource::canDelete($salary), ''.$user->role.' cannot delete salary structure (SuperAdmin only)');
         }
     }
 
@@ -341,10 +340,10 @@ class HrmResourceRbacTest extends TestCase
         foreach ([$this->superAdmin(), $this->billingClerk(), $this->billingAuditor()] as $user) {
             $this->acting($user);
 
-            $this->assertTrue(PayrollResource::canViewAny(), ''. $user->role .' can viewAny payrolls');
-            $this->assertTrue(PayrollResource::canCreate(), ''. $user->role .' can create payrolls');
-            $this->assertTrue(PayrollResource::canEdit($payroll), ''. $user->role .' can edit payroll');
-            $this->assertFalse(PayrollResource::canDelete($payroll), ''. $user->role .' cannot delete payroll (SuperAdmin only)');
+            $this->assertTrue(PayrollResource::canViewAny(), ''.$user->role.' can viewAny payrolls');
+            $this->assertTrue(PayrollResource::canCreate(), ''.$user->role.' can create payrolls');
+            $this->assertTrue(PayrollResource::canEdit($payroll), ''.$user->role.' can edit payroll');
+            $this->assertFalse(PayrollResource::canDelete($payroll), ''.$user->role.' cannot delete payroll (SuperAdmin only)');
         }
     }
 

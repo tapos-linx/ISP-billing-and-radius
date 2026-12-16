@@ -6,6 +6,7 @@ namespace App\Providers\Filament;
 
 use App\Filament\BankReconciliation\BankReconciliationPage;
 use App\Filament\BankReconciliation\Pages\ImportBankStatementPage;
+use App\Filament\Pages\NocCommandCenter;
 use App\Filament\Widgets\AiCopilotDrawerWidget;
 use App\Filament\Widgets\NocTelemetryStripWidget;
 use App\Models\Tenant;
@@ -58,6 +59,7 @@ class AdminPanelProvider extends PanelProvider
                 Pages\Dashboard::class,
                 BankReconciliationPage::class,
                 ImportBankStatementPage::class,
+                NocCommandCenter::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([

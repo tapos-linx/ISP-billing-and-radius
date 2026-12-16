@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Scopes\CustomerSearchScope;
 use App\Models\Scopes\TenantScope;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,6 +54,7 @@ class Subscriber extends Model
         'tenant_id',
         'tariff_id',
         'username',
+        'phone_number',
         'mac_address',
         'vlan_id',
         'bandwidth_profile',
@@ -67,6 +70,9 @@ class Subscriber extends Model
         'branch_id',
         'box_id',
         'port_number',
+        'onu_serial',
+        'olt_id',
+        'nas_ip',
     ];
 
     protected function casts(): array
@@ -86,6 +92,10 @@ class Subscriber extends Model
             'branch_id' => 'integer',
             'box_id' => 'integer',
             'port_number' => 'integer',
+            'onu_serial' => 'string',
+            'olt_id' => 'string',
+            'nas_ip' => 'string',
+            'phone_number' => 'string',
         ];
     }
 
@@ -235,5 +245,18 @@ class Subscriber extends Model
         $move->complete();
 
         return true;
+    }
+
+    /**
+     * Search subscribers by multiple fields using CustomerSearchScope.
+     *
+     * @param  Builder|null  $query  Optional query builder
+     * @param  array  $params  Search parameters
+     */
+    public static function search(?Builder $query, array $params): Builder
+    {
+        $query = $query ?? static::query();
+
+        return CustomerSearchScope::search($query, $params);
     }
 }

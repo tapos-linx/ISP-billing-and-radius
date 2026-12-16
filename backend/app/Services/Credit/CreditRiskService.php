@@ -10,6 +10,7 @@ use App\Models\CreditRiskAlert;
 use App\Models\PaymentBehaviorPattern;
 use App\Models\Subscriber;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -246,9 +247,9 @@ class CreditRiskService
     /**
      * List active collection strategies for a tenant.
      *
-     * @return \Illuminate\Database\Eloquent\Collection<int, CollectionStrategy>
+     * @return Collection<int, CollectionStrategy>
      */
-    public function listStrategies(int $tenantId): \Illuminate\Database\Eloquent\Collection
+    public function listStrategies(int $tenantId): Collection
     {
         return CollectionStrategy::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)

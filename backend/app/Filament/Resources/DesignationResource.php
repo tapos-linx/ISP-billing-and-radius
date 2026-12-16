@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\DesignationResource\Pages;
 use App\Models\Designation;
 use Filament\Forms\Components\Select;
@@ -17,6 +16,7 @@ use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
 class DesignationResource extends Resource

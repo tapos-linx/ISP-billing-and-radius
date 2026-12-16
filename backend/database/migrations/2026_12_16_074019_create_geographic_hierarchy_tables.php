@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -160,26 +161,31 @@ return new class extends Migration
                 }
             });
 
-            // Add foreign key constraints
-            Schema::table('subscribers', function (Blueprint $table) {
-                // Only add FK if columns exist and FKs don't already exist
-                try {
-                    $table->foreign('zone_id')->references('zone_id')->on('zones')->onDelete('set null');
-                } catch (Throwable) {
-                }
-                try {
-                    $table->foreign('subzone_id')->references('subzone_id')->on('subzones')->onDelete('set null');
-                } catch (Throwable) {
-                }
-                try {
-                    $table->foreign('branch_id')->references('branch_id')->on('branches')->onDelete('set null');
-                } catch (Throwable) {
-                }
-                try {
-                    $table->foreign('box_id')->references('box_id')->on('distribution_boxes')->onDelete('set null');
-                } catch (Throwable) {
-                }
-            });
+            // Add foreign key constraints (skip for Citus distributed tables)
+            $isCitus = collect(DB::select("SELECT extname FROM pg_extension WHERE extname = 'citus'"))
+                ->isNotEmpty();
+
+            if (! $isCitus) {
+                Schema::table('subscribers', function (Blueprint $table) {
+                    // Only add FK if columns exist and FKs don't already exist
+                    try {
+                        $table->foreign('zone_id')->references('zone_id')->on('zones')->onDelete('set null');
+                    } catch (Throwable) {
+                    }
+                    try {
+                        $table->foreign('subzone_id')->references('subzone_id')->on('subzones')->onDelete('set null');
+                    } catch (Throwable) {
+                    }
+                    try {
+                        $table->foreign('branch_id')->references('branch_id')->on('branches')->onDelete('set null');
+                    } catch (Throwable) {
+                    }
+                    try {
+                        $table->foreign('box_id')->references('box_id')->on('distribution_boxes')->onDelete('set null');
+                    } catch (Throwable) {
+                    }
+                });
+            }
         }
     }
 

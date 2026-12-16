@@ -4,22 +4,22 @@
 - CustomerSearchScope, SubscriberSearchRequest, SubscriberSearchController, routes
 
 ## Phase 2: SMS/WhatsApp/Email Delivery with Retry & Reconciliation
-- [ ] Create config/sms.php configuration
-- [ ] Create SmsDeliveryService (enhanced from SmsService)
+- [x] Create config/sms.php configuration — EXISTS
+- [x] Create SmsDeliveryService — EXISTS
 - [ ] Create SmsReconciliationService
-- [ ] Create WhatsApp driver (already exists in Notifications/Drivers)
-- [ ] Create Email driver (already exists in Notifications/Drivers)
-- [ ] Create NotificationDispatcher integration
-- [ ] Create SendTransactionalNotificationJob
+- [x] Create WhatsApp driver (already exists in Notifications/Drivers) — EXISTS
+- [x] Create Email driver (already exists in Notifications/Drivers) — EXISTS
+- [x] Create NotificationDispatcher integration — EXISTS
+- [x] Create SendTransactionalNotificationJob — EXISTS
 - [ ] Create migration for notification_templates and notification_logs tables
 
 ## Phase 3: Notification Templates & Preferences
 - [ ] Create TemplateManager service
-- [ ] Create NotificationPreference model
-- [ ] Create NotificationTemplate model
-- [ ] Create NotificationController
-- [ ] Create NotificationTemplateRequest and NotificationPreferenceRequest
-- [ ] Create routes for notification management
+- [x] Create NotificationPreference model — EXISTS
+- [x] Create NotificationTemplate model — EXISTS
+- [x] Create NotificationController — EXISTS
+- [x] Create NotificationTemplateRequest and NotificationPreferenceRequest — EXISTS
+- [x] Create routes for notification management — EXISTS
 
 ## Phase 4: Network Sync History & Retry
 - [ ] Create NetworkSyncService
@@ -38,12 +38,11 @@
 
 ## Phase 6: Reseller Profitability & Commission Reports
 - [ ] Create ProfitabilityService
-- [ ] Create ResellerController (extend existing)
 - [ ] Create ResellerReportRequest
-- [ ] Add profitability endpoints to routes
+- [ ] Add profitability endpoints to routes (ResellerController exists)
 
 ## Phase 7: White-label Branding
-- [ ] Create config/branding.php
+- [x] Create config/branding.php — EXISTS
 - [ ] Create Branding model
 - [ ] Create BrandingController
 - [ ] Create BrandingRequest
@@ -57,6 +56,6 @@
 
 ## Phase 9: Multi-region Visibility
 - [ ] Create RegionScope
-- [ ] Add region_id to Tenant model
+- [x] Add region_id to Tenant model — EXISTS
 - [ ] Create RegionController
 - [ ] Add region-aware routes

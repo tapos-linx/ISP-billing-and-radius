@@ -1,6 +1,10 @@
 <?php
 
 declare(strict_types=1);
+use App\Services\Notifications\Drivers\SslWirelessSmsDriver;
+use App\Services\Sms\GenericHttpSmsDriver;
+use App\Services\Sms\MockSmsDriver;
+use App\Services\Sms\TwilioSmsGateway;
 
 return [
 
@@ -29,11 +33,11 @@ return [
     'gateways' => [
 
         'mock' => [
-            'driver' => \App\Services\Sms\MockSmsDriver::class,
+            'driver' => MockSmsDriver::class,
         ],
 
         'http' => [
-            'driver' => \App\Services\Sms\GenericHttpSmsDriver::class,
+            'driver' => GenericHttpSmsDriver::class,
             'endpoint' => env('SMS_HTTP_ENDPOINT', 'https://api.sms-aggregator.com/send'),
             'method' => env('SMS_HTTP_METHOD', 'POST'),
             'api_key' => env('SMS_HTTP_API_KEY', 'test_sms_key'),
@@ -43,14 +47,14 @@ return [
         ],
 
         'twilio' => [
-            'driver' => \App\Services\Sms\TwilioSmsGateway::class,
+            'driver' => TwilioSmsGateway::class,
             'account_sid' => env('TWILIO_ACCOUNT_SID'),
             'auth_token' => env('TWILIO_AUTH_TOKEN'),
             'from_number' => env('TWILIO_FROM_NUMBER'),
         ],
 
         'ssl_wireless' => [
-            'driver' => \App\Services\Notifications\Drivers\SslWirelessSmsDriver::class,
+            'driver' => SslWirelessSmsDriver::class,
             'url' => env('SSL_WIRELESS_URL', 'https://smsplus.sslwireless.com/api/v3/send-sms'),
             'token' => env('SSL_WIRELESS_TOKEN', 'test-ssl-token'),
             'sid' => env('SSL_WIRELESS_SID', 'CARRIER_ISP'),

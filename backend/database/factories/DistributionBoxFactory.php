@@ -6,7 +6,6 @@ namespace Database\Factories;
 
 use App\Models\DistributionBox;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * Laravel 11 factory for the DistributionBox model (P0-4 Geographic Hierarchy).
@@ -25,7 +24,7 @@ class DistributionBoxFactory extends Factory
         return [
             'tenant_id' => 1,
             'code' => fake()->unique()->lexify('DB_???'),
-            'name' => fake()->company() . ' Distribution Box',
+            'name' => fake()->company().' Distribution Box',
             'address' => fake()->address(),
             'total_ports' => 24,
             'used_ports' => 0,

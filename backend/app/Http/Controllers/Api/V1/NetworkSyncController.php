@@ -6,87 +6,80 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\NetworkSyncRequest;
-use App\Models\NetworkSyncEvent;
 use App\Services\Network\NetworkSyncService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * Phase 4: Network Sync History & Retry Controller
  *
- * Manages network synchronization events (OLT, ONU, NAS, CPE) with status
- * tracking, retry, and history viewing.
+ * Handles network synchronization history and retry operations
+ * for external devices (MikroTik, OLT, etc.).
  */
 class NetworkSyncController extends Controller
 {
-    protected NetworkSyncService $syncService;
+    protected NetworkSyncService $networkSyncService;
 
-    public function __construct(NetworkSyncService $syncService)
+    public function __construct(NetworkSyncService $networkSyncService)
     {
-        $this->syncService = $syncService;
+        $this->networkSyncService = $networkSyncService;
     }
 
     /**
-     * List network sync events for the current tenant.
+     * List network sync events.
      */
     public function index(): JsonResponse
     {
-        $deviceType = request('device_type');
-        $deviceId = request('device_id');
+        $tenantId = (int) Auth::user()->tenant_id;
         $status = request('status');
 
-        $query = NetworkSyncEvent::query();
-
-        if ($deviceType) {
-            $query->where('device_type', $deviceType);
-        }
-        if ($deviceId) {
-            $query->where('device_id', $deviceId);
-        }
-        if ($status) {
-            $query->where('status', $status);
-        }
-
-        $perPage = min(max(request('per_page', 20), 1), 200);
-        $events = $query->orderByDesc('created_at')->paginate($perPage);
+        $events = $this->networkSyncService->getEventsByTenant($tenantId, $status);
 
         return response()->json([
             'success' => true,
-            'data' => $events->items(),
-            'meta' => [
-                'page' => $events->currentPage(),
-                'per_page' => $events->perPage(),
-                'total' => $events->total(),
-            ],
+            'data' => $events->map(function ($event) {
+                return [
+                    'id' => $event->id,
+                    'device_id' => $event->device_id,
+                    'device_type' => $event->device_type,
+                    'sync_type' => $event->sync_type,
+                    'status' => $event->status,
+                    'processed' => $event->processed,
+                    'created_at' => $event->created_at->toISOString(),
+                    'error_message' => $event->error_message,
+                ];
+            }),
             'error' => null,
         ], 200);
     }
 
     /**
-     * Create a new network sync event.
+     * Store a new network sync event.
      */
     public function store(NetworkSyncRequest $request): JsonResponse
     {
         $validated = $request->validated();
 
-        $event = $this->syncService->createSyncEvent(
-            $validated['device_type'],
-            $validated['device_id'],
-            $validated['sync_type'],
-            $validated['payload'] ?? [],
-            $validated['sync_id'] ?? null
+        $event = $this->networkSyncService->syncFromDevice(
+            [
+                'device_id' => $validated['device_id'],
+                'device_type' => $validated['device_type'],
+                'sync_type' => $validated['sync_type'],
+                'tenant_id' => $validated['tenant_id'] ?? null,
+                // Include other relevant fields from the request
+            ],
+            $validated['device_type']
         );
-
-        // Attempt immediate sync
-        $this->syncService->beginSync($event);
 
         return response()->json([
             'success' => true,
             'data' => [
-                'sync_id' => $event->sync_id,
-                'device_type' => $event->device_type,
+                'id' => $event->id,
                 'device_id' => $event->device_id,
+                'device_type' => $event->device_type,
                 'sync_type' => $event->sync_type,
                 'status' => $event->status,
+                'created_at' => $event->created_at->toISOString(),
             ],
             'error' => null,
         ], 201);
@@ -97,19 +90,25 @@ class NetworkSyncController extends Controller
      */
     public function show(string $syncId): JsonResponse
     {
-        $event = NetworkSyncEvent::where('sync_id', $syncId)->first();
-
-        if (! $event) {
-            return response()->json([
-                'success' => false,
-                'data' => null,
-                'error' => 'Sync event not found',
-            ], 404);
-        }
+        $tenantId = (int) Auth::user()->tenant_id;
+        $event = NetworkSyncEvent::where('tenant_id', $tenantId)
+            ->where('id', $syncId)
+            ->firstOrFail();
 
         return response()->json([
             'success' => true,
-            'data' => $event,
+            'data' => [
+                'id' => $event->id,
+                'device_id' => $event->device_id,
+                'device_type' => $event->device_type,
+                'sync_type' => $event->sync_type,
+                'status' => $event->status,
+                'processed' => $event->processed,
+                'raw_data' => $event->raw_data,
+                'error_message' => $event->error_message,
+                'created_at' => $event->created_at->toISOString(),
+                'updated_at' => $event->updated_at->toISOString(),
+            ],
             'error' => null,
         ], 200);
     }
@@ -119,61 +118,80 @@ class NetworkSyncController extends Controller
      */
     public function retry(string $syncId): JsonResponse
     {
-        $event = NetworkSyncEvent::where('sync_id', $syncId)->first();
+        $tenantId = (int) Auth::user()->tenant_id;
+        $event = NetworkSyncEvent::where('tenant_id', $tenantId)
+            ->where('id', $syncId)
+            ->firstOrFail();
 
-        if (! $event) {
-            return response()->json([
-                'success' => false,
-                'data' => null,
-                'error' => 'Sync event not found',
-            ], 404);
-        }
-
-        if ($event->isMaxAttemptsReached()) {
-            return response()->json([
-                'success' => false,
-                'data' => null,
-                'error' => 'Maximum retry attempts reached',
-            ], 400);
-        }
-
-        $this->syncService->beginSync($event);
+        $retryable = $this->networkSyncService->retrySync($event);
 
         return response()->json([
             'success' => true,
             'data' => [
-                'sync_id' => $event->sync_id,
-                'status' => $event->status,
-                'attempts' => $event->attempts,
+                'id' => $retryable->id,
+                'device_id' => $retryable->device_id,
+                'device_type' => $retryable->device_type,
+                'sync_type' => $retryable->sync_type,
+                'status' => $retryable->status,
+                'processed' => $retryable->processed,
+                'error_message' => $retryable->error_message,
             ],
             'error' => null,
         ], 202);
     }
 
     /**
-     * Get sync statistics.
+     * Get statistics for network sync.
      */
     public function statistics(): JsonResponse
     {
-        $stats = $this->syncService->getStatistics();
+        $tenantId = (int) Auth::user()->tenant_id;
+        $stats = $this->networkSyncService->getStatistics();
+
+        // Filter by tenant if needed - the service method doesn't filter by tenant
+        // We'll count manually
+        $tenantStats = [
+            'total' => NetworkSyncEvent::where('tenant_id', $tenantId)->count(),
+            'completed' => NetworkSyncEvent::where('tenant_id', $tenantId)
+                ->where('status', 'completed')->count(),
+            'failed' => NetworkSyncEvent::where('tenant_id', $tenantId)
+                ->where('status', 'failed')->count(),
+            'processing' => NetworkSyncEvent::where('tenant_id', $tenantId)
+                ->where('status', 'processing')->count(),
+        ];
 
         return response()->json([
             'success' => true,
-            'data' => $stats,
+            'data' => array_merge($stats, $tenantStats),
             'error' => null,
         ], 200);
     }
 
     /**
-     * Get retryable (pending/failed) sync events.
+     * Get retryable sync events.
      */
     public function retryable(): JsonResponse
     {
-        $events = $this->syncService->getRetryableEvents();
+        $tenantId = (int) Auth::user()->tenant_id;
+        $events = NetworkSyncEvent::where('tenant_id', $tenantId)
+            ->where('status', 'failed')
+            ->whereNotNull('error_message')
+            ->orderBy('created_at', 'asc')
+            ->get();
 
         return response()->json([
             'success' => true,
-            'data' => $events,
+            'data' => $events->map(function ($event) {
+                return [
+                    'id' => $event->id,
+                    'device_id' => $event->device_id,
+                    'device_type' => $event->device_type,
+                    'sync_type' => $event->sync_type,
+                    'status' => $event->status,
+                    'error_message' => $event->error_message,
+                    'created_at' => $event->created_at->toISOString(),
+                ];
+            }),
             'error' => null,
         ], 200);
     }

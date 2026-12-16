@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Filament\Resources\EmployeeResource\Pages;
 use App\Models\Employee;
-use App\Models\EmployeeDepartment;
-use App\Models\Designation;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -21,7 +18,7 @@ use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
 class EmployeeResource extends Resource

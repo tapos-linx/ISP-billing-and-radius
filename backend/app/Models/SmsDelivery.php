@@ -29,6 +29,7 @@ class SmsDelivery extends Model
     protected $keyType = 'string';
 
     protected $fillable = [
+        'sms_delivery_id',
         'subscriber_id',
         'gateway',
         'phone_number',

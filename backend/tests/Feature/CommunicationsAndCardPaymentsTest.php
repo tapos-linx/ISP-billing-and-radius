@@ -18,7 +18,7 @@ use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Rbac\RbacService;
 use App\Services\Sms\MockSmsDriver;
-use App\Services\Sms\SmsService;
+use App\Services\Sms\SmsDeliveryService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -94,14 +94,14 @@ class CommunicationsAndCardPaymentsTest extends TestCase
     public function test_sms_gateway_and_notification_job(): void
     {
         MockSmsDriver::reset();
-        $smsService = new SmsService(new MockSmsDriver);
+        $smsService = new SmsDeliveryService(new MockSmsDriver);
 
-        $res1 = $smsService->sendOtp('01711223344', '852963');
-        $this->assertTrue($res1['success']);
+        $delivery1 = $smsService->send(null, '01711223344', 'OTP: 852963', 'OTP');
+        $this->assertEquals('sent', $delivery1->status);
         $this->assertCount(1, MockSmsDriver::$sentMessages);
 
-        $res2 = $smsService->sendPaymentConfirmation('01811223344', 1500.00, 'TRX-TEST-999');
-        $this->assertTrue($res2['success']);
+        $delivery2 = $smsService->send(null, '01811223344', 'Payment confirmed: 1500.00 BDT. TRX: TRX-TEST-999', 'AUTOPAY_SUCCESS');
+        $this->assertEquals('sent', $delivery2->status);
         $this->assertCount(2, MockSmsDriver::$sentMessages);
 
         // Test Job
@@ -333,7 +333,7 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             app(RadiusSyncService::class),
             app(RadiusCoaService::class),
             app(BillingAuditService::class),
-            new SmsService(new MockSmsDriver)
+            new SmsDeliveryService(new MockSmsDriver)
         );
 
         $this->assertGreaterThanOrEqual(1, $result['processed']);

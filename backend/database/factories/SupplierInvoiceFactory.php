@@ -9,7 +9,7 @@ use App\Models\SupplierInvoice;
 use App\Models\Tenant;
 use App\Models\Vendor;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * @extends Factory<SupplierInvoice>
@@ -19,7 +19,7 @@ class SupplierInvoiceFactory extends Factory
     /**
      * The name of the factory's corresponding model.
      *
-     * @var class-string<\Illuminate\Database\Eloquent\Model>
+     * @var class-string<Model>
      */
     protected $model = SupplierInvoice::class;
 
@@ -38,11 +38,11 @@ class SupplierInvoiceFactory extends Factory
         $vat = fake()->randomFloat(2, 0, 7500);
 
         return [
-            'invoice_id' => 'SI-' . fake()->numerify('########'),
+            'invoice_id' => 'SI-'.fake()->numerify('########'),
             'vendor_id' => $vendor->id,
             'tenant_id' => $tenant->id,
             'expense_category_id' => $category->id,
-            'reference_number' => 'REF-' . fake()->numerify('######'),
+            'reference_number' => 'REF-'.fake()->numerify('######'),
             'subtotal_bdt' => $subtotal,
             'discount_amount_bdt' => $discount,
             'vat_amount_bdt' => $vat,

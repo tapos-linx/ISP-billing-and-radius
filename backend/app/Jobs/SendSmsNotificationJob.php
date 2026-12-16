@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
-use App\Services\Sms\SmsService;
+use App\Services\Sms\SmsDeliveryService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -29,22 +29,28 @@ class SendSmsNotificationJob implements ShouldQueue
         public ?string $templateId = null
     ) {}
 
-    public function handle(SmsService $smsService): void
+    public function handle(SmsDeliveryService $smsService): void
     {
-        $result = $smsService->send($this->mobile, $this->message, $this->templateId);
+        $delivery = $smsService->send(
+            null, // No subscriber ID for generic notifications
+            $this->mobile,
+            $this->message,
+            $this->templateId
+        );
 
-        if (! ($result['success'] ?? false)) {
+        if ($delivery->status === 'failed') {
             Log::warning('SendSmsNotificationJob delivery failed', [
                 'mobile' => $this->mobile,
-                'response' => $result,
+                'error' => $delivery->error_message,
             ]);
 
-            throw new \RuntimeException(sprintf('SMS delivery failed to %s: %s', $this->mobile, json_encode($result)));
+            throw new \RuntimeException(sprintf('SMS delivery failed to %s: %s', $this->mobile, $delivery->error_message ?? 'Unknown error'));
         }
 
         Log::info('SendSmsNotificationJob delivered successfully', [
             'mobile' => $this->mobile,
-            'message_id' => $result['message_id'] ?? null,
+            'sms_delivery_id' => $delivery->sms_delivery_id,
+            'gateway_message_id' => $delivery->gateway_message_id,
         ]);
     }
 }

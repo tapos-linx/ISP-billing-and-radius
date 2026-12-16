@@ -39,7 +39,6 @@ class BrandingService
      * Update branding configuration for the current tenant.
      *
      * @param  array<string, mixed>  $data
-     * @return Branding
      */
     public function updateBranding(array $data): Branding
     {

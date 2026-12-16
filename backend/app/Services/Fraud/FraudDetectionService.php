@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Fraud;
 
 use App\Models\FraudCase;
-use App\Models\FraudRule;
 use App\Models\FraudRiskScore;
+use App\Models\FraudRule;
 use App\Models\Subscriber;
 use App\Models\VelocityCheck;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 
 /**
@@ -218,7 +219,7 @@ class FraudDetectionService
     /**
      * List open fraud cases for a tenant.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<int, FraudCase>
+     * @return LengthAwarePaginator<int, FraudCase>
      */
     public function listOpenCases(int $tenantId, array $filters = [])
     {

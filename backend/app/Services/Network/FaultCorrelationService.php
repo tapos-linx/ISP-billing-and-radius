@@ -7,6 +7,7 @@ namespace App\Services\Network;
 use App\Models\FaultCorrelation;
 use App\Models\FaultCorrelationRule;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Str;
 
 /**
@@ -53,7 +54,7 @@ class FaultCorrelationService
     /**
      * List fault correlations for a tenant with optional filtering.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<int, FaultCorrelation>
+     * @return LengthAwarePaginator<int, FaultCorrelation>
      */
     public function listCorrelations(int $tenantId, array $filters = [])
     {

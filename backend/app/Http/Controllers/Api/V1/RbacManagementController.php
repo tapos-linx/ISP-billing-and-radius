@@ -1,0 +1,516 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\PermissionRequest;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Services\Rbac\RbacManagementService;
+use Illuminate\Http\JsonResponse;
+
+/**
+ * RBAC Management Controller
+ *
+ * Provides API endpoints for dynamic role and permission management.
+ * Requires SuperAdmin role.
+ */
+class RbacManagementController extends Controller
+{
+    protected RbacManagementService $rbacManagement;
+
+    public function __construct(RbacManagementService $rbacManagement)
+    {
+        $this->rbacManagement = $rbacManagement;
+    }
+
+    // ==================== Roles ====================
+
+    /**
+     * List all roles with permissions.
+     */
+    public function rolesIndex(): JsonResponse
+    {
+        $roles = $this->rbacManagement->getAllRoles();
+
+        return response()->json([
+            'success' => true,
+            'data' => $roles->map(function ($role) {
+                return [
+                    'id' => $role->id,
+                    'name' => $role->name,
+                    'display_name' => $role->display_name,
+                    'description' => $role->description,
+                    'is_system' => $role->is_system,
+                    'tenant_id' => $role->tenant_id,
+                    'permissions' => $role->permissions->map(fn ($p) => [
+                        'id' => $p->id,
+                        'name' => $p->name,
+                        'display_name' => $p->display_name,
+                        'category' => $p->category,
+                    ]),
+                    'users_count' => $role->users()->count(),
+                    'created_at' => $role->created_at->toISOString(),
+                ];
+            }),
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * Show a specific role.
+     */
+    public function rolesShow(int $roleId): JsonResponse
+    {
+        $role = $this->rbacManagement->getRole($roleId);
+
+        if (! $role) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => 'Role not found',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'id' => $role->id,
+                'name' => $role->name,
+                'display_name' => $role->display_name,
+                'description' => $role->description,
+                'is_system' => $role->is_system,
+                'tenant_id' => $role->tenant_id,
+                'permissions' => $role->permissions->map(fn ($p) => [
+                    'id' => $p->id,
+                    'name' => $p->name,
+                    'display_name' => $p->display_name,
+                    'category' => $p->category,
+                ]),
+                'users' => $role->users->map(fn ($u) => [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'email' => $u->email,
+                ]),
+                'created_at' => $role->created_at->toISOString(),
+            ],
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * Create a new role.
+     */
+    public function rolesStore(PermissionRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        try {
+            $role = $this->rbacManagement->createRole($validated);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $role->id,
+                    'name' => $role->name,
+                    'display_name' => $role->display_name,
+                ],
+                'error' => null,
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Update a role.
+     */
+    public function rolesUpdate(PermissionRequest $request, int $roleId): JsonResponse
+    {
+        $validated = $request->validated();
+
+        try {
+            $role = $this->rbacManagement->updateRole($roleId, $validated);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $role->id,
+                    'name' => $role->name,
+                    'display_name' => $role->display_name,
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Delete a role.
+     */
+    public function rolesDestroy(int $roleId): JsonResponse
+    {
+        try {
+            $this->rbacManagement->deleteRole($roleId);
+
+            return response()->json([
+                'success' => true,
+                'data' => null,
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    // ==================== Permissions ====================
+
+    /**
+     * List all permissions.
+     */
+    public function permissionsIndex(): JsonResponse
+    {
+        $permissions = $this->rbacManagement->getAllPermissions();
+
+        return response()->json([
+            'success' => true,
+            'data' => $permissions->map(function ($perm) {
+                return [
+                    'id' => $perm->id,
+                    'name' => $perm->name,
+                    'display_name' => $perm->display_name,
+                    'description' => $perm->description,
+                    'category' => $perm->category,
+                    'is_system' => $perm->is_system,
+                    'roles_count' => $perm->roles()->count(),
+                    'created_at' => $perm->created_at->toISOString(),
+                ];
+            }),
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * Show a specific permission.
+     */
+    public function permissionsShow(int $permissionId): JsonResponse
+    {
+        $permission = $this->rbacManagement->getPermission($permissionId);
+
+        if (! $permission) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => 'Permission not found',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'id' => $permission->id,
+                'name' => $permission->name,
+                'display_name' => $permission->display_name,
+                'description' => $permission->description,
+                'category' => $permission->category,
+                'is_system' => $permission->is_system,
+                'roles' => $permission->roles->map(fn ($r) => [
+                    'id' => $r->id,
+                    'name' => $r->name,
+                    'display_name' => $r->display_name,
+                ]),
+                'created_at' => $permission->created_at->toISOString(),
+            ],
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * Create a new permission.
+     */
+    public function permissionsStore(PermissionRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        try {
+            $permission = $this->rbacManagement->createPermission($validated);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $permission->id,
+                    'name' => $permission->name,
+                    'display_name' => $permission->display_name,
+                ],
+                'error' => null,
+            ], 201);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Update a permission.
+     */
+    public function permissionsUpdate(PermissionRequest $request, int $permissionId): JsonResponse
+    {
+        $validated = $request->validated();
+
+        try {
+            $permission = $this->rbacManagement->updatePermission($permissionId, $validated);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $permission->id,
+                    'name' => $permission->name,
+                    'display_name' => $permission->display_name,
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Delete a permission.
+     */
+    public function permissionsDestroy(int $permissionId): JsonResponse
+    {
+        try {
+            $this->rbacManagement->deletePermission($permissionId);
+
+            return response()->json([
+                'success' => true,
+                'data' => null,
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    // ==================== Role-Permission Management ====================
+
+    /**
+     * Assign permissions to a role.
+     */
+    public function assignPermissionsToRole(int $roleId, PermissionRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $permissionIds = $validated['permission_ids'] ?? [];
+
+        try {
+            $role = $this->rbacManagement->assignPermissionsToRole($roleId, $permissionIds);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'role_id' => $role->id,
+                    'permissions' => $role->permissions->pluck('id'),
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Revoke permissions from a role.
+     */
+    public function revokePermissionsFromRole(int $roleId, PermissionRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $permissionIds = $validated['permission_ids'] ?? [];
+
+        try {
+            $role = $this->rbacManagement->revokePermissionsFromRole($roleId, $permissionIds);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'role_id' => $role->id,
+                    'permissions' => $role->permissions->pluck('id'),
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    // ==================== User-Role Management ====================
+
+    /**
+     * List all users with roles.
+     */
+    public function usersIndex(): JsonResponse
+    {
+        $users = $this->rbacManagement->getAllUsersWithRoles();
+
+        return response()->json([
+            'success' => true,
+            'data' => $users->map(function ($user) {
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'tenant_id' => $user->tenant_id,
+                    'roles' => $user->roles->map(fn ($r) => [
+                        'id' => $r->id,
+                        'name' => $r->name,
+                        'display_name' => $r->display_name,
+                    ]),
+                    'created_at' => $user->created_at->toISOString(),
+                ];
+            }),
+            'error' => null,
+        ], 200);
+    }
+
+    /**
+     * Assign role to user.
+     */
+    public function assignRoleToUser(int $userId, PermissionRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $roleId = $validated['role_id'] ?? 0;
+
+        try {
+            $user = $this->rbacManagement->assignRoleToUser($userId, $roleId);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'user_id' => $user->id,
+                    'roles' => $user->roles->pluck('id'),
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Revoke role from user.
+     */
+    public function revokeRoleFromUser(int $userId, int $roleId): JsonResponse
+    {
+        try {
+            $user = $this->rbacManagement->revokeRoleFromUser($userId, $roleId);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'user_id' => $user->id,
+                    'roles' => $user->roles->pluck('id'),
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * Sync user roles (replace all).
+     */
+    public function syncUserRoles(int $userId, PermissionRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $roleIds = $validated['role_ids'] ?? [];
+
+        try {
+            $user = $this->rbacManagement->syncUserRoles($userId, $roleIds);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'user_id' => $user->id,
+                    'roles' => $user->roles->pluck('id'),
+                ],
+                'error' => null,
+            ], 200);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'data' => null,
+                'error' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    // ==================== Audit Trail ====================
+
+    /**
+     * Get RBAC audit trail.
+     */
+    public function auditTrail(): JsonResponse
+    {
+        $limit = (int) request('limit', 100);
+        $audit = $this->rbacManagement->getAuditTrail($limit);
+
+        return response()->json([
+            'success' => true,
+            'data' => $audit->map(function ($log) {
+                return [
+                    'id' => $log->id,
+                    'action' => $log->action,
+                    'entity_type' => $log->entity_type,
+                    'entity_id' => $log->entity_id,
+                    'details' => json_decode($log->details, true),
+                    'user_id' => $log->user_id,
+                    'tenant_id' => $log->tenant_id,
+                    'created_at' => $log->created_at,
+                ];
+            }),
+            'error' => null,
+        ], 200);
+    }
+}

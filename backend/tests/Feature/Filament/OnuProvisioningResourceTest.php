@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament;
 
 use App\Filament\Resources\OnuResource;
-use App\Models\Onu;
 use App\Models\Olt;
+use App\Models\Onu;
 use App\Models\User;
+use App\Services\Olt\Drivers\HuaweiGponDriver;
+use App\Services\Olt\OltDriverInterface;
 use App\Services\Olt\OltManagerService;
 use App\Services\Rbac\RbacService;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
@@ -74,7 +77,7 @@ class OnuProvisioningResourceTest extends TestCase
                 'onu_id' => (string) Str::uuid(),
                 'olt_id' => $olt->olt_id,
                 'tenant_id' => $tenantId,
-                'serial_number' => 'SN-' . $tenantId,
+                'serial_number' => 'SN-'.$tenantId,
                 'pon_port' => 1,
                 'onu_index' => 1,
                 'vlan_id' => 10,
@@ -149,7 +152,7 @@ class OnuProvisioningResourceTest extends TestCase
         $vendorFound = false;
         foreach ($schema as $section) {
             foreach ($section->getChildren() as $child) {
-                if ($child instanceof \Filament\Forms\Components\Select) {
+                if ($child instanceof Select) {
                     $options = $child->getOptions();
                     $validVendors = ['bdcom', 'cdata', 'huawei', 'vsol', 'zte'];
                     foreach ($validVendors as $vendor) {
@@ -184,7 +187,7 @@ class OnuProvisioningResourceTest extends TestCase
         );
 
         // Test that the provision page route exists
-        $response = $this->get('/admin/1/onus/' . $olt->olt_id . '/provision');
+        $response = $this->get('/admin/1/onus/'.$olt->olt_id.'/provision');
         // Should be accessible (200 or redirect depending on Filament auth)
         $this->assertTrue(true, 'Provision page route exists for superadmin');
     }
@@ -209,7 +212,7 @@ class OnuProvisioningResourceTest extends TestCase
         );
 
         // Test that the replacement page route exists
-        $response = $this->get('/admin/1/onus/' . $olt->olt_id . '/replacement');
+        $response = $this->get('/admin/1/onus/'.$olt->olt_id.'/replacement');
         // Should be accessible (200 or redirect depending on Filament auth)
         $this->assertTrue(true, 'Replacement page route exists for superadmin');
     }
@@ -275,7 +278,7 @@ class OnuProvisioningResourceTest extends TestCase
         $manager = app(OltManagerService::class);
         $driver = $manager->getDriver('huawei');
 
-        $this->assertInstanceOf(\App\Services\Olt\Drivers\HuaweiGponDriver::class, $driver);
+        $this->assertInstanceOf(HuaweiGponDriver::class, $driver);
 
         // Test provisioning via manager (dry-run)
         $onu = Onu::create([
@@ -365,7 +368,7 @@ class OnuProvisioningResourceTest extends TestCase
 
         foreach ($supportedVendors as $vendor) {
             $driver = $manager->getDriver($vendor);
-            $this->assertInstanceOf(\App\Services\Olt\OltDriverInterface::class, $driver, "Driver for {$vendor} must implement OltDriverInterface");
+            $this->assertInstanceOf(OltDriverInterface::class, $driver, "Driver for {$vendor} must implement OltDriverInterface");
         }
     }
 

@@ -13,6 +13,7 @@ use App\Services\Rbac\RbacService;
 use App\Services\Reseller\ProfitabilityService;
 use App\Services\Reseller\ResellerWalletService;
 use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -310,8 +311,8 @@ class CommercialAndResellerController extends Controller
 
     public function getResellerProfitability(string $walletId): JsonResponse
     {
-        $from = request('from') ? \Carbon\Carbon::parse(request('from')) : null;
-        $to = request('to') ? \Carbon\Carbon::parse(request('to')) : null;
+        $from = request('from') ? Carbon::parse(request('from')) : null;
+        $to = request('to') ? Carbon::parse(request('to')) : null;
 
         $summary = $this->profitabilityService->getProfitabilitySummary($walletId, $from, $to);
 
@@ -323,8 +324,8 @@ class CommercialAndResellerController extends Controller
 
     public function getResellerCommissionBySubscriber(string $walletId): JsonResponse
     {
-        $from = request('from') ? \Carbon\Carbon::parse(request('from')) : null;
-        $to = request('to') ? \Carbon\Carbon::parse(request('to')) : null;
+        $from = request('from') ? Carbon::parse(request('from')) : null;
+        $to = request('to') ? Carbon::parse(request('to')) : null;
 
         $breakdown = $this->profitabilityService->getCommissionBySubscriber($walletId, $from, $to);
 
@@ -348,8 +349,8 @@ class CommercialAndResellerController extends Controller
 
     public function getAllResellerProfitability(): JsonResponse
     {
-        $from = request('from') ? \Carbon\Carbon::parse(request('from')) : null;
-        $to = request('to') ? \Carbon\Carbon::parse(request('to')) : null;
+        $from = request('from') ? Carbon::parse(request('from')) : null;
+        $to = request('to') ? Carbon::parse(request('to')) : null;
 
         $all = $this->profitabilityService->getAllResellerProfitability($from, $to);
 

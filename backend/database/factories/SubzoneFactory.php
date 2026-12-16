@@ -6,7 +6,6 @@ namespace Database\Factories;
 
 use App\Models\Subzone;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * Laravel 11 factory for the Subzone model (P0-4 Geographic Hierarchy).
@@ -25,7 +24,7 @@ class SubzoneFactory extends Factory
         return [
             'tenant_id' => 1,
             'code' => fake()->unique()->lexify('SUBZONE_???'),
-            'name' => fake()->city() . ' Subzone',
+            'name' => fake()->city().' Subzone',
             'description' => fake()->sentence(),
             'status' => 'active',
             'latitude' => fake()->latitude(),

@@ -5,166 +5,154 @@ declare(strict_types=1);
 namespace App\Services\Network;
 
 use App\Models\NetworkSyncEvent;
-use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 
-/**
- * Phase 4: Network Sync Service
- *
- * Logs network synchronization events (OLT, ONU, NAS, CPE), tracks sync
- * status (pending, syncing, completed, failed), supports automatic retry
- * with configurable backoff, and provides conflict detection for sync history.
- */
 class NetworkSyncService
 {
     /**
-     * Create a new network sync event record.
+     * Sync network state from external devices (MikroTik, OLT, etc.).
      *
-     * @param  array<string, mixed>  $payload  The sync payload
-     * @return NetworkSyncEvent
+     * @param  array  $deviceData  Raw device data from external system
+     * @param  string  $deviceType  Type of device (mikrotik, olt, etc.)
+     * @return NetworkSyncEvent The sync event record
      */
-    public function createSyncEvent(
-        string $deviceType,
-        string $deviceId,
-        string $syncType,
-        array $payload = [],
-        ?string $syncId = null
-    ): NetworkSyncEvent {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
-
-        return NetworkSyncEvent::create([
-            'tenant_id' => $tenantId,
-            'sync_id' => $syncId ?? 'sync_'.strtoupper(\Str::random(10)),
+    public function syncFromDevice(array $deviceData, string $deviceType): NetworkSyncEvent
+    {
+        $event = NetworkSyncEvent::create([
+            'tenant_id' => $deviceData['tenant_id'] ?? null,
+            'device_id' => $deviceData['device_id'] ?? null,
             'device_type' => $deviceType,
-            'device_id' => $deviceId,
-            'sync_type' => $syncType,
-            'status' => 'pending',
-            'attempts' => 0,
-            'max_attempts' => 3,
-            'payload' => $payload,
+            'sync_type' => $deviceData['sync_type'] ?? 'state_sync',
+            'raw_data' => json_encode($deviceData),
+            'status' => 'processing',
+            'processed' => false,
+        ]);
+
+        try {
+            // Process based on device type
+            switch ($deviceType) {
+                case 'mikrotik':
+                    $this->processMikrotikSync($event, $deviceData);
+                    break;
+                case 'olt':
+                    $this->processOltSync($event, $deviceData);
+                    break;
+                default:
+                    $this->processGenericSync($event, $deviceData);
+                    break;
+            }
+
+            $event->status = 'completed';
+            $event->processed = true;
+            $event->save();
+
+            return $event;
+        } catch (\Throwable $e) {
+            Log::error("Network sync failed for {$deviceType}", [
+                'device_id' => $deviceData['device_id'] ?? 'unknown',
+                'error' => $e->getMessage(),
+            ]);
+
+            $event->status = 'failed';
+            $event->error_message = $e->getMessage();
+            $event->processed = false;
+            $event->save();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Process MikroTik sync data.
+     */
+    protected function processMikrotikSync(NetworkSyncEvent $event, array $data): void
+    {
+        // Process MikroTik router state, sessions, etc.
+        // This is a placeholder for actual implementation
+        Log::info('Processing MikroTik sync', [
+            'event_id' => $event->id,
+            'data_keys' => array_keys($data),
         ]);
     }
 
     /**
-     * Begin processing a sync event (marks as syncing, increments attempts).
+     * Process OLT sync data.
      */
-    public function beginSync(NetworkSyncEvent $event): NetworkSyncEvent
+    protected function processOltSync(NetworkSyncEvent $event, array $data): void
     {
-        return $event->markAsSyncing();
-    }
-
-    /**
-     * Mark a sync event as completed with an optional result.
-     */
-    public function completeSync(NetworkSyncEvent $event, array $result = []): NetworkSyncEvent
-    {
-        Log::info('Network sync completed', [
-            'sync_id' => $event->sync_id,
-            'device_type' => $event->device_type,
-            'device_id' => $event->device_id,
+        // Process OLT ONT data, provisioning, etc.
+        Log::info('Processing OLT sync', [
+            'event_id' => $event->id,
+            'data_keys' => array_keys($data),
         ]);
-
-        return $event->markAsCompleted($result);
     }
 
     /**
-     * Mark a sync event as failed and schedule retry if attempts remain.
+     * Process generic sync data.
      */
-    public function failSync(NetworkSyncEvent $event, string $errorMessage): NetworkSyncEvent
+    protected function processGenericSync(NetworkSyncEvent $event, array $data): void
     {
-        $event->markAsFailed($errorMessage);
+        Log::info('Processing generic network sync', [
+            'event_id' => $event->id,
+            'data_keys' => array_keys($data),
+        ]);
+    }
 
-        if ($event->isMaxAttemptsReached()) {
-            Log::error('Network sync max attempts reached', [
-                'sync_id' => $event->sync_id,
-                'attempts' => $event->attempts,
-            ]);
-        } else {
-            Log::warning('Network sync failed, retry scheduled', [
-                'sync_id' => $event->sync_id,
-                'attempts' => $event->attempts,
-                'max_attempts' => $event->max_attempts,
-                'error' => $errorMessage,
-            ]);
+    /**
+     * Retry a failed network sync event.
+     */
+    public function retrySync(NetworkSyncEvent $event): NetworkSyncEvent
+    {
+        if ($event->status === 'completed') {
+            Log::warning("Cannot retry completed sync event {$event->id}");
+
+            return $event;
         }
 
-        return $event->fresh();
+        $event->status = 'processing';
+        $event->processed = false;
+        $event->error_message = null;
+        $event->save();
+
+        return $event;
     }
 
     /**
-     * Get pending and failed sync events eligible for retry.
-     *
-     * @return \Illuminate\Database\Eloquent\Collection<int, NetworkSyncEvent>
+     * Get sync events for a tenant.
      */
-    public function getRetryableEvents()
+    public function getEventsByTenant(int $tenantId, ?string $status = null): Collection
     {
-        $maxAttempts = config('network.sync.max_attempts', 3);
+        $query = NetworkSyncEvent::where('tenant_id', $tenantId);
 
-        return NetworkSyncEvent::whereIn('status', ['pending', 'failed'])
-            ->where('attempts', '<', $maxAttempts)
-            ->orderBy('attempts', 'asc')
+        if ($status) {
+            $query->where('status', $status);
+        }
+
+        return $query->orderByDesc('created_at')->get();
+    }
+
+    /**
+     * Get retryable sync events.
+     */
+    public function getRetryableEvents(): Collection
+    {
+        return NetworkSyncEvent::where('status', 'failed')
+            ->whereNotNull('error_message')
             ->orderBy('created_at', 'asc')
             ->get();
     }
 
     /**
-     * Get sync history for a device, ordered newest first.
-     *
-     * @return \Illuminate\Database\Eloquent\Collection<int, NetworkSyncEvent>
+     * Get statistics for network sync.
      */
-    public function getDeviceHistory(string $deviceType, string $deviceId, int $limit = 50)
+    public function getStatistics(): array
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
-
-        return NetworkSyncEvent::where('tenant_id', $tenantId)
-            ->where('device_type', $deviceType)
-            ->where('device_id', $deviceId)
-            ->orderByDesc('created_at')
-            ->limit($limit)
-            ->get();
-    }
-
-    /**
-     * Get sync statistics for a time period.
-     *
-     * @return array{total: int, pending: int, syncing: int, completed: int, failed: int}
-     */
-    public function getStatistics(?\Illuminate\Support\Carbon $from = null, ?\Illuminate\Support\Carbon $to = null): array
-    {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
-
-        $query = NetworkSyncEvent::where('tenant_id', $tenantId);
-
-        if ($from) {
-            $query->where('created_at', '>=', $from);
-        }
-        if ($to) {
-            $query->where('created_at', '<=', $to);
-        }
-
         return [
-            'total' => $query->count(),
-            'pending' => (clone $query)->where('status', 'pending')->count(),
-            'syncing' => (clone $query)->where('status', 'syncing')->count(),
-            'completed' => (clone $query)->where('status', 'completed')->count(),
-            'failed' => (clone $query)->where('status', 'failed')->count(),
+            'total' => NetworkSyncEvent::count(),
+            'completed' => NetworkSyncEvent::where('status', 'completed')->count(),
+            'failed' => NetworkSyncEvent::where('status', 'failed')->count(),
+            'processing' => NetworkSyncEvent::where('status', 'processing')->count(),
         ];
-    }
-
-    /**
-     * Detect potential sync conflicts for a device (multiple pending events).
-     *
-     * @return \Illuminate\Database\Eloquent\Collection<int, NetworkSyncEvent>
-     */
-    public function detectConflicts(string $deviceType, string $deviceId)
-    {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
-
-        return NetworkSyncEvent::where('tenant_id', $tenantId)
-            ->where('device_type', $deviceType)
-            ->where('device_id', $deviceId)
-            ->whereIn('status', ['pending', 'syncing'])
-            ->orderByDesc('created_at')
-            ->get();
     }
 }

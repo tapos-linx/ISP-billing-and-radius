@@ -6,7 +6,6 @@ namespace Database\Factories;
 
 use App\Models\Zone;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * Laravel 11 factory for the Zone model (P0-4 Geographic Hierarchy).
@@ -25,7 +24,7 @@ class ZoneFactory extends Factory
         return [
             'tenant_id' => 1,
             'code' => fake()->unique()->lexify('ZONE_???'),
-            'name' => fake()->city() . ' Zone',
+            'name' => fake()->city().' Zone',
             'description' => fake()->sentence(),
             'status' => 'active',
             'latitude' => fake()->latitude(),

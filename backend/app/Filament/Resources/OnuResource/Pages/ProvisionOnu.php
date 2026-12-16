@@ -8,13 +8,13 @@ use App\Filament\Resources\OnuResource;
 use App\Models\Olt;
 use App\Models\Onu;
 use App\Services\Olt\OltManagerService;
-use Filament\Actions;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class ProvisionOnu extends CreateRecord
@@ -51,7 +51,7 @@ class ProvisionOnu extends CreateRecord
                             ->label('ONU ID')
                             ->required()
                             ->maxLength(64)
-                            ->default(fn () => 'ONU-' . Str::upper(Str::random(8))),
+                            ->default(fn () => 'ONU-'.Str::upper(Str::random(8))),
 
                         TextInput::make('serial_number')
                             ->label('Serial Number')
@@ -128,7 +128,7 @@ class ProvisionOnu extends CreateRecord
         $data['tenant_id'] = auth()->user()?->tenant_id ?? 1;
 
         // Auto-fill vendor from selected OLT
-        if (empty($data['vendor']) && !empty($data['olt_id'])) {
+        if (empty($data['vendor']) && ! empty($data['olt_id'])) {
             $olt = Olt::find($data['olt_id']);
             if ($olt) {
                 $data['vendor'] = $olt->vendor;
@@ -138,7 +138,7 @@ class ProvisionOnu extends CreateRecord
         return $data;
     }
 
-    protected function handleRecordCreation(array $data): \Illuminate\Database\Eloquent\Model
+    protected function handleRecordCreation(array $data): Model
     {
         // Create the ONU record first
         $onu = Onu::create([
@@ -177,7 +177,7 @@ class ProvisionOnu extends CreateRecord
 
                 Notification::make()
                     ->title('ONU Provisioning Failed')
-                    ->body("Failed to provision ONU {$onu->serial_number}: " . ($result['status'] ?? 'Unknown error'))
+                    ->body("Failed to provision ONU {$onu->serial_number}: ".($result['status'] ?? 'Unknown error'))
                     ->danger()
                     ->send();
             }

@@ -6,14 +6,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ImportSubscribersRequest;
-use App\Http\Requests\Api\V1\SubscriberSearchRequest;
 use App\Jobs\ImportSubscriberJob;
 use App\Models\ImportBatch;
 use App\Services\Subscriber\ImportService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Phase 5: Bulk Subscriber Import/Export Controller

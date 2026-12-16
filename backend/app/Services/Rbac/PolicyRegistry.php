@@ -171,9 +171,14 @@ class PolicyRegistry
 
     // Role constant accessors (delegate to RbacService)
     public const ROLE_SUPER_ADMIN = 'SuperAdmin';
+
     public const ROLE_TENANT_ADMIN = 'TenantAdmin';
+
     public const ROLE_NOC_ENGINEER = 'NocEngineer';
+
     public const ROLE_RESELLER_AGENT = 'ResellerAgent';
+
     public const ROLE_BILLING_AUDITOR = 'BillingAuditor';
+
     public const ROLE_BILLING_CLERK = 'BillingClerk';
 }

@@ -6,7 +6,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\SmsSendRequest;
-use App\Services\Sms\SmsService;
+use App\Models\SmsDelivery;
+use App\Services\Sms\SmsDeliveryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,11 +20,11 @@ use Illuminate\Http\Request;
  */
 class SmsSendController extends Controller
 {
-    protected SmsService $smsService;
+    protected SmsDeliveryService $smsService;
 
-    public function __construct()
+    public function __construct(SmsDeliveryService $smsService)
     {
-        $this->smsService = new SmsService;
+        $this->smsService = $smsService;
     }
 
     /**
@@ -36,9 +37,8 @@ class SmsSendController extends Controller
         $validated = $request->validated();
 
         $subscriberId = $validated['subscriber_id'] ?? null;
-        unset($validated['subscriber_id']);
 
-        $delivery = $this->smsService->sendToSubscriber(
+        $delivery = $this->smsService->send(
             $subscriberId,
             $validated['phone_number'],
             $validated['message'],

@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\DistributionBox;
 use App\Models\Subscriber;
+use App\Models\SubscriberMoveHistory;
 use App\Models\Subzone;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
@@ -24,8 +25,8 @@ use Tests\TestCase;
  */
 class GeographicHierarchyFeatureTest extends TestCase
 {
-    use RefreshDatabase;
     use AuthenticatesApiUsers;
+    use RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -412,9 +413,9 @@ class GeographicHierarchyFeatureTest extends TestCase
     /** @test */
     public function user_can_list_move_history()
     {
-        $subscriber = \App\Models\Subscriber::factory()->create();
+        $subscriber = Subscriber::factory()->create();
 
-        $move = \App\Models\SubscriberMoveHistory::factory()->create([
+        $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'reason' => 'relocation',
         ]);
@@ -429,7 +430,7 @@ class GeographicHierarchyFeatureTest extends TestCase
     /** @test */
     public function user_can_create_move_history()
     {
-        $subscriber = \App\Models\Subscriber::factory()->create();
+        $subscriber = Subscriber::factory()->create();
 
         $response = $this->postJson('/api/v1/geography/moves', [
             'subscriber_id' => $subscriber->subscriber_id,
@@ -454,9 +455,9 @@ class GeographicHierarchyFeatureTest extends TestCase
     /** @test */
     public function user_can_approve_move()
     {
-        $subscriber = \App\Models\Subscriber::factory()->create();
+        $subscriber = Subscriber::factory()->create();
 
-        $move = \App\Models\SubscriberMoveHistory::factory()->create([
+        $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'status' => 'pending',
             'reason' => 'relocation',
@@ -474,10 +475,10 @@ class GeographicHierarchyFeatureTest extends TestCase
     /** @test */
     public function user_can_complete_move()
     {
-        $subscriber = \App\Models\Subscriber::factory()->create();
+        $subscriber = Subscriber::factory()->create();
 
         // Create and approve a move
-        $move = \App\Models\SubscriberMoveHistory::factory()->create([
+        $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'status' => 'approved',
             'reason' => 'relocation',
@@ -494,9 +495,9 @@ class GeographicHierarchyFeatureTest extends TestCase
     /** @test */
     public function user_can_cancel_move()
     {
-        $subscriber = \App\Models\Subscriber::factory()->create();
+        $subscriber = Subscriber::factory()->create();
 
-        $move = \App\Models\SubscriberMoveHistory::factory()->create([
+        $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'status' => 'pending',
             'reason' => 'relocation',
@@ -521,7 +522,7 @@ class GeographicHierarchyFeatureTest extends TestCase
         $box = DistributionBox::factory()->create(['branch_id' => $branch->branch_id, 'total_ports' => 5]);
 
         // Create subscriber in the box
-        $subscriber = \App\Models\Subscriber::factory()->create([
+        $subscriber = Subscriber::factory()->create([
             'zone_id' => $zone->zone_id,
             'subzone_id' => $subzone->subzone_id,
             'branch_id' => $branch->branch_id,
@@ -530,7 +531,7 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         // Create a move history (approved)
-        $move = \App\Models\SubscriberMoveHistory::factory()->create([
+        $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'to_zone_id' => $zone->zone_id,
             'to_subzone_id' => $zone->zone_id,
@@ -557,7 +558,7 @@ class GeographicHierarchyFeatureTest extends TestCase
         $branch = Branch::factory()->create(['subzone_id' => $subzone->subzone_id]);
         $box = DistributionBox::factory()->create(['branch_id' => $branch->branch_id, 'total_ports' => 5]);
 
-        $subscriber = \App\Models\Subscriber::factory()->create([
+        $subscriber = Subscriber::factory()->create([
             'zone_id' => $zone->zone_id,
             'subzone_id' => $subzone->subzone_id,
             'branch_id' => $branch->branch_id,

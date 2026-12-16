@@ -12,7 +12,7 @@ use App\Models\Tariff;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
-use App\Services\Sms\SmsService;
+use App\Services\Sms\SmsDeliveryService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -27,7 +27,7 @@ class FupManagementService
         protected RadiusCoaService $coaService,
         protected DoubleEntryLedgerService $ledgerService,
         protected BillingAuditService $auditService,
-        protected SmsService $smsService
+        protected SmsDeliveryService $smsService
     ) {}
 
     /**
@@ -89,7 +89,8 @@ class FupManagementService
             );
 
             $this->smsService->send(
-                '01700000000',
+                $subscriber->subscriber_id,
+                $subscriber->phone_number ?? '01700000000',
                 sprintf('Dear %s, you have consumed 100%% of your data quota. Bandwidth reduced to %s. Purchase top-up to restore speed.', $subscriber->username, $fup->throttle_rate_limit),
                 'FUP_BREACH'
             );

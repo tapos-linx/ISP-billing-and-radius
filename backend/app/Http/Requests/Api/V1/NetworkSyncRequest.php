@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Requests\Api\V1;
+namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,13 +10,13 @@ use Illuminate\Foundation\Http\FormRequest;
 /**
  * Phase 4: Network Sync Form Request
  *
- * Validates parameters for creating network synchronization events.
+ * Validates parameters for network synchronization requests.
  */
 class NetworkSyncRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('nas.manage') ?? false;
+        return $this->user()?->can('nas.view') ?? false;
     }
 
     /**
@@ -25,19 +25,20 @@ class NetworkSyncRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'device_type' => ['required', 'string', 'in:olt,onu,nas,cpe'],
-            'device_id' => ['required', 'string', 'max:64'],
-            'sync_type' => ['required', 'string', 'in:provision,backup,config_push,firmware,discovery'],
-            'payload' => ['sometimes', 'array'],
-            'max_attempts' => ['sometimes', 'integer', 'min:1', 'max:10'],
+            'device_id' => ['required', 'string'],
+            'device_type' => ['required', 'string', 'in:mikrotik,olt'],
+            'sync_type' => ['required', 'string', 'in:state_sync,configuration,ont_data,alarms'],
+            'raw_data' => ['sometimes', 'array'],
+            'tenant_id' => ['sometimes', 'integer', 'exists:tenants,id'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'device_type.in' => 'Invalid device type.',
-            'sync_type.in' => 'Invalid sync type.',
+            'device_type.in' => 'Device type must be mikrotik or olt.',
+            'sync_type.in' => 'Sync type must be state_sync, configuration, ont_data, or alarms.',
+            'device_id.required' => 'Device ID is required.',
         ];
     }
 }

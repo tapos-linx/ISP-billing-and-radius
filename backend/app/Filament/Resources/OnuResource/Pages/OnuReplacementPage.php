@@ -8,13 +8,13 @@ use App\Filament\Resources\OnuResource;
 use App\Models\Olt;
 use App\Models\Onu;
 use App\Services\Olt\OltManagerService;
-use Filament\Actions;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class OnuReplacementPage extends EditRecord
 {
@@ -121,12 +121,12 @@ class OnuReplacementPage extends EditRecord
         return $data;
     }
 
-    protected function handleRecordUpdate(\Illuminate\Database\Eloquent\Model $record, array $data): \Illuminate\Database\Eloquent\Model
+    protected function handleRecordUpdate(Model $record, array $data): Model
     {
         $onu = $record;
         $olt = $onu->olt;
 
-        if (!$olt) {
+        if (! $olt) {
             Notification::make()
                 ->title('Error')
                 ->body('ONU is not associated with an OLT')
@@ -141,10 +141,10 @@ class OnuReplacementPage extends EditRecord
         // Step 1: De-provision the old ONU
         $deprovisionResult = $manager->deprovision($olt, $onu);
 
-        if (!($deprovisionResult['success'] ?? false)) {
+        if (! ($deprovisionResult['success'] ?? false)) {
             Notification::make()
                 ->title('De-provisioning Failed')
-                ->body("Failed to de-provision old ONU {$onu->serial_number}: " . ($deprovisionResult['status'] ?? 'Unknown error'))
+                ->body("Failed to de-provision old ONU {$onu->serial_number}: ".($deprovisionResult['status'] ?? 'Unknown error'))
                 ->warning()
                 ->send();
         }
@@ -174,7 +174,7 @@ class OnuReplacementPage extends EditRecord
 
             Notification::make()
                 ->title('ONU Replacement Failed')
-                ->body("Failed to provision replacement ONU {$onu->serial_number}: " . ($provisionResult['status'] ?? 'Unknown error'))
+                ->body("Failed to provision replacement ONU {$onu->serial_number}: ".($provisionResult['status'] ?? 'Unknown error'))
                 ->danger()
                 ->send();
         }

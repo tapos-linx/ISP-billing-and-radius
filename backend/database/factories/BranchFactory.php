@@ -6,7 +6,6 @@ namespace Database\Factories;
 
 use App\Models\Branch;
 use Illuminate\Database\Eloquent\Factories\Factory;
-use Illuminate\Support\Str;
 
 /**
  * Laravel 11 factory for the Branch model (P0-4 Geographic Hierarchy).
@@ -25,7 +24,7 @@ class BranchFactory extends Factory
         return [
             'tenant_id' => 1,
             'code' => fake()->unique()->lexify('BR_???'),
-            'name' => fake()->company() . ' Branch',
+            'name' => fake()->company().' Branch',
             'address' => fake()->address(),
             'phone' => fake()->phoneNumber(),
             'email' => fake()->companyEmail(),
