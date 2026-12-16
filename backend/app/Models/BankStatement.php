@@ -6,15 +6,27 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * P1-4: Bank Statement Model
+ * P1-4 / P0-10: Bank Statement Model
+ *
+ * Reconciliation statuses:
+ *  - uploaded: statement imported, lines pending reconciliation
+ *  - partially_reconciled: some lines matched, some pending/unmatched
+ *  - fully_reconciled: all lines matched
  */
 class BankStatement extends Model
 {
+    const STATUS_UPLOADED = 'uploaded';
+
+    const STATUS_PARTIALLY_RECONCILED = 'partially_reconciled';
+
+    const STATUS_FULLY_RECONCILED = 'fully_reconciled';
+
     use BelongsToTenant;
     use HasFactory;
 
@@ -37,6 +49,7 @@ class BankStatement extends Model
         'total_credits_bdt',
         'total_debits_bdt',
         'status',
+        'reconciliation_status',
         'created_at',
     ];
 
@@ -48,7 +61,22 @@ class BankStatement extends Model
             'total_credits_bdt' => 'float',
             'total_debits_bdt' => 'float',
             'created_at' => 'datetime',
+            'reconciliation_status' => 'string',
         ];
+    }
+
+    public static function statuses(): array
+    {
+        return [
+            self::STATUS_UPLOADED => 'Uploaded (pending reconciliation)',
+            self::STATUS_PARTIALLY_RECONCILED => 'Partially Reconciled',
+            self::STATUS_FULLY_RECONCILED => 'Fully Reconciled',
+        ];
+    }
+
+    public function scopeByReconciliationStatus(Builder $query, string $status): Builder
+    {
+        return $query->where('reconciliation_status', $status);
     }
 
     protected static function booted(): void

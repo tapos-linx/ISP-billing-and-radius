@@ -137,5 +137,10 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(InventoryItem::class, InventoryItemPolicy::class);
         Gate::policy(InventoryMovement::class, InventoryMovementPolicy::class);
         Gate::policy(InventoryWarehouse::class, InventoryWarehousePolicy::class);
+        Gate::policy(ExpenseCategory::class, ExpenseCategoryPolicy::class);
+        Gate::policy(Expense::class, ExpensePolicy::class);
+        Gate::policy(Vendor::class, VendorPolicy::class);
+        Gate::policy(PurchaseOrder::class, PurchaseOrderPolicy::class);
+        Gate::policy(SupplierInvoice::class, SupplierInvoicePolicy::class);
     }
 }

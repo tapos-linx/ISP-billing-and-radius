@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\V1\AiCopilotController;
+use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
 use App\Http\Controllers\Api\V1\CardPaymentController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
@@ -241,6 +242,15 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/wallets/{walletId}/topup', [CommercialAndResellerController::class, 'topupResellerWallet']);
         Route::post('/wallets/{walletId}/activate', [CommercialAndResellerController::class, 'debitResellerActivation']);
         Route::get('/wallets/{walletId}/transactions', [CommercialAndResellerController::class, 'getResellerTransactions']);
+
+        // P2-01: Reseller Fund Transfers (Menu #5) — Maker-Checker Approval Workflow
+        Route::prefix('fund-transfers')->group(function (): void {
+            Route::post('/', [FundTransferController::class, 'initiate']);
+            Route::post('/{transferId}/approve', [FundTransferController::class, 'approve']);
+            Route::post('/{transferId}/reject', [FundTransferController::class, 'reject']);
+            Route::get('/wallets/{walletId}', [FundTransferController::class, 'index']);
+            Route::get('/tenant/{tenantId}/pending', [FundTransferController::class, 'pending']);
+        });
     });
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('self-care')->group(function (): void {
@@ -253,6 +263,13 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/bank-statements', [FinOpsAndBiController::class, 'uploadBankStatement'])->middleware('permission:reports.audit');
         Route::post('/bank-statement-lines/{id}/reconcile', [FinOpsAndBiController::class, 'reconcileBankLine'])->middleware('permission:reports.audit');
         Route::post('/bank-statements/{id}/auto-reconcile', [FinOpsAndBiController::class, 'autoReconcileStatement'])->middleware('permission:reports.audit');
+    });
+
+    // P0-10: Bank & Payment Reconciliation Endpoints
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('reconciliation')->group(function (): void {
+        Route::post('/import-csv', [BankReconciliationController::class, 'importCsv'])->middleware('permission:reports.audit');
+        Route::post('/manual-match', [BankReconciliationController::class, 'manualMatch'])->middleware('permission:reports.audit');
+        Route::post('/check-duplicates', [BankReconciliationController::class, 'checkDuplicates'])->middleware('permission:reports.audit');
     });
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cashdesk')->group(function (): void {
