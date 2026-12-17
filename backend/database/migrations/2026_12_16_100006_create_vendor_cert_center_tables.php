@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('vendor_certifications', function (Blueprint $table) {
             $table->uuid('certification_id')->primary();
             $table->unsignedInteger('tenant_id')->default(1)->index();
-            $table->uuid('vendor_id')->index();
+            $table->unsignedBigInteger('vendor_id')->index();
             $table->string('certification_name', 128);
             $table->string('certification_body', 128);
             $table->string('certification_number', 64)->unique();
@@ -27,7 +27,7 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->timestamps();
 
-            $table->foreign('vendor_id')->references('vendor_id')->on('vendors');
+            $table->foreign('vendor_id')->references('id')->on('vendors');
             $table->index(['tenant_id', 'vendor_id', 'status']);
             $table->index(['tenant_id', 'expiry_date', 'status']);
         });
@@ -35,7 +35,7 @@ return new class extends Migration
         Schema::create('vendor_compliance_assessments', function (Blueprint $table) {
             $table->uuid('assessment_id')->primary();
             $table->unsignedInteger('tenant_id')->default(1)->index();
-            $table->uuid('vendor_id')->index();
+            $table->unsignedBigInteger('vendor_id')->index();
             $table->string('assessment_type', 64);
             $table->string('standard', 128);
             $table->decimal('overall_score', 5, 2);
@@ -49,7 +49,7 @@ return new class extends Migration
             $table->string('status', 32)->default('completed');
             $table->timestamps();
 
-            $table->foreign('vendor_id')->references('vendor_id')->on('vendors');
+            $table->foreign('vendor_id')->references('id')->on('vendors');
             $table->index(['tenant_id', 'vendor_id', 'assessment_type']);
             $table->index(['tenant_id', 'next_assessment_due']);
         });
@@ -57,7 +57,7 @@ return new class extends Migration
         Schema::create('vendor_audit_trails', function (Blueprint $table) {
             $table->uuid('audit_id')->primary();
             $table->unsignedInteger('tenant_id')->default(1)->index();
-            $table->uuid('vendor_id')->index();
+            $table->unsignedBigInteger('vendor_id')->index();
             $table->string('audit_type', 64);
             $table->string('title', 256);
             $table->text('description')->nullable();
@@ -70,7 +70,7 @@ return new class extends Migration
             $table->json('attachments')->nullable();
             $table->timestamps();
 
-            $table->foreign('vendor_id')->references('vendor_id')->on('vendors');
+            $table->foreign('vendor_id')->references('id')->on('vendors');
             $table->index(['tenant_id', 'vendor_id', 'audit_type']);
             $table->index(['tenant_id', 'audit_date']);
         });
@@ -78,7 +78,7 @@ return new class extends Migration
         Schema::create('vendor_performance_scorecards', function (Blueprint $table) {
             $table->uuid('scorecard_id')->primary();
             $table->unsignedInteger('tenant_id')->default(1)->index();
-            $table->uuid('vendor_id')->index();
+            $table->unsignedBigInteger('vendor_id')->index();
             $table->string('period', 16);
             $table->date('period_start');
             $table->date('period_end');
@@ -94,7 +94,7 @@ return new class extends Migration
             $table->text('executive_summary')->nullable();
             $table->timestamps();
 
-            $table->foreign('vendor_id')->references('vendor_id')->on('vendors');
+            $table->foreign('vendor_id')->references('id')->on('vendors');
             $table->unique(['tenant_id', 'vendor_id', 'period', 'period_start']);
             $table->index(['tenant_id', 'period_end']);
         });

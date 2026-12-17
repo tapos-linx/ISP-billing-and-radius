@@ -26,7 +26,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->foreign('agent_id')->references('id')->on('agents')->onDelete('cascade');
-            $table->foreign('invoice_id')->references('invoice_id')->on('invoices')->onDelete('set null');
+            $table->index('invoice_id'); // Citus: no single-column FK to distributed invoices table
             $table->index('agent_id');
             $table->index('status');
             $table->index('period_start');
