@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\BankReconciliation;
 
+use App\Filament\Resources\BankStatementLineResource;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
 use App\Services\Billing\BankReconciliationService;
-use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -15,6 +15,9 @@ use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Actions\Action as TableAction;
+use Filament\Tables\Actions\BulkAction;
+use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -227,17 +230,18 @@ class BankReconciliationPage extends Page
                     }),
             ])
             ->bulkActions([
-                ActionGroup::make([
-                    TableAction::make('reconcile_selected')
+                BulkActionGroup::make([
+                    BulkAction::make('reconcile_selected')
                         ->label('Reconcile Selected')
                         ->icon('heroicon-o-arrow-path')
                         ->color('primary')
-                        ->action(function (array $records): void {
+                        ->action(function (Collection $records): void {
                             $service = app(BankReconciliationService::class);
                             $reconciled = 0;
                             foreach ($records as $record) {
+                                /** @var BankStatement $record */
                                 $statement = BankStatement::withoutGlobalScopes()->find($record->getKey());
-                                if ($statement !== null) {
+                                if ($statement instanceof BankStatement) {
                                     $result = $service->autoReconcileStatement($statement->statement_id);
                                     $reconciled += $result['reconciled'] ?? 0;
                                     $this->refreshReconciliationStatus($statement);
@@ -250,11 +254,11 @@ class BankReconciliationPage extends Page
                                 ->send();
                         }),
 
-                    TableAction::make('manual_match_selected')
+                    BulkAction::make('manual_match_selected')
                         ->label('Manual Match Selected')
                         ->icon('heroicon-o-pencil')
                         ->color('warning')
-                        ->action(function (array $records): void {
+                        ->action(function (Collection $records): void {
                             foreach ($records as $record) {
                                 $this->triggerManualMatch($record);
                             }
