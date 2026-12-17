@@ -215,6 +215,7 @@ class PostgresRlsIsolationTest extends TestCase
                 $data['invoice_id'] = (string) Str::uuid();
                 $data['subscriber_id'] = (string) Str::uuid();
                 $data['amount_bdt'] = 100.00;
+                $data['total_bdt'] = 100.00;
                 $data['status'] = 'unpaid';
                 $data['due_date'] = now()->addDays(30);
                 break;
@@ -235,6 +236,7 @@ class PostgresRlsIsolationTest extends TestCase
             case 'radacct':
                 $data['radacctid'] = random_int(1, 1000000);
                 $data['acctsessionid'] = "session-{$tenantId}-".Str::random(8);
+                $data['acctuniqueid'] = "uniq-{$tenantId}-".Str::random(12);
                 $data['username'] = "raduser-{$tenantId}-".Str::random(8);
                 $data['nasipaddress'] = '10.0.0.1';
                 $data['subscriber_id'] = (string) Str::uuid();
@@ -242,11 +244,7 @@ class PostgresRlsIsolationTest extends TestCase
                 break;
         }
 
-        try {
-            DB::table($table)->insert($data);
-        } catch (\Exception $e) {
-            // Table might have different schema, skip silently
-        }
+        DB::table($table)->insert($data);
     }
 
     /**
