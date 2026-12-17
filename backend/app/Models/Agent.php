@@ -34,7 +34,10 @@ class Agent extends Model
         return $this->belongsTo(Employee::class, 'employee_id');
     }
 
-    public function commissions(): HasMany<AgentCommission>
+    /**
+     * @return HasMany<AgentCommission, $this>
+     */
+    public function commissions(): HasMany
     {
         return $this->hasMany(AgentCommission::class, 'agent_id');
     }

@@ -61,8 +61,8 @@ class VendorCertCenterController extends Controller
                 'certification_body' => $certification->certification_body,
                 'certification_number' => $certification->certification_number,
                 'status' => $certification->status,
-                'expiry_date' => $certification->expiry_date?->toDateString(), /* @phpstan-ignore-line */,
-                'created_at' => $certification->created_at?->toISOString(), /* @phpstan-ignore-line */,
+                'expiry_date' => $certification->expiry_date?->toDateString(), /* @phpstan-ignore-line */
+                'created_at' => $certification->created_at?->toISOString(), /* @phpstan-ignore-line */
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -101,10 +101,10 @@ class VendorCertCenterController extends Controller
                 'standard' => $assessment->standard,
                 'overall_score' => (float) $assessment->overall_score,
                 'rating' => $assessment->rating,
-                'assessed_date' => $assessment->assessed_date?->toDateString(), /* @phpstan-ignore-line */,
-                'next_assessment_due' => $assessment->next_assessment_due?->toDateString(), /* @phpstan-ignore-line */,
+                'assessed_date' => $assessment->assessed_date?->toDateString(), /* @phpstan-ignore-line */
+                'next_assessment_due' => $assessment->next_assessment_due?->toDateString(), /* @phpstan-ignore-line */
                 'status' => $assessment->status,
-                'created_at' => $assessment->created_at?->toISOString(), /* @phpstan-ignore-line */,
+                'created_at' => $assessment->created_at?->toISOString(), /* @phpstan-ignore-line */
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -139,9 +139,9 @@ class VendorCertCenterController extends Controller
                 'vendor_id' => $audit->vendor_id,
                 'audit_type' => $audit->audit_type,
                 'title' => $audit->title,
-                'audit_date' => $audit->audit_date?->toDateString(), /* @phpstan-ignore-line */,
+                'audit_date' => $audit->audit_date?->toDateString(), /* @phpstan-ignore-line */
                 'outcome' => $audit->outcome,
-                'created_at' => $audit->created_at?->toISOString(), /* @phpstan-ignore-line */,
+                'created_at' => $audit->created_at?->toISOString(), /* @phpstan-ignore-line */
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -179,11 +179,11 @@ class VendorCertCenterController extends Controller
                 'scorecard_id' => $scorecard->scorecard_id,
                 'vendor_id' => $scorecard->vendor_id,
                 'period' => $scorecard->period,
-                'period_start' => $scorecard->period_start?->toDateString(), /* @phpstan-ignore-line */,
-                'period_end' => $scorecard->period_end?->toDateString(), /* @phpstan-ignore-line */,
+                'period_start' => $scorecard->period_start?->toDateString(), /* @phpstan-ignore-line */
+                'period_end' => $scorecard->period_end?->toDateString(), /* @phpstan-ignore-line */
                 'overall_score' => (float) $scorecard->overall_score,
                 'rating' => $scorecard->rating,
-                'created_at' => $scorecard->created_at?->toISOString(), /* @phpstan-ignore-line */,
+                'created_at' => $scorecard->created_at?->toISOString(), /* @phpstan-ignore-line */
             ],
             'error' => null,
         ], Response::HTTP_CREATED);

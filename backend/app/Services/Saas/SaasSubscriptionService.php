@@ -239,7 +239,7 @@ class SaasSubscriptionService
             'simulated' => true,
             'note' => 'Usage roll-up is a simulation of metering aggregation — wire a live usage collector for production billing.',
             'records_count' => $records->count(),
-            'records' => $records->map(fn ($r: App\Models\SaasUsageRecord) => [
+            'records' => $records->map(fn (SaasUsageRecord $r) => [
                 'usage_id' => $r->usage_id,
                 'metric_name' => $r->metric_name,
                 'quantity' => (float) $r->quantity,

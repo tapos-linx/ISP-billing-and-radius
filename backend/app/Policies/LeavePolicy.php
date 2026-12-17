@@ -13,39 +13,38 @@ class LeavePolicy
 {
     use HandlesAuthorization;
 
+    private function rbac(): RbacService
+    {
+        return app(RbacService::class);
+    }
+
     public function viewAny(User $user): bool
     {
-        @phpstan-ignore-line
-        return RbacService::can($user, 'leaves.view');
+        return $this->rbac()->can($user, 'leaves.view');
     }
 
-    @phpstan-ignore-line
     public function view(User $user, Leave $leave): bool
     {
-        return RbacService::can($user, 'leaves.view');
+        return $this->rbac()->can($user, 'leaves.view');
     }
 
-    @phpstan-ignore-line
     public function create(User $user): bool
     {
-        return RbacService::can($user, 'leaves.create');
+        return $this->rbac()->can($user, 'leaves.create');
     }
 
-    @phpstan-ignore-line
     public function update(User $user, Leave $leave): bool
     {
-        return RbacService::can($user, 'leaves.update');
+        return $this->rbac()->can($user, 'leaves.update');
     }
 
-    @phpstan-ignore-line
     public function delete(User $user, Leave $leave): bool
     {
-        return RbacService::can($user, 'leaves.delete');
+        return $this->rbac()->can($user, 'leaves.delete');
     }
 
-    @phpstan-ignore-line
     public function deleteAny(User $user): bool
     {
-        return RbacService::can($user, 'leaves.deleteAny');
+        return $this->rbac()->can($user, 'leaves.deleteAny');
     }
 }
