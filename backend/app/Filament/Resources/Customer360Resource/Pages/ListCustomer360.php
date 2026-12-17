@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Customer360Resource\Pages;
 
+
+use Filament\Tables;
 use App\Filament\Resources\Customer360Resource;
 use App\Models\Invoice;
 use App\Models\Payment;

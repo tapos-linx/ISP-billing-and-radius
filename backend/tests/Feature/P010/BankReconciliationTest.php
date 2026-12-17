@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\P010;
 
+
+use App\Services\Rbac\RbacService;
 use App\Models\Invoice;
 use App\Models\Subscriber;
 use App\Models\Tariff;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+
+use Filament\Tables;
 use App\Filament\Resources\LeaveResource\Pages;
 use App\Models\Leave;
 use Filament\Forms\Components\DatePicker;

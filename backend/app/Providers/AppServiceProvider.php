@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+
+
+
+
+
+use App\Policies\ExpenseCategoryPolicy;
+use App\Policies\ExpensePolicy;
+use App\Policies\PurchaseOrderPolicy;
+use App\Policies\SupplierInvoicePolicy;
+use App\Policies\VendorPolicy;
 use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Contracts\Billing\ProrataCalculatorInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;

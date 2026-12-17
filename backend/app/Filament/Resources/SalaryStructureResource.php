@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+
+use Filament\Tables;
 use App\Filament\Resources\SalaryStructureResource\Pages;
 use App\Models\SalaryStructure;
 use Filament\Forms\Components\DatePicker;

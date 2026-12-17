@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+
+use Filament\Tables;
 use App\Filament\Resources\SupplierInvoiceResource\Pages;
 use App\Models\SupplierInvoice;
 use Filament\Forms\Components\DatePicker;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+
+use Filament\Tables;
 use App\Filament\Resources\DesignationResource\Pages;
 use App\Models\Designation;
 use Filament\Forms\Components\Select;

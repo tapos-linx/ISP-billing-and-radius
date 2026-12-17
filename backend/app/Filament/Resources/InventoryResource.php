@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+
+use Filament\Tables;
 use App\Filament\Resources\InventoryResource\Pages;
 use App\Models\InventoryItem;
 use Filament\Forms\Components\Grid;

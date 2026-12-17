@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+
+use Filament\Tables;
 use App\Filament\Resources\AgentCommissionResource\Pages;
 use App\Models\AgentCommission;
 use Filament\Forms\Components\Select;

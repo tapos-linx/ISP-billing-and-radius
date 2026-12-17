@@ -6,7 +6,7 @@ namespace App\Services\Vendor;
 
 use App\Models\Vendor;
 use App\Models\VendorAuditTrail;
-use App\Models\VendorCertification;
+use \App\Models\VendorCertification;
 use App\Models\VendorComplianceAssessment;
 use App\Models\VendorPerformanceScorecard;
 use Carbon\Carbon;
@@ -213,7 +213,7 @@ class VendorCertCenterService
             'simulated' => false,
             'count' => $expiring->count(),
             'certifications' => $expiring->map(
-                fn (App\Models\VendorCertification $c) => [
+                fn (\App\Models\VendorCertification $c) => [
                     'certification_id' => $c->certification_id,
                     'vendor_id' => $c->vendor_id,
                     'certification_name' => $c->certification_name,
