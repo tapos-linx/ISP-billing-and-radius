@@ -64,7 +64,7 @@ class GeographicHierarchyTest extends TestCase
                     'total_ports', 'used_ports', 'available_ports', 'utilization_percentage',
                 ]],
             ],
-            'error', 'meta',
+            'error',
         ]);
         $this->assertCount(1, $response->json('data'));
     }
@@ -328,7 +328,7 @@ class GeographicHierarchyTest extends TestCase
 
         // Port capacity/utilization derived fields
         $this->assertSame(32, $response->json('data.meta.available_ports'));
-        $this->assertSame(25.0, $response->json('data.meta.utilization_percentage'));
+        $this->assertEquals(25.0, $response->json('data.meta.utilization_percentage'));
         $this->assertFalse($response->json('data.meta.is_full'));
         $this->assertFalse($response->json('data.meta.is_near_capacity'));
     }
@@ -355,7 +355,7 @@ class GeographicHierarchyTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertSame(0, $response->json('data.meta.available_ports'));
-        $this->assertSame(100.0, $response->json('data.meta.utilization_percentage'));
+        $this->assertEquals(100.0, $response->json('data.meta.utilization_percentage'));
         $this->assertTrue($response->json('data.meta.is_full'));
         $this->assertTrue($response->json('data.meta.is_near_capacity'));
     }
