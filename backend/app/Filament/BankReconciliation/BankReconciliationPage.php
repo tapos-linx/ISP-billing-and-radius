@@ -292,8 +292,8 @@ class BankReconciliationPage extends Page
         $format = $state['import_format'] ?? 'standard_csv';
         $tenantId = (int) ($state['tenant_id'] ?? 1);
 
-        $csvContent = $this->readCsvFile($file);
-        if ($csvContent === false || empty($csvContent)) {
+        $csvContent = $this->readCsvFile((string) $file);
+        if ($csvContent === null || $csvContent === '') {
             Notification::make()
                 ->title('Import Failed')
                 ->body('Could not read the CSV file.')
@@ -392,7 +392,7 @@ class BankReconciliationPage extends Page
     protected function reconcileStatement(mixed $record): void
     {
         $statement = BankStatement::withoutGlobalScopes()->find($record->getKey() ?? $record->statement_id ?? null);
-        if ($statement === null) {
+        if (! $statement instanceof BankStatement) {
             return;
         }
 
@@ -410,7 +410,7 @@ class BankReconciliationPage extends Page
     protected function triggerManualMatch(mixed $record): void
     {
         $statement = BankStatement::withoutGlobalScopes()->find($record->getKey() ?? $record->statement_id ?? null);
-        if ($statement === null) {
+        if (! $statement instanceof BankStatement) {
             return;
         }
 
@@ -425,9 +425,14 @@ class BankReconciliationPage extends Page
             ->send();
     }
 
-    protected function readCsvFile($filePath): ?string
+    protected function readCsvFile(string $filePath): ?string
     {
         if (! file_exists($filePath)) {
+            return null;
+        }
+
+        $size = filesize($filePath);
+        if ($size === false || $size < 1) {
             return null;
         }
 
@@ -436,24 +441,24 @@ class BankReconciliationPage extends Page
             return null;
         }
 
-        $content = fread($handle, filesize($filePath));
+        $content = fread($handle, $size);
         fclose($handle);
 
-        return $content;
+        return is_string($content) ? $content : null;
     }
 
     protected function parseCsv(string $csvContent, string $format): array
     {
         $lines = [];
         $rows = array_map('str_getcsv', explode("\n", $csvContent));
-        $header = array_map('trim', $rows[0] ?? []);
+        $header = array_map(static fn (?string $v): string => trim((string) $v), $rows[0] ?? []);
 
         foreach ($rows as $index => $row) {
             if ($index === 0) {
                 continue;
             }
 
-            $row = array_map('trim', $row);
+            $row = array_map(static fn (?string $v): string => trim((string) $v), $row);
             if (empty($row[0])) {
                 continue;
             }
@@ -482,12 +487,18 @@ class BankReconciliationPage extends Page
         $amount = 0.0;
         $description = '';
 
-        $dateIdx = array_search('date', array_map('trim', $header)) ?? 0;
-        $refIdx = array_search('reference_number', array_map('trim', $header)) ?? 1;
-        $amtIdx = array_search('amount_bdt', array_map('trim', $header)) ?? 2;
-        $descIdx = array_search('description', array_map('trim', $header)) ?? 3;
+        $trimmedHeader = array_map('trim', $header);
+        $dateIdx = array_search('date', $trimmedHeader, true);
+        $refIdx = array_search('reference_number', $trimmedHeader, true);
+        $amtIdx = array_search('amount_bdt', $trimmedHeader, true);
+        $descIdx = array_search('description', $trimmedHeader, true);
 
-        if (! in_array('date', array_map('trim', $header))) {
+        $dateIdx = is_int($dateIdx) ? $dateIdx : 0;
+        $refIdx = is_int($refIdx) ? $refIdx : 1;
+        $amtIdx = is_int($amtIdx) ? $amtIdx : 2;
+        $descIdx = is_int($descIdx) ? $descIdx : 3;
+
+        if (! in_array('date', $trimmedHeader, true)) {
             $dateIdx = 0;
             $refIdx = 1;
             $amtIdx = 2;

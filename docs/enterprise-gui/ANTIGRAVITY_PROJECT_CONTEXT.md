@@ -42,14 +42,15 @@
 | `01739a3` | Initial independent assessment (`ANTIGRAVITY_INITIAL_ASSESSMENT.md`) + `antigravity_recon.sh` & `antigravity_evidence_suite.sh` | `bash -n`, `--dry-run`, secret scan `0` hits |
 | `5c88ae1` | Fixed `AgentResourceTest` & `AgentCommissionResourceTest` tenant fixture collision, `DeleteAction` row bug, Pint, and PHPStan L8 on Agent policies | PHPUnit `8/8` (`62` assertions), Pint `6/6`, PHPStan L8 `0` errors |
 | `c29eff6` + `861cbf3` | Added `SafeSshExecutor` + unit tests; eliminated OS command injection & `StrictHostKeyChecking=no` across all 5 SSH router drivers | PHPUnit `14/14` (`53` assertions), Pint `7/7`, PHPStan L8 `0` errors |
+| `50d2a06` | Persisted `.agent/rules/enterprise-development.md`, `ANTIGRAVITY_PROJECT_CONTEXT.md`, `REMEDIATION_MATRIX.md`, `scripts/README.md`, and Part 15 gate runner | `bash -n` + `shellcheck` (`0` warnings), Part 15 baseline executed |
+| *Batch 2b* | PHPStan L8 Wave 1 (`123 -> 83`, `-40` errors): null-safety in `EmployeeDepartmentPolicy`, `DesignationPolicy`, `NetworkSyncController`; int/Carbon fixes in `SaasSubscriptionController`; CSV/null fixes in `BankReconciliationPage` | PHPStan L8 `0` errors on 5 files (`83` total), Pint `5/5`, PHPUnit `75/75` (`253` assertions) |
 
 ---
 
 ## 4. Open Priorities & Release Gate Status
 - **Release Verdict:** **NO-GO (BLOCKED)** — see `docs/audit/REMEDIATION_MATRIX.md` for full P0-1..P0-14 status.
 - **Active Autonomous Queue (Category A):**
-  1. Complete constitution persistence, `scripts/README.md`, `REMEDIATION_MATRIX.md`, and Part 15 quality-gate runner with `shellcheck`.
-  2. Burn down PHPStan Level 8 errors (`125` remaining after AgentPolicy fix -> `0`) in small verified batches.
-  3. Stabilize failing Filament tests (`10` failing + `2` timeout) and close missing Filament policy coverage (`16/47` resources).
-  4. Resolve non-Citus `olts` RLS policy & Citus test lifecycle (`PostgresRlsIsolationTest`).
+  1. Continue PHPStan Level 8 burn-down (`83 -> 0` errors across `34` files) in small verified waves.
+  2. Stabilize failing Filament tests (`10` failing + `2` timeout) and close missing Filament policy coverage (`16/47` resources).
+  3. Resolve non-Citus `olts` RLS policy & Citus test lifecycle (`PostgresRlsIsolationTest`).
 - **Awaiting Category B Approval:** `git push` of local commits, Composer security updates (`composer.lock`), persistent Docker/FreeRADIUS/Redis redeploys on user's Ubuntu server, and offline Citus table re-distribution.

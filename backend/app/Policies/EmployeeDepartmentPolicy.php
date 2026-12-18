@@ -15,31 +15,31 @@ class EmployeeDepartmentPolicy
 
     public function viewAny(?User $user): bool
     {
-        return app(RbacService::class)->can($user, 'employee_departments.view');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_departments.view');
     }
 
     public function view(?User $user, EmployeeDepartment $department): bool
     {
-        return app(RbacService::class)->can($user, 'employee_departments.view');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_departments.view');
     }
 
     public function create(?User $user): bool
     {
-        return app(RbacService::class)->can($user, 'employee_departments.create');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_departments.create');
     }
 
     public function update(?User $user, EmployeeDepartment $department): bool
     {
-        return app(RbacService::class)->can($user, 'employee_departments.update');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_departments.update');
     }
 
     public function delete(?User $user, EmployeeDepartment $department): bool
     {
-        return app(RbacService::class)->can($user, 'employee_departments.delete');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_departments.delete');
     }
 
     public function deleteAny(?User $user): bool
     {
-        return app(RbacService::class)->can($user, 'employee_departments.deleteAny');
+        return $user !== null && app(RbacService::class)->can($user, 'employee_departments.deleteAny');
     }
 }

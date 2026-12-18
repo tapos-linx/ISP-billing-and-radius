@@ -15,31 +15,31 @@ class DesignationPolicy
 
     public function viewAny(?User $user): bool
     {
-        return app(RbacService::class)->can($user, 'designations.view');
+        return $user !== null && app(RbacService::class)->can($user, 'designations.view');
     }
 
     public function view(?User $user, Designation $designation): bool
     {
-        return app(RbacService::class)->can($user, 'designations.view');
+        return $user !== null && app(RbacService::class)->can($user, 'designations.view');
     }
 
     public function create(?User $user): bool
     {
-        return app(RbacService::class)->can($user, 'designations.create');
+        return $user !== null && app(RbacService::class)->can($user, 'designations.create');
     }
 
     public function update(?User $user, Designation $designation): bool
     {
-        return app(RbacService::class)->can($user, 'designations.update');
+        return $user !== null && app(RbacService::class)->can($user, 'designations.update');
     }
 
     public function delete(?User $user, Designation $designation): bool
     {
-        return app(RbacService::class)->can($user, 'designations.delete');
+        return $user !== null && app(RbacService::class)->can($user, 'designations.delete');
     }
 
     public function deleteAny(?User $user): bool
     {
-        return app(RbacService::class)->can($user, 'designations.deleteAny');
+        return $user !== null && app(RbacService::class)->can($user, 'designations.deleteAny');
     }
 }

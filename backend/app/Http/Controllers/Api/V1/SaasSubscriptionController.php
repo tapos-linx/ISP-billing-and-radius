@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
 use App\Services\Saas\SaasSubscriptionService;
 use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -58,7 +59,7 @@ class SaasSubscriptionController extends Controller
                 'billing_cycle' => $plan->billing_cycle,
                 'is_active' => $plan->is_active,
                 'is_public' => $plan->is_public,
-                'created_at' => $plan->created_at?->toISOString(),
+                'created_at' => $plan->created_at !== null ? Carbon::parse($plan->created_at)->toISOString() : null,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -70,23 +71,24 @@ class SaasSubscriptionController extends Controller
     public function indexPlans(): JsonResponse
     {
         // Plans are global (no tenant scope) per SaasPlan model definition.
-        $plans = SaasPlan::orderBy('sort_order')
-            ->get();
+        $plans = SaasPlan::orderBy('sort_order')->get();
+        $data = [];
+        foreach ($plans as $p) {
+            $data[] = [
+                'plan_id' => $p->plan_id,
+                'name' => $p->name,
+                'slug' => $p->slug,
+                'monthly_price_bdt' => (float) $p->monthly_price_bdt,
+                'annual_price_bdt' => $p->annual_price_bdt ? (float) $p->annual_price_bdt : null,
+                'billing_cycle' => $p->billing_cycle,
+                'is_active' => $p->is_active,
+                'is_public' => $p->is_public,
+            ];
+        }
 
         return response()->json([
             'status' => 'success',
-            'data' => $plans->map(function (SaasPlan $p): array {
-                return [
-                    'plan_id' => $p->plan_id,
-                    'name' => $p->name,
-                    'slug' => $p->slug,
-                    'monthly_price_bdt' => (float) $p->monthly_price_bdt,
-                    'annual_price_bdt' => $p->annual_price_bdt ? (float) $p->annual_price_bdt : null,
-                    'billing_cycle' => $p->billing_cycle,
-                    'is_active' => $p->is_active,
-                    'is_public' => $p->is_public,
-                ];
-            })->toArray(),
+            'data' => $data,
             'error' => null,
         ]);
     }
@@ -108,9 +110,7 @@ class SaasSubscriptionController extends Controller
             'metadata' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
-
-        /** @var string $tenantId */
+        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
         $subscription = $this->saasService->subscribe($tenantId, $data);
 
         return response()->json([
@@ -122,9 +122,9 @@ class SaasSubscriptionController extends Controller
                 'subscriber_id' => $subscription->subscriber_id,
                 'status' => $subscription->status,
                 'current_price_bdt' => (float) $subscription->current_price_bdt,
-                'current_period_start' => $subscription->current_period_start !== null ? \Carbon\Carbon::parse($subscription->current_period_start)->toISOString() : null,
-                'current_period_end' => $subscription->current_period_end !== null ? \Carbon\Carbon::parse($subscription->current_period_end)->toISOString() : null,
-                'created_at' => $subscription->created_at !== null ? \Carbon\Carbon::parse($subscription->created_at)->toISOString() : null,
+                'current_period_start' => $subscription->current_period_start !== null ? Carbon::parse($subscription->current_period_start)->toISOString() : null,
+                'current_period_end' => $subscription->current_period_end !== null ? Carbon::parse($subscription->current_period_end)->toISOString() : null,
+                'created_at' => $subscription->created_at !== null ? Carbon::parse($subscription->created_at)->toISOString() : null,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -145,15 +145,16 @@ class SaasSubscriptionController extends Controller
 
         $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
 
-        /** @var array{subscription_id: string, metric_name: string, quantity: float|string, unit?: string|null, recorded_at?: string|null, metadata?: array|null} $usageData */
         $usageData = [
             'subscription_id' => $subscriptionId,
-            'metric_name' => $data['metric_name'],
-            'quantity' => $data['quantity'],
-            'unit' => $data['unit'] ?? null,
-            'recorded_at' => $data['recorded_at'] ?? null,
-            'metadata' => $data['metadata'] ?? null,
+            'metric_name' => (string) $data['metric_name'],
+            'quantity' => is_float($data['quantity']) ? $data['quantity'] : (string) $data['quantity'],
+            'recorded_at' => isset($data['recorded_at']) ? (string) $data['recorded_at'] : null,
+            'metadata' => isset($data['metadata']) && is_array($data['metadata']) ? $data['metadata'] : null,
         ];
+        if (isset($data['unit'])) {
+            $usageData['unit'] = (string) $data['unit'];
+        }
 
         $record = $this->saasService->recordUsage($tenantId, $usageData);
 
@@ -165,7 +166,7 @@ class SaasSubscriptionController extends Controller
                 'metric_name' => $record->metric_name,
                 'quantity' => (float) $record->quantity,
                 'unit' => $record->unit,
-                'recorded_at' => $record->recorded_at !== null ? \Carbon\Carbon::parse($record->recorded_at)->toISOString() : null,
+                'recorded_at' => $record->recorded_at !== null ? Carbon::parse($record->recorded_at)->toISOString() : null,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -177,8 +178,6 @@ class SaasSubscriptionController extends Controller
     public function generateInvoice(string $subscriptionId): JsonResponse
     {
         $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
-
-        /** @var string $tenantId */
         $result = $this->saasService->generateInvoice($tenantId, $subscriptionId);
 
         return response()->json([
@@ -198,8 +197,6 @@ class SaasSubscriptionController extends Controller
         ]);
 
         $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
-
-        /** @var string $tenantId */
         $subscription = $this->saasService->cancelSubscription($tenantId, $subscriptionId, $data['cancel_reason']);
 
         if ($subscription === null) {
@@ -215,7 +212,7 @@ class SaasSubscriptionController extends Controller
             'data' => [
                 'subscription_id' => $subscription->subscription_id,
                 'status' => $subscription->status,
-                'cancelled_at' => $subscription->cancelled_at !== null ? \Carbon\Carbon::parse($subscription->cancelled_at)->toISOString() : null,
+                'cancelled_at' => $subscription->cancelled_at !== null ? Carbon::parse($subscription->cancelled_at)->toISOString() : null,
                 'cancel_reason' => $subscription->cancel_reason,
             ],
             'error' => null,
@@ -232,8 +229,6 @@ class SaasSubscriptionController extends Controller
         ]);
 
         $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
-
-        /** @var string $tenantId */
         $result = $this->saasService->getUsageReport($tenantId, $subscriptionId, $data['period']);
 
         return response()->json([

@@ -9,7 +9,6 @@ use App\Http\Requests\Api\V1\NetworkSyncRequest;
 use App\Models\NetworkSyncEvent;
 use App\Services\Network\NetworkSyncService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -27,30 +26,43 @@ class NetworkSyncController extends Controller
         $this->networkSyncService = $networkSyncService;
     }
 
+    private function resolveTenantId(): int
+    {
+        $user = Auth::user();
+        abort_if($user === null, 401, 'Unauthenticated.');
+
+        return (int) $user->tenant_id;
+    }
+
     /**
      * List network sync events.
      */
     public function index(): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $tenantId = $this->resolveTenantId();
         $status = request('status');
 
-        $events = $this->networkSyncService->getEventsByTenant($tenantId, $status);
+        $events = $this->networkSyncService->getEventsByTenant($tenantId, is_string($status) ? $status : null);
+        $data = [];
+        foreach ($events as $event) {
+            if (! $event instanceof NetworkSyncEvent) {
+                continue;
+            }
+            $data[] = [
+                'id' => $event->id,
+                'device_id' => $event->device_id,
+                'device_type' => $event->device_type,
+                'sync_type' => $event->sync_type,
+                'status' => $event->status,
+                'processed' => $event->processed,
+                'created_at' => $event->created_at?->toISOString(),
+                'error_message' => $event->error_message,
+            ];
+        }
 
         return response()->json([
             'success' => true,
-            'data' => $events->map(function (NetworkSyncEvent $event) {
-                return [
-                    'id' => $event->id,
-                    'device_id' => $event->device_id,
-                    'device_type' => $event->device_type,
-                    'sync_type' => $event->sync_type,
-                    'status' => $event->status,
-                    'processed' => $event->processed,
-                    'created_at' => $event->created_at?->toISOString() ?? null,
-                    'error_message' => $event->error_message,
-                ];
-            }),
+            'data' => $data,
             'error' => null,
         ], 200);
     }
@@ -81,7 +93,7 @@ class NetworkSyncController extends Controller
                 'device_type' => $event->device_type,
                 'sync_type' => $event->sync_type,
                 'status' => $event->status,
-                'created_at' => $event->created_at?->toISOString() ?? null,
+                'created_at' => $event->created_at?->toISOString(),
             ],
             'error' => null,
         ], 201);
@@ -92,7 +104,7 @@ class NetworkSyncController extends Controller
      */
     public function show(string $syncId): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $tenantId = $this->resolveTenantId();
         $event = NetworkSyncEvent::where('tenant_id', $tenantId)
             ->where('id', $syncId)
             ->firstOrFail();
@@ -108,8 +120,8 @@ class NetworkSyncController extends Controller
                 'processed' => $event->processed,
                 'raw_data' => $event->raw_data,
                 'error_message' => $event->error_message,
-                'created_at' => $event->created_at?->toISOString() ?? null,
-                'updated_at' => $event->updated_at?->toISOString() ?? null,
+                'created_at' => $event->created_at?->toISOString(),
+                'updated_at' => $event->updated_at?->toISOString(),
             ],
             'error' => null,
         ], 200);
@@ -120,7 +132,7 @@ class NetworkSyncController extends Controller
      */
     public function retry(string $syncId): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $tenantId = $this->resolveTenantId();
         $event = NetworkSyncEvent::where('tenant_id', $tenantId)
             ->where('id', $syncId)
             ->firstOrFail();
@@ -147,7 +159,7 @@ class NetworkSyncController extends Controller
      */
     public function statistics(): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $tenantId = $this->resolveTenantId();
         $stats = $this->networkSyncService->getStatistics();
 
         // Filter by tenant if needed - the service method doesn't filter by tenant
@@ -174,26 +186,29 @@ class NetworkSyncController extends Controller
      */
     public function retryable(): JsonResponse
     {
-        $tenantId = (int) Auth::user()->tenant_id;
+        $tenantId = $this->resolveTenantId();
         $events = NetworkSyncEvent::where('tenant_id', $tenantId)
             ->where('status', 'failed')
             ->whereNotNull('error_message')
             ->orderBy('created_at', 'asc')
             ->get();
 
+        $data = [];
+        foreach ($events as $event) {
+            $data[] = [
+                'id' => $event->id,
+                'device_id' => $event->device_id,
+                'device_type' => $event->device_type,
+                'sync_type' => $event->sync_type,
+                'status' => $event->status,
+                'error_message' => $event->error_message,
+                'created_at' => $event->created_at?->toISOString(),
+            ];
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $events->map(function (NetworkSyncEvent $event) {
-                return [
-                    'id' => $event->id,
-                    'device_id' => $event->device_id,
-                    'device_type' => $event->device_type,
-                    'sync_type' => $event->sync_type,
-                    'status' => $event->status,
-                    'error_message' => $event->error_message,
-                    'created_at' => $event->created_at?->toISOString() ?? null,
-                ];
-            }),
+            'data' => $data,
             'error' => null,
         ], 200);
     }
