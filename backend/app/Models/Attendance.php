@@ -13,6 +13,7 @@ class Attendance extends Model
     use HasFactory;
 
     protected $fillable = [
+        'tenant_id',
         'employee_id',
         'date',
         'check_in',

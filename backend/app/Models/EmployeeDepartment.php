@@ -12,6 +12,8 @@ class EmployeeDepartment extends Model
 {
     use HasFactory;
 
+    protected $primaryKey = 'department_id';
+
     protected $fillable = [
         'name',
         'code',
@@ -21,6 +23,6 @@ class EmployeeDepartment extends Model
 
     public function employees(): HasMany
     {
-        return $this->hasMany(Employee::class);
+        return $this->hasMany(Employee::class, 'department_id', 'department_id');
     }
 }

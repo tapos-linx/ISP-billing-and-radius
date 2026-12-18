@@ -157,7 +157,7 @@ class HrmResourceRbacTest extends TestCase
     {
         return EmployeeDepartment::withoutGlobalScopes()->create([
             'name' => 'RBAC Department',
-            'code' => 'RBAC',
+            'code' => 'RBAC-'.fake()->unique()->numerify('###'),
             'tenant_id' => 1,
         ]);
     }
@@ -166,7 +166,7 @@ class HrmResourceRbacTest extends TestCase
     {
         return Designation::withoutGlobalScopes()->create([
             'name' => 'RBAC Designation',
-            'code' => 'RBACD',
+            'code' => 'RBACD-'.fake()->unique()->numerify('###'),
             'tenant_id' => 1,
         ]);
     }
@@ -174,7 +174,7 @@ class HrmResourceRbacTest extends TestCase
     private function createAttendance(Employee $employee): Attendance
     {
         return Attendance::withoutGlobalScopes()->create([
-            'employee_id' => $employee->employee_id,
+            'employee_id' => $employee->id,
             'tenant_id' => 1,
             'date' => now()->toDateString(),
             'status' => 'present',
@@ -184,7 +184,7 @@ class HrmResourceRbacTest extends TestCase
     private function createLeave(Employee $employee): Leave
     {
         return Leave::withoutGlobalScopes()->create([
-            'employee_id' => $employee->employee_id,
+            'employee_id' => $employee->id,
             'tenant_id' => 1,
             'leave_type' => 'casual',
             'start_date' => now()->addDays(5)->toDateString(),
@@ -197,7 +197,7 @@ class HrmResourceRbacTest extends TestCase
     private function createSalaryStructure(Designation $designation): SalaryStructure
     {
         return SalaryStructure::withoutGlobalScopes()->create([
-            'designation_id' => $designation->id,
+            'designation_id' => $designation->designation_id,
             'basic_salary' => 50000.00,
             'grade_pay' => 10000.00,
             'allowances' => 5000.00,
@@ -212,7 +212,7 @@ class HrmResourceRbacTest extends TestCase
     private function createPayroll(Employee $employee, SalaryStructure $salaryStructure): Payroll
     {
         return Payroll::withoutGlobalScopes()->create([
-            'employee_id' => $employee->employee_id,
+            'employee_id' => $employee->id,
             'salary_structure_id' => $salaryStructure->id,
             'tenant_id' => 1,
             'period_start' => now()->subMonth()->toDateString(),
@@ -292,7 +292,12 @@ class HrmResourceRbacTest extends TestCase
             $this->assertTrue(SalaryStructureResource::canViewAny(), ''.$user->role.' can viewAny salary structures');
             $this->assertTrue(SalaryStructureResource::canCreate(), ''.$user->role.' can create salary structures');
             $this->assertTrue(SalaryStructureResource::canEdit($salary), ''.$user->role.' can edit salary structure');
-            $this->assertFalse(SalaryStructureResource::canDelete($salary), ''.$user->role.' cannot delete salary structure (SuperAdmin only)');
+
+            if ($user->role === RbacService::ROLE_SUPER_ADMIN) {
+                $this->assertTrue(SalaryStructureResource::canDelete($salary), 'SuperAdmin can delete salary structure');
+            } else {
+                $this->assertFalse(SalaryStructureResource::canDelete($salary), ''.$user->role.' cannot delete salary structure (SuperAdmin only)');
+            }
         }
     }
 
@@ -343,7 +348,12 @@ class HrmResourceRbacTest extends TestCase
             $this->assertTrue(PayrollResource::canViewAny(), ''.$user->role.' can viewAny payrolls');
             $this->assertTrue(PayrollResource::canCreate(), ''.$user->role.' can create payrolls');
             $this->assertTrue(PayrollResource::canEdit($payroll), ''.$user->role.' can edit payroll');
-            $this->assertFalse(PayrollResource::canDelete($payroll), ''.$user->role.' cannot delete payroll (SuperAdmin only)');
+
+            if ($user->role === RbacService::ROLE_SUPER_ADMIN) {
+                $this->assertTrue(PayrollResource::canDelete($payroll), 'SuperAdmin can delete payroll');
+            } else {
+                $this->assertFalse(PayrollResource::canDelete($payroll), ''.$user->role.' cannot delete payroll (SuperAdmin only)');
+            }
         }
     }
 

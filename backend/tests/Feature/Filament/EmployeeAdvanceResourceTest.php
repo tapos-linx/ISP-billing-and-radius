@@ -78,10 +78,10 @@ class EmployeeAdvanceResourceTest extends TestCase
 
     private function hrManager(int $tenantId = 1): User
     {
-        return User::firstOrCreate(
-            ['email' => 'hrmanager.p0.12.adv@example.isp'],
+        $user = User::firstOrCreate(
+            ['email' => "hrmanager.p0.12.adv.t{$tenantId}@example.isp"],
             [
-                'name' => 'HR Manager P0-12 Adv',
+                'name' => "HR Manager P0-12 Adv T{$tenantId}",
                 'password' => bcrypt('password'),
                 'email_verified_at' => now(),
                 'tenant_id' => $tenantId,
@@ -89,6 +89,13 @@ class EmployeeAdvanceResourceTest extends TestCase
                 'status' => 'active',
             ]
         );
+
+        if ((int) $user->tenant_id !== $tenantId) {
+            $user->forceFill(['tenant_id' => $tenantId])->save();
+            $user->refresh();
+        }
+
+        return $user;
     }
 
     private function tenantAdmin(?int $tenantId = 2): User
@@ -115,37 +122,31 @@ class EmployeeAdvanceResourceTest extends TestCase
 
     private function createEmployee(User $user): Employee
     {
-        return Employee::firstOrCreate(
-            ['employee_id' => 'EMP-ADV-TEST-'.Str::random(6)],
-            [
-                'user_id' => $user->id,
-                'employee_id' => 'EMP-ADV-TEST-'.Str::random(6),
-                'department' => 'IT',
-                'designation' => 'Engineer',
-                'status' => 'active',
-            ]
-        );
+        return Employee::withoutGlobalScopes()->create([
+            'tenant_id' => (int) ($user->tenant_id ?? 1),
+            'user_id' => $user->id,
+            'employee_id' => 'EMP-ADV-TEST-'.Str::random(6),
+            'status' => 'active',
+        ]);
     }
 
     public function test_policies_are_registered_and_consulted_via_gate(): void
     {
         $superAdmin = $this->superAdmin();
-        $hrManager = $this->hrManager();
-        $tenantAdmin = $this->tenantAdmin();
+        $hrManager = $this->hrManager(1);
+        $tenantAdmin = $this->tenantAdmin(2);
 
         $employee = $this->createEmployee($hrManager);
-        $advance = EmployeeAdvance::firstOrCreate(
-            ['id' => 1],
-            [
-                'employee_id' => $employee->employee_id,
-                'advance_amount_bdt' => 25000.00,
-                'interest_rate_percent' => 5.00,
-                'advance_date' => now(),
-                'due_date' => now()->addMonths(3),
-                'status' => 'active',
-                'purpose' => 'Test advance',
-            ]
-        );
+        $advance = EmployeeAdvance::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'employee_id' => $employee->id,
+            'advance_amount_bdt' => 25000.00,
+            'interest_rate_percent' => 5.00,
+            'advance_date' => now(),
+            'due_date' => now()->addMonths(3),
+            'status' => 'active',
+            'purpose' => 'Test advance',
+        ]);
 
         // SuperAdmin has full access
         $this->acting($superAdmin);
@@ -173,8 +174,6 @@ class EmployeeAdvanceResourceTest extends TestCase
     public function test_tenant_isolation_in_eloquent_query(): void
     {
         $superAdmin = $this->superAdmin();
-        $hrManager1 = $this->hrManager(2);
-        $hrManager2 = $this->hrManager(3);
 
         $tenant1 = Tenant::firstOrCreate(
             ['slug' => 'tenant-hr-adv-1-p012'],
@@ -185,23 +184,39 @@ class EmployeeAdvanceResourceTest extends TestCase
             ['name' => 'Tenant HR Adv 2 P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
-        $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-ADV-T1-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-ADV-T1-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'IT', 'designation' => 'Engineer', 'status' => 'active']
-        );
-        $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-ADV-T2-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-ADV-T2-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Manager', 'status' => 'active']
-        );
+        $hrManager1 = $this->hrManager((int) $tenant1->id);
 
-        EmployeeAdvance::firstOrCreate(
-            ['id' => 1],
-            ['employee_id' => $employee1->employee_id, 'advance_amount_bdt' => 15000.00, 'interest_rate_percent' => 5.00, 'advance_date' => now(), 'due_date' => now()->addMonths(3), 'status' => 'active', 'purpose' => 'Advance T1']
-        );
-        EmployeeAdvance::firstOrCreate(
-            ['id' => 2],
-            ['employee_id' => $employee2->employee_id, 'advance_amount_bdt' => 20000.00, 'interest_rate_percent' => 6.00, 'advance_date' => now(), 'due_date' => now()->addMonths(6), 'status' => 'active', 'purpose' => 'Advance T2']
-        );
+        $employee1 = Employee::withoutGlobalScopes()->create([
+            'employee_id' => 'EMP-ADV-T1-'.Str::random(6),
+            'tenant_id' => $tenant1->id,
+            'status' => 'active',
+        ]);
+        $employee2 = Employee::withoutGlobalScopes()->create([
+            'employee_id' => 'EMP-ADV-T2-'.Str::random(6),
+            'tenant_id' => $tenant2->id,
+            'status' => 'active',
+        ]);
+
+        EmployeeAdvance::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant1->id,
+            'employee_id' => $employee1->id,
+            'advance_amount_bdt' => 15000.00,
+            'interest_rate_percent' => 5.00,
+            'advance_date' => now(),
+            'due_date' => now()->addMonths(3),
+            'status' => 'active',
+            'purpose' => 'Advance T1',
+        ]);
+        EmployeeAdvance::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant2->id,
+            'employee_id' => $employee2->id,
+            'advance_amount_bdt' => 20000.00,
+            'interest_rate_percent' => 6.00,
+            'advance_date' => now(),
+            'due_date' => now()->addMonths(6),
+            'status' => 'active',
+            'purpose' => 'Advance T2',
+        ]);
 
         // SuperAdmin sees all advances (no tenant filter)
         $this->acting($superAdmin);
@@ -226,21 +241,24 @@ class EmployeeAdvanceResourceTest extends TestCase
             ['name' => 'Tenant Attacker Adv P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
-        $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-ADV-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-ADV-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'IT', 'designation' => 'Engineer', 'status' => 'active']
-        );
-        $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-ADV-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-ADV-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Manager', 'status' => 'active']
-        );
+        $employee1 = Employee::withoutGlobalScopes()->create([
+            'employee_id' => 'EMP-ADV-VICTIM-'.Str::random(6),
+            'tenant_id' => $tenant1->id,
+            'status' => 'active',
+        ]);
 
-        $victimAdvance = EmployeeAdvance::firstOrCreate(
-            ['id' => 1],
-            ['employee_id' => $employee1->employee_id, 'advance_amount_bdt' => 50000.00, 'interest_rate_percent' => 5.00, 'advance_date' => now(), 'due_date' => now()->addMonths(3), 'status' => 'active', 'purpose' => 'Victim Advance']
-        );
+        $victimAdvance = EmployeeAdvance::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant1->id,
+            'employee_id' => $employee1->id,
+            'advance_amount_bdt' => 50000.00,
+            'interest_rate_percent' => 5.00,
+            'advance_date' => now(),
+            'due_date' => now()->addMonths(3),
+            'status' => 'active',
+            'purpose' => 'Victim Advance',
+        ]);
 
-        $hrManager2 = $this->hrManager($tenant2->id);
+        $hrManager2 = $this->hrManager((int) $tenant2->id);
         $this->acting($hrManager2);
         $this->tenantContext->setFromUser($hrManager2);
 
@@ -269,7 +287,8 @@ class EmployeeAdvanceResourceTest extends TestCase
 
         // Create advance via resource (simulating the controller's store action)
         $advance = EmployeeAdvance::create([
-            'employee_id' => $employee->employee_id,
+            'tenant_id' => (int) ($employee->tenant_id ?? 1),
+            'employee_id' => $employee->id,
             'advance_amount_bdt' => 15000.00,
             'interest_rate_percent' => 5.00,
             'advance_date' => now(),

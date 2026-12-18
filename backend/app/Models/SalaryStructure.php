@@ -13,6 +13,7 @@ class SalaryStructure extends Model
     use HasFactory;
 
     protected $fillable = [
+        'tenant_id',
         'designation_id',
         'basic_salary',
         'grade_pay',
@@ -33,6 +34,6 @@ class SalaryStructure extends Model
 
     public function designation(): BelongsTo
     {
-        return $this->belongsTo(Designation::class);
+        return $this->belongsTo(Designation::class, 'designation_id', 'designation_id');
     }
 }

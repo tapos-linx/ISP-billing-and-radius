@@ -12,7 +12,10 @@ class Designation extends Model
 {
     use HasFactory;
 
+    protected $primaryKey = 'designation_id';
+
     protected $fillable = [
+        'tenant_id',
         'name',
         'code',
         'level',
@@ -21,6 +24,6 @@ class Designation extends Model
 
     public function employees(): HasMany
     {
-        return $this->hasMany(Employee::class);
+        return $this->hasMany(Employee::class, 'designation_id', 'designation_id');
     }
 }

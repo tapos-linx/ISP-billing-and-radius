@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Tenant;
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -121,6 +122,13 @@ class TenantContext
     {
         $this->tenantId = null;
         $this->isSuperAdmin = false;
-        $this->syncCurrentTenantId();
+
+        try {
+            $this->syncCurrentTenantId();
+        } catch (QueryException $e) {
+            if ($e->getCode() !== '25P02') {
+                throw $e;
+            }
+        }
     }
 }

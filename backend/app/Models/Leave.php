@@ -13,6 +13,7 @@ class Leave extends Model
     use HasFactory;
 
     protected $fillable = [
+        'tenant_id',
         'employee_id',
         'leave_type',
         'start_date',

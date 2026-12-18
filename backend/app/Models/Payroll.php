@@ -13,6 +13,7 @@ class Payroll extends Model
     use HasFactory;
 
     protected $fillable = [
+        'tenant_id',
         'employee_id',
         'salary_structure_id',
         'period_start',

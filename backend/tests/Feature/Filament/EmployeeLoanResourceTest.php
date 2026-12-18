@@ -78,10 +78,10 @@ class EmployeeLoanResourceTest extends TestCase
 
     private function hrManager(int $tenantId = 1): User
     {
-        return User::firstOrCreate(
-            ['email' => 'hrmanager.p0.12@example.isp'],
+        $user = User::firstOrCreate(
+            ['email' => "hrmanager.p0.12.t{$tenantId}@example.isp"],
             [
-                'name' => 'HR Manager P0-12',
+                'name' => "HR Manager P0-12 T{$tenantId}",
                 'password' => bcrypt('password'),
                 'email_verified_at' => now(),
                 'tenant_id' => $tenantId,
@@ -89,6 +89,13 @@ class EmployeeLoanResourceTest extends TestCase
                 'status' => 'active',
             ]
         );
+
+        if ((int) $user->tenant_id !== $tenantId) {
+            $user->forceFill(['tenant_id' => $tenantId])->save();
+            $user->refresh();
+        }
+
+        return $user;
     }
 
     private function tenantAdmin(?int $tenantId = 2): User
@@ -115,37 +122,31 @@ class EmployeeLoanResourceTest extends TestCase
 
     private function createEmployee(User $user): Employee
     {
-        return Employee::firstOrCreate(
-            ['employee_id' => 'EMP-LOAN-TEST-'.Str::random(6)],
-            [
-                'user_id' => $user->id,
-                'employee_id' => 'EMP-LOAN-TEST-'.Str::random(6),
-                'department' => 'IT',
-                'designation' => 'Engineer',
-                'status' => 'active',
-            ]
-        );
+        return Employee::withoutGlobalScopes()->create([
+            'tenant_id' => (int) ($user->tenant_id ?? 1),
+            'user_id' => $user->id,
+            'employee_id' => 'EMP-LOAN-TEST-'.Str::random(6),
+            'status' => 'active',
+        ]);
     }
 
     public function test_policies_are_registered_and_consulted_via_gate(): void
     {
         $superAdmin = $this->superAdmin();
-        $hrManager = $this->hrManager();
-        $tenantAdmin = $this->tenantAdmin();
+        $hrManager = $this->hrManager(1);
+        $tenantAdmin = $this->tenantAdmin(2);
 
         $employee = $this->createEmployee($hrManager);
-        $loan = EmployeeLoan::firstOrCreate(
-            ['id' => 1],
-            [
-                'employee_id' => $employee->employee_id,
-                'loan_amount_bdt' => 50000.00,
-                'interest_rate_percent' => 5.00,
-                'start_date' => now(),
-                'due_date' => now()->addMonths(6),
-                'status' => 'active',
-                'purpose' => 'Test loan',
-            ]
-        );
+        $loan = EmployeeLoan::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'employee_id' => $employee->id,
+            'loan_amount_bdt' => 50000.00,
+            'interest_rate_percent' => 5.00,
+            'start_date' => now(),
+            'due_date' => now()->addMonths(6),
+            'status' => 'active',
+            'purpose' => 'Test loan',
+        ]);
 
         // SuperAdmin has full access
         $this->acting($superAdmin);
@@ -173,8 +174,6 @@ class EmployeeLoanResourceTest extends TestCase
     public function test_tenant_isolation_in_eloquent_query(): void
     {
         $superAdmin = $this->superAdmin();
-        $hrManager1 = $this->hrManager(2);
-        $hrManager2 = $this->hrManager(3);
 
         $tenant1 = Tenant::firstOrCreate(
             ['slug' => 'tenant-hr-1-p012'],
@@ -185,23 +184,39 @@ class EmployeeLoanResourceTest extends TestCase
             ['name' => 'Tenant HR 2 P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
-        $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-T1-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-T1-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'IT', 'designation' => 'Engineer', 'status' => 'active']
-        );
-        $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-T2-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-T2-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Manager', 'status' => 'active']
-        );
+        $hrManager1 = $this->hrManager((int) $tenant1->id);
 
-        EmployeeLoan::firstOrCreate(
-            ['id' => 1],
-            ['employee_id' => $employee1->employee_id, 'loan_amount_bdt' => 50000.00, 'interest_rate_percent' => 5.00, 'start_date' => now(), 'due_date' => now()->addMonths(6), 'status' => 'active', 'purpose' => 'Loan T1']
-        );
-        EmployeeLoan::firstOrCreate(
-            ['id' => 2],
-            ['employee_id' => $employee2->employee_id, 'loan_amount_bdt' => 75000.00, 'interest_rate_percent' => 6.00, 'start_date' => now(), 'due_date' => now()->addMonths(12), 'status' => 'active', 'purpose' => 'Loan T2']
-        );
+        $employee1 = Employee::withoutGlobalScopes()->create([
+            'employee_id' => 'EMP-T1-'.Str::random(6),
+            'tenant_id' => $tenant1->id,
+            'status' => 'active',
+        ]);
+        $employee2 = Employee::withoutGlobalScopes()->create([
+            'employee_id' => 'EMP-T2-'.Str::random(6),
+            'tenant_id' => $tenant2->id,
+            'status' => 'active',
+        ]);
+
+        EmployeeLoan::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant1->id,
+            'employee_id' => $employee1->id,
+            'loan_amount_bdt' => 50000.00,
+            'interest_rate_percent' => 5.00,
+            'start_date' => now(),
+            'due_date' => now()->addMonths(6),
+            'status' => 'active',
+            'purpose' => 'Loan T1',
+        ]);
+        EmployeeLoan::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant2->id,
+            'employee_id' => $employee2->id,
+            'loan_amount_bdt' => 75000.00,
+            'interest_rate_percent' => 6.00,
+            'start_date' => now(),
+            'due_date' => now()->addMonths(12),
+            'status' => 'active',
+            'purpose' => 'Loan T2',
+        ]);
 
         // SuperAdmin sees all loans (no tenant filter)
         $this->acting($superAdmin);
@@ -226,21 +241,24 @@ class EmployeeLoanResourceTest extends TestCase
             ['name' => 'Tenant Attacker P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
-        $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'IT', 'designation' => 'Engineer', 'status' => 'active']
-        );
-        $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Manager', 'status' => 'active']
-        );
+        $employee1 = Employee::withoutGlobalScopes()->create([
+            'employee_id' => 'EMP-VICTIM-'.Str::random(6),
+            'tenant_id' => $tenant1->id,
+            'status' => 'active',
+        ]);
 
-        $victimLoan = EmployeeLoan::firstOrCreate(
-            ['id' => 1],
-            ['employee_id' => $employee1->employee_id, 'loan_amount_bdt' => 100000.00, 'interest_rate_percent' => 5.00, 'start_date' => now(), 'due_date' => now()->addMonths(6), 'status' => 'active', 'purpose' => 'Victim Loan']
-        );
+        $victimLoan = EmployeeLoan::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant1->id,
+            'employee_id' => $employee1->id,
+            'loan_amount_bdt' => 100000.00,
+            'interest_rate_percent' => 5.00,
+            'start_date' => now(),
+            'due_date' => now()->addMonths(6),
+            'status' => 'active',
+            'purpose' => 'Victim Loan',
+        ]);
 
-        $hrManager2 = $this->hrManager($tenant2->id);
+        $hrManager2 = $this->hrManager((int) $tenant2->id);
         $this->acting($hrManager2);
         $this->tenantContext->setFromUser($hrManager2);
 
@@ -269,7 +287,8 @@ class EmployeeLoanResourceTest extends TestCase
 
         // Create loan via resource (simulating the controller's store action)
         $loan = EmployeeLoan::create([
-            'employee_id' => $employee->employee_id,
+            'tenant_id' => (int) ($employee->tenant_id ?? 1),
+            'employee_id' => $employee->id,
             'loan_amount_bdt' => 25000.00,
             'interest_rate_percent' => 5.00,
             'start_date' => now(),
