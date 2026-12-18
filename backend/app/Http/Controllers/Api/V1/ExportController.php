@@ -34,7 +34,7 @@ class ExportController extends Controller
      */
     public function store(ExportSubscribersRequest $request): JsonResponse
     {
-        $tenantId = (int) (Auth::user()?->tenant_id ?? 0);
+        $tenantId = (int) (Auth::user()->tenant_id ?? 0);
         $validated = $request->validated();
 
         $filters = $validated['filters'] ?? [];
@@ -66,7 +66,7 @@ class ExportController extends Controller
      */
     public function show(string $batchId): JsonResponse
     {
-        $tenantId = (int) (Auth::user()?->tenant_id ?? 0);
+        $tenantId = (int) (Auth::user()->tenant_id ?? 0);
 
         $batch = ExportBatch::where('batch_id', $batchId)
             ->where('tenant_id', $tenantId)
@@ -106,7 +106,7 @@ class ExportController extends Controller
      */
     public function index(): JsonResponse
     {
-        $tenantId = (int) (Auth::user()?->tenant_id ?? 0);
+        $tenantId = (int) (Auth::user()->tenant_id ?? 0);
 
         $perPage = min(max(request('per_page', 20), 1), 200);
         $batches = ExportBatch::where('tenant_id', $tenantId)
@@ -130,7 +130,7 @@ class ExportController extends Controller
      */
     public function download(string $batchId): Response
     {
-        $tenantId = (int) (Auth::user()?->tenant_id ?? 0);
+        $tenantId = (int) (Auth::user()->tenant_id ?? 0);
 
         $batch = ExportBatch::where('batch_id', $batchId)
             ->where('tenant_id', $tenantId)
@@ -173,7 +173,7 @@ class ExportController extends Controller
      */
     public function statistics(): JsonResponse
     {
-        $tenantId = (int) (Auth::user()?->tenant_id ?? 0);
+        $tenantId = (int) (Auth::user()->tenant_id ?? 0);
 
         $stats = $this->exportService->getStatistics();
 

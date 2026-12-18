@@ -175,7 +175,7 @@ class EmployeeLoanResource extends Resource
                     ->icon('heroicon-o-eye')
                     ->color('primary')
                     ->action(function (EmployeeLoan $record): void {
-                        $employeeName = $record->employee?->user?->name ?? 'N/A';
+                        $employeeName = $record->employee?->user->name ?? 'N/A';
 
                         Notification::make()
                             ->title('Loan Details')

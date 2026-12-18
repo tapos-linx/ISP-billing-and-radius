@@ -726,7 +726,7 @@ class GeographicHierarchyController extends Controller
             null,
             $data['reason'],
             $data['notes'] ?? null,
-            $user?->id ?? null,
+            $user->id ?? null,
         );
 
         // Preserve from values captured in moveTo (set at creation)
@@ -757,7 +757,7 @@ class GeographicHierarchyController extends Controller
             return response()->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
         }
 
-        if (! $move->approve((int) ($user?->id ?? 0))) {
+        if (! $move->approve((int) ($user->id ?? 0))) {
             return response()->json([
                 'error' => 'Unable to approve',
                 'message' => 'Only pending moves can be approved.',

@@ -172,7 +172,7 @@ class EmployeeAdvanceResource extends Resource
                     ->icon('heroicon-o-eye')
                     ->color('primary')
                     ->action(function (EmployeeAdvance $record): void {
-                        $employeeName = $record->employee?->user?->name ?? 'Unknown Employee';
+                        $employeeName = $record->employee?->user->name ?? 'Unknown Employee';
                         Notification::make()
                             ->title('Advance Details')
                             ->body("Employee: {$employeeName}\nAmount: {$record->advance_amount_bdt} BDT\nStatus: {$record->status}")

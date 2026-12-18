@@ -117,7 +117,7 @@ class SelfCarePortalService
 
         $plans = Tariff::where('tenant_id', $subscriber->tenant_id)
             ->where('status', 'active')
-            ->where('tariff_id', '!=', $currentTariff?->tariff_id ?? 0)
+            ->where('tariff_id', '!=', $currentTariff->tariff_id ?? 0)
             ->get()
             ->map(function (Tariff $tariff) use ($currentTariff): array {
                 $priceDiff = 0.0;
@@ -190,8 +190,8 @@ class SelfCarePortalService
         return [
             'success' => true,
             'current_plan' => [
-                'tariff_id' => $currentTariff?->tariff_id ?? 0,
-                'name' => $currentTariff?->name ?? 'Unknown',
+                'tariff_id' => $currentTariff->tariff_id ?? 0,
+                'name' => $currentTariff->name ?? 'Unknown',
                 'monthly_price' => $currentPrice,
             ],
             'new_plan' => [
@@ -230,8 +230,8 @@ class SelfCarePortalService
 
         /** @var Tariff|null $currentTariff */
         $currentTariff = $subscriber->tariff;
-        $oldTariffId = $currentTariff?->tariff_id ?? 0;
-        $oldTariffName = $currentTariff?->name ?? 'Unknown';
+        $oldTariffId = $currentTariff->tariff_id ?? 0;
+        $oldTariffName = $currentTariff->name ?? 'Unknown';
         $oldPrice = $currentTariff ? (float) $currentTariff->monthly_price : 0.0;
         $newPrice = (float) $newTariff->monthly_price;
 
