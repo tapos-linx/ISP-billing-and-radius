@@ -129,7 +129,7 @@ services:
   freeradius_exporter:
     image: esutwo/freeradius-exporter:v1.2.0
     container_name: isp_freeradius_exporter
-    command: ["--radius.address=freeradius_aaa:18121", "--radius.secret=${RADIUS_STATUS_SECRET:-adminsecret}"]
+    command: ["--radius.address=freeradius_aaa:18121", "--radius.secret=${RADIUS_STATUS_SECRET:?FATAL_RADIUS_STATUS_SECRET_REQUIRED}"]
     ports:
       - "${RADIUS_EXPORTER_BIND_IP:-127.0.0.1}:9812:9812"
     restart: always

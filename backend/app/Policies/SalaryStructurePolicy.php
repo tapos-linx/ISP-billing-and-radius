@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
-
-use App\Models\User;
 use App\Models\SalaryStructure;
+use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Auth\Access\HandlesAuthorization;
 

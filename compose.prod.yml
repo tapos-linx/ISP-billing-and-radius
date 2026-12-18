@@ -185,7 +185,10 @@ services:
   # FreeRADIUS Node 1 (AAA Engine)
   # ====================================================================
   freeradius_1:
-    image: freeradius/freeradius-server:3.2.3-alpine
+    build:
+      context: ./infra/freeradius
+      dockerfile: Dockerfile
+    image: isp-bss/freeradius:3.2.3-alpine
     container_name: isp_freeradius_1
     restart: always
     environment:

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Facades\DB;
 
 /**
  * P0-4: Geographic Hierarchy - Zone Model
@@ -93,9 +94,9 @@ class Zone extends Model
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<DistributionBox>
+     * @return Builder<DistributionBox>
      */
-    public function distributionBoxes(): \Illuminate\Database\Eloquent\Builder
+    public function distributionBoxes(): Builder
     {
         return DistributionBox::query()
             ->join('branches', 'distribution_boxes.branch_id', '=', 'branches.branch_id')
@@ -138,7 +139,7 @@ class Zone extends Model
     public function getAvailablePortsAttribute(): int
     {
         /** @var int $available */
-        $available = $this->distributionBoxes()->sum(\Illuminate\Support\Facades\DB::raw('total_ports - used_ports - reserved_ports'));
+        $available = $this->distributionBoxes()->sum(DB::raw('total_ports - used_ports - reserved_ports'));
 
         return (int) $available;
     }

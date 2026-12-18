@@ -7,13 +7,13 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Facades\DB;
 
 /**
  * P0-4: Geographic Hierarchy - Subzone Model
@@ -130,7 +130,7 @@ class Subzone extends Model
     public function getAvailablePortsAttribute(): int
     {
         /** @var int $available */
-        $available = $this->distributionBoxes()->sum(\Illuminate\Support\Facades\DB::raw('total_ports - used_ports - reserved_ports'));
+        $available = $this->distributionBoxes()->sum(DB::raw('total_ports - used_ports - reserved_ports'));
 
         return (int) $available;
     }

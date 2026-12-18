@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\P010;
 
-
-use App\Services\Rbac\RbacService;
 use App\Models\BankStatementLine;
 use App\Models\Invoice;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Billing\BankReconciliationService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -234,7 +233,7 @@ class BankReconciliationTest extends TestCase
         $stmtId = $stmtResp->json('data.statement_id');
 
         // 3. Get the first pending line from the statement
-        $line = \App\Models\BankStatementLine::withoutGlobalScopes()
+        $line = BankStatementLine::withoutGlobalScopes()
             ->where('statement_id', $stmtId)
             ->where('match_status', 'pending')
             ->first();
@@ -266,7 +265,7 @@ class BankReconciliationTest extends TestCase
     public function test_bank_statement_check_duplicates(): void
     {
         // 1. Create a bank statement line with a reference number
-        $line = \App\Models\BankStatementLine::withoutGlobalScopes()->create([
+        $line = BankStatementLine::withoutGlobalScopes()->create([
             'line_id' => (string) Str::uuid(),
             'statement_id' => (string) Str::uuid(),
             'tenant_id' => 1,

@@ -58,7 +58,7 @@ class GeographicHierarchyController extends Controller
         $zoneIds = $zones->getCollection()->pluck('id')->all();
         $subscriberCounts = $zoneIds === []
             ? []
-            : \App\Models\Subscriber::query()
+            : Subscriber::query()
                 ->selectRaw('zone_id, COUNT(*) AS aggregate')
                 ->whereIn('zone_id', $zoneIds)
                 ->groupBy('zone_id')

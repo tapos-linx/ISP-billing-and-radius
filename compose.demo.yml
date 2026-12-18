@@ -186,7 +186,10 @@ services:
   # FreeRADIUS Node 1 (AAA Engine)
   # ====================================================================
   freeradius_1:
-    image: freeradius/freeradius-server:3.2.3-alpine
+    build:
+      context: ./infra/freeradius
+      dockerfile: Dockerfile
+    image: isp-bss/freeradius:3.2.3-alpine
     container_name: isp_freeradius_1
     restart: always
     environment:
@@ -207,7 +210,6 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        apk add --no-cache libpq >/dev/null 2>&1 || true
         export PATH=/opt/sbin:/opt/bin:$$PATH
         if [ -f /run/secrets/radius_secret ]; then
           RADIUS_SEC=$$(cat /run/secrets/radius_secret | tr -d '\r\n')
@@ -240,7 +242,10 @@ services:
   # FreeRADIUS Node 2 (AAA Engine)
   # ====================================================================
   freeradius_2:
-    image: freeradius/freeradius-server:3.2.3-alpine
+    build:
+      context: ./infra/freeradius
+      dockerfile: Dockerfile
+    image: isp-bss/freeradius:3.2.3-alpine
     container_name: isp_freeradius_2
     restart: always
     environment:
@@ -261,7 +266,6 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
-        apk add --no-cache libpq >/dev/null 2>&1 || true
         export PATH=/opt/sbin:/opt/bin:$$PATH
         if [ -f /run/secrets/radius_secret ]; then
           RADIUS_SEC=$$(cat /run/secrets/radius_secret | tr -d '\r\n')
