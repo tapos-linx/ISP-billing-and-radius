@@ -153,7 +153,7 @@ class AgentCommissionResourceTest extends TestCase
             [
                 'name' => 'Test Commission Agent',
                 'code' => 'AGT-COMM-'.Str::random(6),
-                'employee_id' => $employee->employee_id,
+                'employee_id' => $employee->id,
                 'commission_rate_percent' => 15.00,
                 'status' => 'active',
                 'contact_info' => 'comm@example.com',
@@ -191,7 +191,7 @@ class AgentCommissionResourceTest extends TestCase
         $commission = AgentCommission::firstOrCreate(
             ['id' => 1],
             [
-                'agent_id' => $agent->id,
+                'agent_id' => $agent->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(),
                 'commission_amount_bdt' => 1500.00,
                 'net_payable_bdt' => 1500.00,
                 'commission_type' => 'percentage',
@@ -257,20 +257,20 @@ class AgentCommissionResourceTest extends TestCase
 
         $agent1 = Agent::firstOrCreate(
             ['code' => 'AGT-COMM-T1-'.Str::random(6)],
-            ['name' => 'Agent T1', 'code' => 'AGT-COMM-T1-'.Str::random(6), 'employee_id' => $employee1->employee_id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 't1@example.com', 'address' => 'T1 Address']
+            ['name' => 'Agent T1', 'code' => 'AGT-COMM-T1-'.Str::random(6), 'employee_id' => $employee1->id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 't1@example.com', 'address' => 'T1 Address']
         );
         $agent2 = Agent::firstOrCreate(
             ['code' => 'AGT-COMM-T2-'.Str::random(6)],
-            ['name' => 'Agent T2', 'code' => 'AGT-COMM-T2-'.Str::random(6), 'employee_id' => $employee2->employee_id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 't2@example.com', 'address' => 'T2 Address']
+            ['name' => 'Agent T2', 'code' => 'AGT-COMM-T2-'.Str::random(6), 'employee_id' => $employee2->id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 't2@example.com', 'address' => 'T2 Address']
         );
 
         AgentCommission::firstOrCreate(
             ['id' => 1],
-            ['agent_id' => $agent1->id, 'commission_amount_bdt' => 1500.00, 'net_payable_bdt' => 1500.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 15.00, 'status' => 'pending', 'description' => 'Commission T1']
+            ['agent_id' => $agent1->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(), 'commission_amount_bdt' => 1500.00, 'net_payable_bdt' => 1500.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 15.00, 'status' => 'pending', 'description' => 'Commission T1']
         );
         AgentCommission::firstOrCreate(
             ['id' => 2],
-            ['agent_id' => $agent2->id, 'commission_amount_bdt' => 2000.00, 'net_payable_bdt' => 2000.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 20.00, 'status' => 'pending', 'description' => 'Commission T2']
+            ['agent_id' => $agent2->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(), 'commission_amount_bdt' => 2000.00, 'net_payable_bdt' => 2000.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 20.00, 'status' => 'pending', 'description' => 'Commission T2']
         );
 
         // SuperAdmin sees all commissions (no tenant filter)
@@ -307,16 +307,16 @@ class AgentCommissionResourceTest extends TestCase
 
         $agent1 = Agent::firstOrCreate(
             ['code' => 'AGT-COMM-VICTIM-'.Str::random(6)],
-            ['name' => 'Victim Agent', 'code' => 'AGT-COMM-VICTIM-'.Str::random(6), 'employee_id' => $employee1->employee_id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 'victim@example.com', 'address' => 'Victim Address']
+            ['name' => 'Victim Agent', 'code' => 'AGT-COMM-VICTIM-'.Str::random(6), 'employee_id' => $employee1->id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 'victim@example.com', 'address' => 'Victim Address']
         );
         $agent2 = Agent::firstOrCreate(
             ['code' => 'AGT-COMM-ATTACKER-'.Str::random(6)],
-            ['name' => 'Attacker Agent', 'code' => 'AGT-COMM-ATTACKER-'.Str::random(6), 'employee_id' => $employee2->employee_id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 'attacker@example.com', 'address' => 'Attacker Address']
+            ['name' => 'Attacker Agent', 'code' => 'AGT-COMM-ATTACKER-'.Str::random(6), 'employee_id' => $employee2->id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 'attacker@example.com', 'address' => 'Attacker Address']
         );
 
         $victimCommission = AgentCommission::firstOrCreate(
             ['id' => 1],
-            ['agent_id' => $agent1->id, 'commission_amount_bdt' => 5000.00, 'net_payable_bdt' => 5000.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 15.00, 'status' => 'pending', 'description' => 'Victim Commission']
+            ['agent_id' => $agent1->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(), 'commission_amount_bdt' => 5000.00, 'net_payable_bdt' => 5000.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 15.00, 'status' => 'pending', 'description' => 'Victim Commission']
         );
 
         $hrManager2 = $this->hrManager($tenant2->id);
@@ -349,7 +349,7 @@ class AgentCommissionResourceTest extends TestCase
 
         // Create commission via resource (simulating the controller's store action)
         $commission = AgentCommission::create([
-            'agent_id' => $agent->id,
+            'agent_id' => $agent->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(),
             'commission_amount_bdt' => 1500.00,
             'net_payable_bdt' => 1500.00,
             'commission_type' => 'percentage',
@@ -412,7 +412,7 @@ class AgentCommissionResourceTest extends TestCase
 
         // Create fixed amount commission
         $commission = AgentCommission::create([
-            'agent_id' => $agent->id,
+            'agent_id' => $agent->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(),
             'commission_amount_bdt' => 2000.00,
             'net_payable_bdt' => 2000.00,
             'commission_type' => 'fixed',

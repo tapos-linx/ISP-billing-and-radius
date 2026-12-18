@@ -134,7 +134,7 @@ class AgentResourceTest extends TestCase
             [
                 'name' => 'Test Agent',
                 'code' => 'AGT-TEST-'.Str::random(6),
-                'employee_id' => $employee->employee_id,
+                'employee_id' => $employee->id,
                 'commission_rate_percent' => 15.00,
                 'status' => 'active',
                 'contact_info' => 'test@example.com',
@@ -191,11 +191,11 @@ class AgentResourceTest extends TestCase
 
         Agent::firstOrCreate(
             ['code' => 'AGT-T1-'.Str::random(6)],
-            ['name' => 'Agent T1', 'code' => 'AGT-T1-'.Str::random(6), 'employee_id' => $employee1->employee_id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 't1@example.com', 'address' => 'T1 Address']
+            ['name' => 'Agent T1', 'code' => 'AGT-T1-'.Str::random(6), 'employee_id' => $employee1->id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 't1@example.com', 'address' => 'T1 Address']
         );
         Agent::firstOrCreate(
             ['code' => 'AGT-T2-'.Str::random(6)],
-            ['name' => 'Agent T2', 'code' => 'AGT-T2-'.Str::random(6), 'employee_id' => $employee2->employee_id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 't2@example.com', 'address' => 'T2 Address']
+            ['name' => 'Agent T2', 'code' => 'AGT-T2-'.Str::random(6), 'employee_id' => $employee2->id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 't2@example.com', 'address' => 'T2 Address']
         );
 
         // SuperAdmin sees all agents (no tenant filter)
@@ -232,7 +232,7 @@ class AgentResourceTest extends TestCase
 
         $victimAgent = Agent::firstOrCreate(
             ['code' => 'AGT-VICTIM-'.Str::random(6)],
-            ['name' => 'Victim Agent', 'code' => 'AGT-VICTIM-'.Str::random(6), 'employee_id' => $employee1->employee_id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 'victim@example.com', 'address' => 'Victim Address']
+            ['name' => 'Victim Agent', 'code' => 'AGT-VICTIM-'.Str::random(6), 'employee_id' => $employee1->id, 'commission_rate_percent' => 15.00, 'status' => 'active', 'contact_info' => 'victim@example.com', 'address' => 'Victim Address']
         );
 
         $hrManager2 = $this->hrManager($tenant2->id);
