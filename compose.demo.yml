@@ -94,7 +94,7 @@ services:
         else
           AUTH_PASS=\"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\"
         fi
-        exec redis-server --requirepass \"$$AUTH_PASS\" --masterauth \"$$AUTH_PASS\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+        umask 077 && printf "appendonly yes\nmaxmemory 512mb\nmaxmemory-policy noeviction\nrequirepass %s\nmasterauth %s\n" \"$$AUTH_PASS\" \"$$AUTH_PASS\" > /tmp/redis-auth.conf && exec redis-server /tmp/redis-auth.conf
       "
     volumes:
       - redis_master_data:/data
@@ -137,7 +137,7 @@ services:
         else
           AUTH_PASS=\"$${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}\"
         fi
-        exec redis-server --replicaof redis_master 6379 --requirepass \"$$AUTH_PASS\" --masterauth \"$$AUTH_PASS\" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+        umask 077 && printf "replicaof redis_master 6379\nappendonly yes\nmaxmemory 512mb\nmaxmemory-policy noeviction\nrequirepass %s\nmasterauth %s\n" \"$$AUTH_PASS\" \"$$AUTH_PASS\" > /tmp/redis-auth.conf && exec redis-server /tmp/redis-auth.conf
       "
     volumes:
       - redis_replica_data:/data

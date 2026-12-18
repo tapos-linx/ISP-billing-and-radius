@@ -153,7 +153,7 @@ services:
           AUTH_PASS=\"$${REDIS_PASSWORD}\"
         fi
         if [ -n \"$$AUTH_PASS\" ]; then
-          exec redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction --requirepass \"$$AUTH_PASS\"
+          umask 077 && printf "appendonly yes\nmaxmemory 4gb\nmaxmemory-policy noeviction\nrequirepass %s\n" \"$$AUTH_PASS\" > /tmp/redis-auth.conf && exec redis-server /tmp/redis-auth.conf
         else
           exec redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction
         fi

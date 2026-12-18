@@ -53,9 +53,9 @@ services:
     command: >
       sh -c "
         if [ -n \"$${REDIS_PASSWORD}\" ]; then
-          exec redis-server --requirepass \"$${REDIS_PASSWORD}\" --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+          umask 077 && printf "appendonly yes\nmaxmemory 512mb\nmaxmemory-policy noeviction\nrequirepass %s\n" \"$${REDIS_PASSWORD}\" > /tmp/redis-auth.conf && exec redis-server /tmp/redis-auth.conf
         else
-          exec redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+          exec redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
         fi
       "
     volumes:

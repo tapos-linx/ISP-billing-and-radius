@@ -40,7 +40,7 @@ spec:
             - "-c"
             - |
               AUTH_PASS=$(cat /run/secrets/redis_password | tr -d '\r\n')
-              exec redis-server --requirepass "$AUTH_PASS" --masterauth "$AUTH_PASS" --appendonly yes --maxmemory {{ .Values.redis.maxmemory }} --maxmemory-policy {{ .Values.redis.maxmemoryPolicy }}
+              umask 077 && printf "appendonly yes\nmaxmemory {{ .Values.redis.maxmemory }}\nmaxmemory-policy {{ .Values.redis.maxmemoryPolicy }}\nrequirepass %s\nmasterauth %s\n" "$AUTH_PASS" "$AUTH_PASS" > /tmp/redis-auth.conf && exec redis-server /tmp/redis-auth.conf
           ports:
             - containerPort: 6379
               name: redis
