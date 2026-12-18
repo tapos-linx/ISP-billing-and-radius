@@ -220,10 +220,9 @@ class CreditRiskController extends Controller
         $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
 
         $strategies = $this->creditService->listStrategies($tenantId);
-
-        return response()->json([
-            'status' => 'success',
-            'data' => $strategies->map(fn (\App\Models\CollectionStrategy $s) => [
+        $data = [];
+        foreach ($strategies as $s) {
+            $data[] = [
                 'strategy_id' => $s->strategy_id,
                 'name' => $s->name,
                 'credit_tier' => $s->credit_tier,
@@ -232,7 +231,12 @@ class CreditRiskController extends Controller
                 'actions' => $s->actions,
                 'is_active' => (bool) $s->is_active,
                 'priority' => (int) $s->priority,
-            ])->toArray(),
+            ];
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $data,
             'error' => null,
         ]);
     }

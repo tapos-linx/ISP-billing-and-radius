@@ -48,12 +48,7 @@ class RbacManagementController extends Controller
                     'description' => $role->description,
                     'is_system' => $role->is_system,
                     'tenant_id' => $role->tenant_id,
-                    'permissions' => $role->permissions->map(fn (Permission $p) => [
-                        'id' => $p->id,
-                        'name' => $p->name,
-                        'display_name' => $p->display_name,
-                        'category' => $p->category,
-                    ]),
+                    'permissions' => $this->formatPermissions($role->permissions),
                     'users_count' => $role->users()->count(),
                     'created_at' => $role->created_at?->toIso8601String(),
                 ];
@@ -87,17 +82,8 @@ class RbacManagementController extends Controller
                 'description' => $role->description,
                 'is_system' => $role->is_system,
                 'tenant_id' => $role->tenant_id,
-                'permissions' => $role->permissions->map(fn (Permission $p) => [
-                    'id' => $p->id,
-                    'name' => $p->name,
-                    'display_name' => $p->display_name,
-                    'category' => $p->category,
-                ]),
-                'users' => $role->users->map(fn (User $u) => [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'email' => $u->email,
-                ]),
+                'permissions' => $this->formatPermissions($role->permissions),
+                'users' => $this->formatUsers($role->users),
                 'created_at' => $role->created_at?->toIso8601String(),
             ],
             'error' => null,
@@ -235,11 +221,7 @@ class RbacManagementController extends Controller
                 'description' => $permission->description,
                 'category' => $permission->category,
                 'is_system' => $permission->is_system,
-                'roles' => $permission->roles->map(fn (Role $r) => [
-                    'id' => $r->id,
-                    'name' => $r->name,
-                    'display_name' => $r->display_name,
-                ]),
+                'roles' => $this->formatRoles($permission->roles),
                 'created_at' => $permission->created_at?->toIso8601String(),
             ],
             'error' => null,
@@ -400,11 +382,7 @@ class RbacManagementController extends Controller
                     'name' => $user->name,
                     'email' => $user->email,
                     'tenant_id' => $user->tenant_id,
-                    'roles' => $user->roles->map(fn (Role $r) => [
-                        'id' => $r->id,
-                        'name' => $r->name,
-                        'display_name' => $r->display_name,
-                    ]),
+                    'roles' => $this->formatRoles($user->roles),
                     'created_at' => $user->created_at?->toIso8601String(),
                 ];
             }),
@@ -520,5 +498,69 @@ class RbacManagementController extends Controller
             }),
             'error' => null,
         ], 200);
+    }
+
+    /**
+     * @param  iterable<mixed>  $permissions
+     * @return list<array{id: int, name: string, display_name: string|null, category: string|null}>
+     */
+    private function formatPermissions(iterable $permissions): array
+    {
+        $result = [];
+        foreach ($permissions as $permission) {
+            if (! $permission instanceof Permission) {
+                continue;
+            }
+            $result[] = [
+                'id' => (int) $permission->id,
+                'name' => (string) $permission->name,
+                'display_name' => $permission->display_name,
+                'category' => $permission->category,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  iterable<mixed>  $users
+     * @return list<array{id: int, name: string, email: string}>
+     */
+    private function formatUsers(iterable $users): array
+    {
+        $result = [];
+        foreach ($users as $user) {
+            if (! $user instanceof User) {
+                continue;
+            }
+            $result[] = [
+                'id' => (int) $user->id,
+                'name' => (string) $user->name,
+                'email' => (string) $user->email,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  iterable<mixed>  $roles
+     * @return list<array{id: int, name: string, display_name: string|null}>
+     */
+    private function formatRoles(iterable $roles): array
+    {
+        $result = [];
+        foreach ($roles as $role) {
+            if (! $role instanceof Role) {
+                continue;
+            }
+            $result[] = [
+                'id' => (int) $role->id,
+                'name' => (string) $role->name,
+                'display_name' => $role->display_name,
+            ];
+        }
+
+        return $result;
     }
 }

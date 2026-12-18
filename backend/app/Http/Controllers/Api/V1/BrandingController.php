@@ -30,14 +30,6 @@ class BrandingController extends Controller
     {
         $branding = $this->brandingService->getBranding();
 
-        if (! $branding) {
-            return response()->json([
-                'success' => false,
-                'data' => null,
-                'error' => 'Branding not found',
-            ], 404);
-        }
-
         return response()->json([
             'success' => true,
             'data' => $branding->toBrandingArray(),

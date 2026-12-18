@@ -201,21 +201,23 @@ class SelfCarePortalController extends Controller
         $status = request('status');
 
         $tickets = $this->selfCareService->getTickets($subscriberId, $status);
+        $data = [];
+        foreach ($tickets as $ticket) {
+            $data[] = [
+                'ticket_id' => $ticket->ticket_id,
+                'subject' => $ticket->subject,
+                'description' => $ticket->description,
+                'category' => $ticket->category,
+                'priority' => $ticket->priority,
+                'status' => $ticket->status,
+                'created_at' => $ticket->created_at?->toISOString(),
+                'updated_at' => $ticket->updated_at?->toISOString(),
+            ];
+        }
 
         return response()->json([
             'success' => true,
-            'data' => $tickets->map(function (Ticket $ticket) {
-                return [
-                    'ticket_id' => $ticket->ticket_id,
-                    'subject' => $ticket->subject,
-                    'description' => $ticket->description,
-                    'category' => $ticket->category,
-                    'priority' => $ticket->priority,
-                    'status' => $ticket->status,
-                    'created_at' => $ticket->created_at?->toISOString(),
-                    'updated_at' => $ticket->updated_at?->toISOString(),
-                ];
-            }),
+            'data' => $data,
             'error' => null,
         ], 200);
     }

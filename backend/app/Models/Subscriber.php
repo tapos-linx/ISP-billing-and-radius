@@ -259,4 +259,24 @@ class Subscriber extends Model
 
         return CustomerSearchScope::search($query, $params);
     }
+
+    /**
+     * Scope subscribers by geographic hierarchy level.
+     */
+    public function scopeByLocation(Builder $query, string $locationLevel, int|string $locationId): Builder
+    {
+        $column = match ($locationLevel) {
+            'zone' => 'zone_id',
+            'subzone' => 'subzone_id',
+            'branch' => 'branch_id',
+            'box' => 'box_id',
+            default => null,
+        };
+
+        if ($column === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where($column, $locationId);
+    }
 }

@@ -10,9 +10,9 @@ use App\Jobs\ExportSubscriberJob;
 use App\Models\ExportBatch;
 use App\Services\Subscriber\ExportService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Phase 5: Bulk Subscriber Export Controller
