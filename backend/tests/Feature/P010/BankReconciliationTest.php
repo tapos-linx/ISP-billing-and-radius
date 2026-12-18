@@ -6,6 +6,7 @@ namespace Tests\Feature\P010;
 
 
 use App\Services\Rbac\RbacService;
+use App\Models\BankStatementLine;
 use App\Models\Invoice;
 use App\Models\Subscriber;
 use App\Models\Tariff;
@@ -286,7 +287,7 @@ class BankReconciliationTest extends TestCase
         $data = $resp->json('data');
 
         $this->assertTrue($data['new_count'] > 0, 'Should have new available reference numbers');
-        $this->assertTrue($data['duplicate_reference_numbers']->contains($line->reference_number), 'Should detect the duplicate');
+        $this->assertContains($line->reference_number, $data['duplicate_reference_numbers'], 'Should detect the duplicate');
     }
 
     /**
@@ -454,7 +455,7 @@ class BankReconciliationTest extends TestCase
             $resp = $this->postJson('/api/v1/reconciliation/import-csv', [
                 'gateway' => $case['gateway'],
                 'tenant_id' => 1,
-                'csv_file' => UploadedFile::fake()->create('statement.csv', 1)->withContent($csvContent),
+                'csv_file' => UploadedFile::fake()->createWithContent('statement.csv', $csvContent),
                 'format' => $case['format'],
             ]);
 
@@ -486,7 +487,7 @@ class BankReconciliationTest extends TestCase
         $resp = $this->postJson('/api/v1/reconciliation/import-csv', [
             'gateway' => 'bank_transfer',
             'tenant_id' => 1,
-            'csv_file' => UploadedFile::fake()->create('statement.csv', 1)->withContent($csvContent),
+            'csv_file' => UploadedFile::fake()->createWithContent('statement.csv', $csvContent),
             'format' => 'standard_csv',
         ]);
 
