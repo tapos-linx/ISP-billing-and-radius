@@ -235,17 +235,17 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
         $start = microtime(true);
         try {
-            // Try local accel-cmd first
-            $result = Process::run('accel-cmd show version');
+            // Try local accel-cmd first via shell-free argv
+            $result = SafeSshExecutor::runAccelCmd('show version');
             $duration = (microtime(true) - $start) * 1000;
 
-            if ($result->successful() && str_contains($result->output(), 'Accel-PPP')) {
+            if ($result['success'] && str_contains($result['output'], 'Accel-PPP')) {
                 return [
                     'success' => true,
                     'latency_ms' => round($duration, 2),
                     'message' => 'Accel-PPP Linux BNG connection verified (local).',
                     'version' => 'Accel-PPP 1.12',
-                    'output' => trim($result->output()),
+                    'output' => trim($result['output']),
                 ];
             }
 
