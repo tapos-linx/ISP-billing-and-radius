@@ -122,9 +122,9 @@ class SaasSubscriptionController extends Controller
                 'subscriber_id' => $subscription->subscriber_id,
                 'status' => $subscription->status,
                 'current_price_bdt' => (float) $subscription->current_price_bdt,
-                'current_period_start' => $subscription->current_period_start?->toISOString(),
-                'current_period_end' => $subscription->current_period_end?->toISOString(),
-                'created_at' => $subscription->created_at?->toISOString(),
+                'current_period_start' => $subscription->current_period_start !== null ? \Carbon\Carbon::parse($subscription->current_period_start)->toISOString() : null,
+                'current_period_end' => $subscription->current_period_end !== null ? \Carbon\Carbon::parse($subscription->current_period_end)->toISOString() : null,
+                'created_at' => $subscription->created_at !== null ? \Carbon\Carbon::parse($subscription->created_at)->toISOString() : null,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -165,7 +165,7 @@ class SaasSubscriptionController extends Controller
                 'metric_name' => $record->metric_name,
                 'quantity' => (float) $record->quantity,
                 'unit' => $record->unit,
-                'recorded_at' => $record->recorded_at?->toISOString(),
+                'recorded_at' => $record->recorded_at !== null ? \Carbon\Carbon::parse($record->recorded_at)->toISOString() : null,
             ],
             'error' => null,
         ], Response::HTTP_CREATED);
@@ -215,7 +215,7 @@ class SaasSubscriptionController extends Controller
             'data' => [
                 'subscription_id' => $subscription->subscription_id,
                 'status' => $subscription->status,
-                'cancelled_at' => $subscription->cancelled_at?->toISOString(),
+                'cancelled_at' => $subscription->cancelled_at !== null ? \Carbon\Carbon::parse($subscription->cancelled_at)->toISOString() : null,
                 'cancel_reason' => $subscription->cancel_reason,
             ],
             'error' => null,

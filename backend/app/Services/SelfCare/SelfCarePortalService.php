@@ -454,7 +454,7 @@ class SelfCarePortalService
             'comment' => [
                 'id' => $ticketComment->id,
                 'comment' => $ticketComment->comment,
-                'created_at' => $ticketComment->created_at?->toISOString() ?? now()->toISOString(),
+                'created_at' => $ticketComment->created_at !== null ? \Carbon\Carbon::parse($ticketComment->created_at)->toISOString() : now()->toISOString(),
             ],
         ];
     }

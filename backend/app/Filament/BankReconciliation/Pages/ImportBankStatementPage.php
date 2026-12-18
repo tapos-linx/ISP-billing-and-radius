@@ -156,7 +156,7 @@ class ImportBankStatementPage extends Page
                     ->icon('heroicon-o-arrow-down')
                     ->color('primary')
                     ->action(function (): void {
-                        $state = $this->form->getState();
+                        $state = $this->form?->getState() ?? [];
 
                         $gateway = $state['gateway'] ?? 'bank_transfer';
                         $file = $state['csv_file'] ?? null;

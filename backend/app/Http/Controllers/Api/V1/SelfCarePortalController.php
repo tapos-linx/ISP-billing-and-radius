@@ -212,8 +212,8 @@ class SelfCarePortalController extends Controller
                     'category' => $ticket->category,
                     'priority' => $ticket->priority,
                     'status' => $ticket->status,
-                    'created_at' => $ticket->created_at->toISOString(),
-                    'updated_at' => $ticket->updated_at->toISOString(),
+                    'created_at' => $ticket->created_at?->toISOString(),
+                    'updated_at' => $ticket->updated_at?->toISOString(),
                 ];
             }),
             'error' => null,

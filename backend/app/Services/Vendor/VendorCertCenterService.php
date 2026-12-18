@@ -219,7 +219,7 @@ class VendorCertCenterService
                     'certification_name' => $c->certification_name,
                     'certification_body' => $c->certification_body,
                     'certification_number' => $c->certification_number,
-                    'expiry_date' => $c->expiry_date?->toDateString(),
+                    'expiry_date' => $c->expiry_date !== null ? \Carbon\Carbon::parse($c->expiry_date)->toDateString() : null,
                     'status' => $c->status,
                 ],
             )->toArray(),
