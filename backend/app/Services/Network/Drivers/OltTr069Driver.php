@@ -9,12 +9,12 @@ use App\Models\BandwidthProfile;
 use App\Models\Nas;
 use App\Models\Package;
 use App\Models\Subscriber;
+use App\Services\Network\Support\SafeSshExecutor;
 use App\Services\Radius\RadiusCoaService;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 
 final class OltTr069Driver implements RouterDriverInterface
 {
@@ -69,30 +69,7 @@ final class OltTr069Driver implements RouterDriverInterface
             throw new \RuntimeException('NAS not set on driver');
         }
 
-        $host = $nas->nasname;
-        $port = $nas->ssh_port ?? 22;
-        $username = $nas->api_username ?? 'admin';
-
-        $password = '';
-        if (! empty($nas->api_password_encrypted)) {
-            try {
-                $password = decrypt((string) $nas->api_password_encrypted);
-            } catch (\Throwable) {
-                $password = (string) $nas->api_password_encrypted;
-            }
-        } elseif (! empty($nas->secret)) {
-            $password = (string) $nas->secret;
-        }
-
-        $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
-
-        $result = Process::run($sshCmd);
-
-        return [
-            'success' => $result->successful(),
-            'output' => $result->output(),
-            'error' => $result->errorOutput(),
-        ];
+        return SafeSshExecutor::runSsh($nas, $command);
     }
 
     public function pushProfile(Subscriber $subscriber, Package $package): array
