@@ -72,8 +72,7 @@ class TwilioSmsGateway implements SmsGatewayInterface
 
             return [
                 'success' => false,
-                'message_id' => null,
-                'error' => $error,
+                'error' => (string) $error,
             ];
         } catch (Throwable $e) {
             Log::error('Twilio SMS exception', [
@@ -83,7 +82,6 @@ class TwilioSmsGateway implements SmsGatewayInterface
 
             return [
                 'success' => false,
-                'message_id' => null,
                 'error' => $e->getMessage(),
             ];
         }

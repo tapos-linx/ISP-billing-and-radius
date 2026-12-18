@@ -117,18 +117,21 @@ class ProfitabilityService
         $rows = $query->get();
         $commissionRate = (float) $wallet->commission_rate_pct;
 
-        return $rows->map(function (ResellerTransaction $row) use ($commissionRate): array {
+        $result = [];
+        foreach ($rows as $row) {
             $volume = (float) $row->volume_bdt;
             $commission = round($volume * ($commissionRate / 100.0), 2);
             $net = round($volume - $commission, 2);
 
-            return [
-                'subscriber_id' => $row->subscriber_id,
+            $result[] = [
+                'subscriber_id' => (string) $row->subscriber_id,
                 'volume_bdt' => round($volume, 2),
                 'commission_bdt' => $commission,
                 'net_revenue_bdt' => $net,
             ];
-        })->toArray();
+        }
+
+        return $result;
     }
 
     /**

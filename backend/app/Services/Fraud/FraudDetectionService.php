@@ -73,7 +73,8 @@ class FraudDetectionService
             }
         }
 
-        usort($topFactors, fn (array $a, array $b): int => (float) $b['contribution'] <=> (float) $a['contribution']);
+        /** @var list<array{rule: string, contribution: float}> $topFactors */
+        usort($topFactors, static fn (array $a, array $b): int => $b['contribution'] <=> $a['contribution']);
         $topFactors = array_slice($topFactors, 0, 5);
 
         $riskLevel = match (true) {

@@ -103,10 +103,14 @@ class FundTransferService
             /** @var ResellerWallet $toWallet */
             $toWallet = ResellerWallet::withoutGlobalScopes()->lockForUpdate()->findOrFail($transfer->to_wallet_id);
 
+            $fromBalanceStr = number_format((float) $fromWallet->balance_bdt, 2, '.', '');
+            $toBalanceStr = number_format((float) $toWallet->balance_bdt, 2, '.', '');
+            $amountStr = number_format((float) $transfer->amount_bdt, 2, '.', '');
+
             // Debit from source wallet
-            $fromWallet->balance_bdt = (float) bcmul((string) $fromWallet->balance_bdt, '1', 2) - (float) $transfer->amount_bdt;
+            $fromWallet->balance_bdt = (float) bcsub($fromBalanceStr, $amountStr, 2);
             // Credit to destination wallet
-            $toWallet->balance_bdt = (float) bcadd((string) $toWallet->balance_bdt, (string) $transfer->amount_bdt, 2);
+            $toWallet->balance_bdt = (float) bcadd($toBalanceStr, $amountStr, 2);
 
             $fromWallet->updated_at = Carbon::now();
             $fromWallet->save();

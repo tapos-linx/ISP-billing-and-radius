@@ -73,8 +73,7 @@ class GenericHttpSmsDriver implements SmsGatewayInterface
 
             return [
                 'success' => false,
-                'message_id' => null,
-                'error' => $response->json()['message'] ?? $response->body(),
+                'error' => (string) ($response->json()['message'] ?? $response->body()),
             ];
         } catch (Throwable $e) {
             Log::error('GenericHttpSmsDriver send failure: '.$e->getMessage(), [
@@ -84,7 +83,6 @@ class GenericHttpSmsDriver implements SmsGatewayInterface
 
             return [
                 'success' => false,
-                'message_id' => null,
                 'error' => $e->getMessage(),
             ];
         }
@@ -104,7 +102,7 @@ class GenericHttpSmsDriver implements SmsGatewayInterface
 
                 return [
                     'status' => $data['status'] ?? 'unknown',
-                    'delivered' => $data['status'] ?? 'unknown' === 'delivered',
+                    'delivered' => ($data['status'] ?? 'unknown') === 'delivered',
                 ];
             }
 

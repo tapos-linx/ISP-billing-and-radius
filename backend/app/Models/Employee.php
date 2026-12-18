@@ -30,12 +30,12 @@ class Employee extends Model
         'date_of_joining' => 'date',
     ];
 
-    public function department(): EmployeeDepartment
+    public function department(): BelongsTo
     {
         return $this->belongsTo(EmployeeDepartment::class);
     }
 
-    public function designation(): Designation
+    public function designation(): BelongsTo
     {
         return $this->belongsTo(Designation::class);
     }

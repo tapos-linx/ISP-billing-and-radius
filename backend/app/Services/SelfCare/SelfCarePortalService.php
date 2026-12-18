@@ -11,9 +11,10 @@ use App\Models\Tariff;
 use App\Models\Ticket;
 use App\Models\TicketComment;
 use App\Services\Billing\ProrataCalculator;
-use App\Services\SelfCare\SubscriberUsageService;
 use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -115,32 +116,33 @@ class SelfCarePortalService
         /** @var Tariff|null $currentTariff */
         $currentTariff = $subscriber->tariff;
 
-        $plans = Tariff::where('tenant_id', $subscriber->tenant_id)
+        $tariffs = Tariff::where('tenant_id', $subscriber->tenant_id)
             ->where('status', 'active')
             ->where('tariff_id', '!=', $currentTariff->tariff_id ?? 0)
-            ->get()
-            ->map(function (Tariff $tariff) use ($currentTariff): array {
-                $priceDiff = 0.0;
-                $type = 'same';
+            ->get();
 
-                if ($currentTariff) {
-                    $priceDiff = (float) $tariff->monthly_price - (float) $currentTariff->monthly_price;
-                    $type = $priceDiff > 0 ? 'upgrade' : ($priceDiff < 0 ? 'downgrade' : 'same');
-                }
+        $plans = [];
+        foreach ($tariffs as $tariff) {
+            $priceDiff = 0.0;
+            $type = 'same';
 
-                return [
-                    'tariff_id' => $tariff->tariff_id,
-                    'name' => $tariff->name,
-                    'monthly_price' => (float) $tariff->monthly_price,
-                    'bandwidth_download' => $tariff->bandwidth_download,
-                    'bandwidth_upload' => $tariff->bandwidth_upload,
-                    'fup_limit_gb' => $tariff->fup_limit_gb,
-                    'price_difference' => round($priceDiff, 2),
-                    'type' => $type,
-                    'description' => $tariff->description,
-                ];
-            })
-            ->toArray();
+            if ($currentTariff) {
+                $priceDiff = (float) $tariff->monthly_price - (float) $currentTariff->monthly_price;
+                $type = $priceDiff > 0 ? 'upgrade' : ($priceDiff < 0 ? 'downgrade' : 'same');
+            }
+
+            $plans[] = [
+                'tariff_id' => $tariff->tariff_id,
+                'name' => $tariff->name,
+                'monthly_price' => (float) $tariff->monthly_price,
+                'bandwidth_download' => $tariff->bandwidth_download,
+                'bandwidth_upload' => $tariff->bandwidth_upload,
+                'fup_limit_gb' => $tariff->fup_limit_gb,
+                'price_difference' => round($priceDiff, 2),
+                'type' => $type,
+                'description' => $tariff->description,
+            ];
+        }
 
         return $plans;
     }
@@ -174,7 +176,7 @@ class SelfCarePortalService
 
         // Calculate from now to end of billing cycle
         $cycleEnd = $subscriber->expires_at ?? now()->endOfMonth();
-        $daysRemaining = now()->diffInDays($cycleEnd, false);
+        $daysRemaining = (int) round(now()->diffInDays($cycleEnd, false));
 
         /** @var Tariff|null $currentTariff */
         $currentTariff = $subscriber->tariff;
@@ -287,7 +289,7 @@ class SelfCarePortalService
      * Add payment method (tokenized).
      *
      * @param  array<string, mixed>  $paymentData
-     * @return array{success: bool, message: string, method?: mixed}
+     * @return array{success: bool, message?: string, method?: mixed, error?: string}
      */
     public function addPaymentMethod(string $subscriberId, array $paymentData): array
     {
@@ -383,10 +385,10 @@ class SelfCarePortalService
         return [
             'success' => true,
             'ticket' => [
-                'ticket_id' => $ticket->ticket_id,
-                'subject' => $ticket->subject,
-                'status' => $ticket->status,
-                'created_at' => $ticket->created_at?->toISOString() ?? now()->toISOString(),
+                'ticket_id' => (string) ($ticket->ticket_id ?? ''),
+                'subject' => (string) $ticket->subject,
+                'status' => (string) $ticket->status,
+                'created_at' => (string) ($ticket->created_at?->toISOString() ?? now()->toISOString()),
             ],
         ];
     }
@@ -452,9 +454,9 @@ class SelfCarePortalService
         return [
             'success' => true,
             'comment' => [
-                'id' => $ticketComment->id,
-                'comment' => $ticketComment->comment,
-                'created_at' => $ticketComment->created_at !== null ? \Carbon\Carbon::parse($ticketComment->created_at)->toISOString() : now()->toISOString(),
+                'id' => (int) $ticketComment->id,
+                'comment' => (string) $ticketComment->comment,
+                'created_at' => (string) ($ticketComment->created_at !== null ? Carbon::parse($ticketComment->created_at)->toISOString() : now()->toISOString()),
             ],
         ];
     }
@@ -481,29 +483,34 @@ class SelfCarePortalService
     /**
      * Get invoices for subscriber with download URLs.
      *
-     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     * @return SupportCollection<int, array<string, mixed>>
      */
-    public function getInvoices(string $subscriberId, int $limit = 12): \Illuminate\Support\Collection
+    public function getInvoices(string $subscriberId, int $limit = 12): SupportCollection
     {
-        return Invoice::where('subscriber_id', $subscriberId)
+        $invoices = Invoice::where('subscriber_id', $subscriberId)
             ->orderByDesc('invoice_date')
             ->limit($limit)
-            ->get()
-            ->map(function (Invoice $invoice): array {
-                return [
-                    'invoice_id' => $invoice->invoice_id,
-                    'invoice_number' => $invoice->invoice_number,
-                    'invoice_date' => $invoice->invoice_date instanceof \DateTimeInterface
-                        ? $invoice->invoice_date->format('Y-m-d')
-                        : (is_string($invoice->invoice_date) ? $invoice->invoice_date : now()->format('Y-m-d')),
-                    'due_date' => $invoice->due_date instanceof \DateTimeInterface
-                        ? $invoice->due_date->format('Y-m-d')
-                        : (is_string($invoice->due_date) ? $invoice->due_date : now()->format('Y-m-d')),
-                    'amount' => (float) $invoice->total_amount,
-                    'status' => $invoice->status,
-                    'pdf_url' => route('invoices.download', $invoice->invoice_id),
-                ];
-            });
+            ->get();
+
+        /** @var SupportCollection<int, array<string, mixed>> $result */
+        $result = new SupportCollection;
+        foreach ($invoices as $invoice) {
+            $result->push([
+                'invoice_id' => $invoice->invoice_id,
+                'invoice_number' => $invoice->invoice_number,
+                'invoice_date' => $invoice->invoice_date instanceof DateTimeInterface
+                    ? $invoice->invoice_date->format('Y-m-d')
+                    : (is_string($invoice->invoice_date) ? $invoice->invoice_date : now()->format('Y-m-d')),
+                'due_date' => $invoice->due_date instanceof DateTimeInterface
+                    ? $invoice->due_date->format('Y-m-d')
+                    : (is_string($invoice->due_date) ? $invoice->due_date : now()->format('Y-m-d')),
+                'amount' => (float) $invoice->total_amount,
+                'status' => $invoice->status,
+                'pdf_url' => route('invoices.download', $invoice->invoice_id),
+            ]);
+        }
+
+        return $result;
     }
 
     /**

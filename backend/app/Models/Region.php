@@ -34,7 +34,7 @@ class Region extends Model
     /**
      * Scope to active regions.
      */
-    public function scopeActive(Builder $query): static
+    public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
     }

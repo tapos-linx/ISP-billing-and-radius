@@ -87,6 +87,8 @@ class RegionalMonitoringService
     public function evaluateThresholds(int $tenantId, RegionalHealthSnapshot $snapshot): array
     {
         $alerts = [];
+        $region = $snapshot->region;
+        $regionName = $region instanceof Region ? $region->name : 'Unknown';
 
         // Availability threshold
         if ($snapshot->overall_availability_pct < 99.0) {
@@ -94,7 +96,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'availability_degraded',
                 'severity' => $snapshot->overall_availability_pct < 95.0 ? 'critical' : 'high',
-                'title' => "Availability degraded in {$snapshot->region?->name}",
+                'title' => "Availability degraded in {$regionName}",
                 'description' => "Overall availability dropped to {$snapshot->overall_availability_pct}%",
                 'affected_resources' => ['availability'],
                 'threshold_breached' => [
@@ -112,7 +114,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'high_latency',
                 'severity' => $snapshot->avg_latency_ms > 300 ? 'critical' : 'high',
-                'title' => "High latency detected in {$snapshot->region?->name}",
+                'title' => "High latency detected in {$regionName}",
                 'description' => "Average latency is {$snapshot->avg_latency_ms}ms",
                 'affected_resources' => ['latency'],
                 'threshold_breached' => [
@@ -130,7 +132,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'packet_loss',
                 'severity' => $snapshot->avg_packet_loss_pct > 5.0 ? 'critical' : 'high',
-                'title' => "Packet loss detected in {$snapshot->region?->name}",
+                'title' => "Packet loss detected in {$regionName}",
                 'description' => "Average packet loss is {$snapshot->avg_packet_loss_pct}%",
                 'affected_resources' => ['packet_loss'],
                 'threshold_breached' => [
@@ -148,7 +150,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'bandwidth_saturation',
                 'severity' => $snapshot->bandwidth_utilization_pct > 95.0 ? 'critical' : 'high',
-                'title' => "Bandwidth saturation in {$snapshot->region?->name}",
+                'title' => "Bandwidth saturation in {$regionName}",
                 'description' => "Bandwidth utilization at {$snapshot->bandwidth_utilization_pct}%",
                 'affected_resources' => ['bandwidth'],
                 'threshold_breached' => [
@@ -166,7 +168,7 @@ class RegionalMonitoringService
                 'region_id' => $snapshot->region_id,
                 'alert_type' => 'critical_alarms',
                 'severity' => 'critical',
-                'title' => "Critical alarms active in {$snapshot->region?->name}",
+                'title' => "Critical alarms active in {$regionName}",
                 'description' => "{$snapshot->critical_alarms} critical alarms active",
                 'affected_resources' => ['alarms'],
                 'threshold_breached' => [
@@ -373,9 +375,9 @@ class RegionalMonitoringService
         }
 
         if (isset($data['timeline'])) {
-            $timeline = $incident->timeline ?? [];
-            $timeline = array_merge($timeline, $data['timeline'] ?? []);
-            $updateData['timeline'] = $timeline;
+            $existingTimeline = is_array($incident->timeline) ? $incident->timeline : [];
+            $incomingTimeline = is_array($data['timeline']) ? $data['timeline'] : [];
+            $updateData['timeline'] = array_merge($existingTimeline, $incomingTimeline);
         }
 
         if (isset($data['estimated_impact_bdt'])) {

@@ -119,9 +119,10 @@ class SmsService
             $delivery->markAsSent();
         } else {
             $delivery->markAsFailed($sendResult['error'] ?? 'Unknown sending error');
+            $delivery->refresh();
 
             // Schedule retry if not at max attempts
-            if ($delivery->isMaxAttemptsReached() === false) {
+            if (! $delivery->isMaxAttemptsReached()) {
                 $retryWait = $delivery->getRetryWaitSeconds();
                 Log::info("SMS retry scheduled in {$retryWait}s", [
                     'sms_delivery_id' => $delivery->sms_delivery_id,

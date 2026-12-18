@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Builder;
-
 use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -79,7 +78,7 @@ class Role extends Model
     /**
      * Scope to system roles.
      */
-    public function scopeSystem($query): Builder
+    public function scopeSystem(Builder $query): Builder
     {
         return $query->where('is_system', true);
     }
@@ -87,7 +86,7 @@ class Role extends Model
     /**
      * Scope to custom (non-system) roles.
      */
-    public function scopeCustom($query): Builder
+    public function scopeCustom(Builder $query): Builder
     {
         return $query->where('is_system', false);
     }
@@ -95,9 +94,9 @@ class Role extends Model
     /**
      * Scope to tenant-specific roles.
      */
-    public function scopeForTenant($query, int $tenantId): Builder
+    public function scopeForTenant(Builder $query, int $tenantId): Builder
     {
-        return $query->where(function ($q) use ($tenantId) {
+        return $query->where(function (Builder $q) use ($tenantId) {
             $q->where('tenant_id', $tenantId)
                 ->orWhereNull('tenant_id');
         });

@@ -33,9 +33,10 @@ class IpamService
         }
 
         // Subnet 1: same network base with new mask
-        $subnet1Ip = long2ip($ipLong & (~((1 << (32 - $maskInt)) - 1)));
+        $networkBase = $ipLong & (~((1 << (32 - $maskInt)) - 1));
+        $subnet1Ip = long2ip($networkBase);
         // Subnet 2: base + 2^(32 - newMask)
-        $subnet2Ip = long2ip(ip2long($subnet1Ip) + (1 << (32 - $newMask)));
+        $subnet2Ip = long2ip($networkBase + (1 << (32 - $newMask)));
 
         $hostCount = (1 << (32 - $newMask)) - 2;
 

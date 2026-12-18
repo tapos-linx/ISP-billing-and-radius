@@ -7,7 +7,6 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -108,18 +107,14 @@ class DistributionBox extends Model
         return $this->belongsTo(Branch::class, 'branch_id', 'branch_id');
     }
 
-    public function subzone(): BelongsTo
+    public function getSubzoneAttribute(): ?Subzone
     {
-        return $this->belongsTo(Subzone::class, function (Builder $query) {
-            $query->where('subzones.id', $this->branch->subzone_id);
-        });
+        return $this->branch?->subzone;
     }
 
-    public function zone(): BelongsTo
+    public function getZoneAttribute(): ?Zone
     {
-        return $this->belongsTo(Zone::class, function (Builder $query) {
-            $query->where('zones.id', $this->branch->subzone->zone_id);
-        });
+        return $this->branch?->subzone?->zone;
     }
 
     public function subscribers(): HasMany

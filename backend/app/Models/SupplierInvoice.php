@@ -8,6 +8,7 @@ use App\Models\Concerns\BelongsToTenant;
 use App\Models\Scopes\TenantScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SupplierInvoice extends Model
 {
@@ -54,7 +55,7 @@ class SupplierInvoice extends Model
     /**
      * Get the vendor
      */
-    public function vendor(): Vendor
+    public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class, 'vendor_id');
     }
@@ -62,7 +63,7 @@ class SupplierInvoice extends Model
     /**
      * Get the expense category
      */
-    public function expenseCategory(): ExpenseCategory
+    public function expenseCategory(): BelongsTo
     {
         return $this->belongsTo(ExpenseCategory::class, 'expense_category_id');
     }
@@ -70,7 +71,7 @@ class SupplierInvoice extends Model
     /**
      * Get the tenant
      */
-    public function tenant(): Tenant
+    public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
     }
