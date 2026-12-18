@@ -226,7 +226,7 @@ class RbacService
      * Normalize role string to match RbacService constants.
      * Handles formats: 'super-admin', 'reseller-agent', etc. -> 'SuperAdmin', 'ResellerAgent'
      */
-    private function normalizeRole(string $role): string
+    public function normalizeRole(string $role): string
     {
         $normalized = strtolower($role);
 
