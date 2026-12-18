@@ -138,7 +138,7 @@ class Zone extends Model
     public function getAvailablePortsAttribute(): int
     {
         /** @var int $available */
-        $available = $this->distributionBoxes()->sum(Builder::raw('total_ports - used_ports - reserved_ports'));
+        $available = $this->distributionBoxes()->sum(\Illuminate\Support\Facades\DB::raw('total_ports - used_ports - reserved_ports'));
 
         return (int) $available;
     }
