@@ -60,9 +60,8 @@ class ProvisionOnu extends CreateRecord
 
                         Select::make('pon_port')
                             ->label('PON Port')
-                            ->required()
-                            ->minValue(1)
-                            ->maxValue(16),
+                            ->options(array_combine(range(1, 16), array_map('strval', range(1, 16))))
+                            ->required(),
 
                         Select::make('onu_index')
                             ->label('ONU Index')

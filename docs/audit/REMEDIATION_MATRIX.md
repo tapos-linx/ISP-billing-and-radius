@@ -4,7 +4,7 @@
 **Branch:** `feat/enterprise-gui-completion`  
 **Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`  
 **Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Current Local Checkpoint SHA:** `861cbf361abf5b582da1c23c35a015df0a85fa91`  
+**Current Local Checkpoint SHA:** `84dd9be67c4c517c066f196ea928cb8a42ebc216` (+ Wave 3B commit)  
 **Release Verdict:** **NO-GO (BLOCKED)**
 
 ---
@@ -20,7 +20,7 @@
 | **P0-5** | PHP 8.5 host vs PHP 8.3 Docker mismatch | **PARTIAL / REMOTE OPEN** | `[IMPLEMENTED & TESTED]` (VM) / `[NOT VERIFIED]` (server) | Cloud VM runs PHP `8.3.6` with `composer check-platform-reqs` passing; `backend/phpstan.neon` does not yet pin `phpVersion: 80300`. User's Ubuntu dev server host PHP `8.5.4` vs container `8.3.37`: `[NOT VERIFIED]`. |
 | **P0-6** | Docker application is older snapshot | **OPEN** | `[NOT VERIFIED]` | Requires rebuilding `laravel_bss_oss` on user's Ubuntu server from verified SHA (**Category B approval**). |
 | **P0-7** | Demo Compose missing `REPLICATION_PASSWORD` | **PARTIAL** | `[PARTIAL]` | `docker compose -f compose.demo.yml config --quiet` (and `docker-compose.yml`, `compose.prod.yml`, `infra/docker-compose.yml`) fail closed with `FATAL_REPLICATION_PASSWORD_REQUIRED` when `REPLICATION_PASSWORD` is unset. Isolated demo `.env` provisioning runbook still needed. |
-| **P0-8** | PHPStan Level 8 had 290 reported errors | **OPEN (REDUCED)** | `[PARTIAL]` | Reduced from `290` historically to `127` at `2461378`, `123` after `5c88ae1`/`861cbf3`, and **`83` across `34` files** after Wave 1 (`EmployeeDepartmentPolicy`, `DesignationPolicy`, `NetworkSyncController`, `SaasSubscriptionController`, `BankReconciliationPage` — `0` errors on all 5 files, Pint `5/5`, PHPUnit `75/75`). Remaining top buckets: `return.type` (23), `argument.type` (19), `method.notFound` (8), `argument.unresolvableType` (8), `property.notFound` (8). Target: `0` errors without weakening rules. |
+| **P0-8** | PHPStan Level 8 had 290 reported errors | **FIXED (LOCAL)** | `[IMPLEMENTED & TESTED]` | Burned down from `290` historically -> `127` (`2461378`) -> `123` (`5c88ae1`/`861cbf3`) -> `83` (Wave 1 `fbeee85`) -> `38` (Wave 2 `947b07a`) -> `23` (Wave 3A `84dd9be`) -> **`0` errors** (Wave 3B, 11 Filament files). Verified via `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` (`[OK] No errors`) with `backend/phpstan.neon` untouched and zero weakened rules. |
 | **P0-9** | Full Feature suite timed out | **OPEN (DIAGNOSED)** | `[PARTIAL]` | Bounded suite runner passes `16/18` sub-suites. `tests/Feature/Security` fails (`4 failed` in `PostgresRlsIsolationTest`). `tests/Feature/Filament` timed out at `180s`; per-file breakdown after clean migration shows **9/21 PASS** (after `5c88ae1` fixed `AgentResourceTest` & `AgentCommissionResourceTest`), **10/21 FAIL/ERROR**, and **2/21 TIMEOUT >45s** (`EmployeeAdvanceResourceTest`, `EmployeeLoanResourceTest` due to `RefreshDatabase` on Citus). |
 | **P0-10** | Independent ECC code/security reviews incomplete | **OPEN** | `[NOT VERIFIED]` | `docs/audit/FINAL_CODE_REVIEW.md` and `docs/audit/FINAL_SECURITY_AUDIT.md` do not exist yet; `gitleaks`, `trivy`, `semgrep` are not installed; `shellcheck` installed and active. |
 | **P0-11** | Previously exposed API credentials | **OPEN** | `[BLOCKED]` | `scripts/security/01_secret_scan.sh` shows `0` hits for Google/NVIDIA/GitHub/PrivateKey patterns in current tracked tree and `0` tracked `.env`/key files. Actual external credential rotation requires **Category B approval** and operator execution. |

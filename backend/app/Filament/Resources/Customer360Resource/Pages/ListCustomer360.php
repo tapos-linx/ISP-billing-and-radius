@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Customer360Resource\Pages;
 
-
-use Filament\Tables;
 use App\Filament\Resources\Customer360Resource;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -16,11 +14,12 @@ use App\Services\Billing\InvoiceLifecycleService;
 use App\Services\Billing\PlanChangeService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
-use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\ActionGroup;
 
 /**
  * P0-13: Customer 360 Dashboard list page.
@@ -48,7 +47,7 @@ class ListCustomer360 extends ListRecords
     }
 
     /**
-     * @return array<\Filament\Tables\Actions\Action|\Filament\Tables\Actions\ActionGroup>
+     * @return array<Action|ActionGroup>
      */
     protected function getTableActions(): array
     {

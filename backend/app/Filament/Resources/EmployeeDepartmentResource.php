@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\EmployeeDepartmentResource\Pages;
 use App\Models\EmployeeDepartment;
 use Filament\Forms\Components\Select;
@@ -97,7 +95,7 @@ class EmployeeDepartmentResource extends Resource
 
                 TextColumn::make('employees_count')
                     ->label('Employee Count')
-                    ->countRelations('employees')
+                    ->counts('employees')
                     ->sortable(),
 
                 TextColumn::make('created_at')

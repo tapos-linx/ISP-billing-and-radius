@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\EmployeeLoanResource\Pages;
+use App\Models\Employee;
 use App\Models\EmployeeLoan;
+use App\Models\User;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -175,7 +175,9 @@ class EmployeeLoanResource extends Resource
                     ->icon('heroicon-o-eye')
                     ->color('primary')
                     ->action(function (EmployeeLoan $record): void {
-                        $employeeName = $record->employee?->user->name ?? 'N/A';
+                        $employee = $record->employee;
+                        $user = $employee instanceof Employee ? $employee->user : null;
+                        $employeeName = $user instanceof User ? $user->name : 'N/A';
 
                         Notification::make()
                             ->title('Loan Details')

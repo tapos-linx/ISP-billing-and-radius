@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\PayrollResource\Pages;
 use App\Models\Payroll;
 use Filament\Forms\Components\DatePicker;
@@ -80,25 +78,13 @@ class PayrollResource extends Resource
                     ->label('Period Start')
                     ->required()
                     ->displayFormat('Y-m-d')
-
-                    ->datePickerOptions([
-                        'year' => date('Y'),
-                        'month' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-                    ])
-
-                    ->disableDatePickerFuture(),
+                    ->maxDate(now()),
 
                 DatePicker::make('period_end')
                     ->label('Period End')
                     ->required()
                     ->displayFormat('Y-m-d')
-
-                    ->datePickerOptions([
-                        'year' => date('Y'),
-                        'month' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-                    ])
-
-                    ->disableDatePickerFuture(),
+                    ->maxDate(now()),
 
                 TextInput::make('gross_salary')
                     ->label('Gross Salary')
@@ -140,13 +126,7 @@ class PayrollResource extends Resource
                 DatePicker::make('paid_at')
                     ->label('Paid At')
                     ->displayFormat('Y-m-d')
-
-                    ->datePickerOptions([
-                        'year' => date('Y'),
-                        'month' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-                    ])
-
-                    ->disableDatePickerFuture()
+                    ->maxDate(now())
                     ->nullable(),
             ]);
     }

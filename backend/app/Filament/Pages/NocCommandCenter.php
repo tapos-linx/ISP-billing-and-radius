@@ -309,24 +309,33 @@ class NocCommandCenter extends Page implements HasForms, HasTable
      */
     protected function getOltsWithOnus(): Collection
     {
-        return Olt::withCount(['onuses as active_onus_count' => fn (Builder $q) => $q->where('status', 'provisioned')])
+        /** @var Collection<int, array{id: int, olt_id: string, name: string, vendor: string|null, ip_address: string|null, status: string, active_onus: int, total_onus: int, utilization_pct: float}> $result */
+        $result = new Collection;
+
+        $olts = Olt::withCount(['onuses as active_onus_count' => fn (Builder $q) => $q->where('status', 'provisioned')])
             ->withCount(['onuses as total_onus_count'])
-            ->get()
-            ->map(function (Olt $olt): array {
-                return [
-                    'id' => $olt->id,
-                    'olt_id' => $olt->olt_id,
-                    'name' => $olt->name,
-                    'vendor' => $olt->vendor,
-                    'ip_address' => $olt->ip_address,
-                    'status' => $olt->status,
-                    'active_onus' => $olt->active_onus_count,
-                    'total_onus' => $olt->total_onus_count,
-                    'utilization_pct' => $olt->total_onus_count > 0
-                        ? round(($olt->active_onus_count / $olt->total_onus_count) * 100, 1)
-                        : 0.0,
-                ];
-            });
+            ->get();
+
+        foreach ($olts as $olt) {
+            $activeOnus = (int) $olt->getAttribute('active_onus_count');
+            $totalOnus = (int) $olt->getAttribute('total_onus_count');
+
+            $result->push([
+                'id' => (int) $olt->id,
+                'olt_id' => (string) ($olt->olt_id ?? ''),
+                'name' => (string) $olt->name,
+                'vendor' => $olt->vendor,
+                'ip_address' => $olt->ip_address,
+                'status' => (string) $olt->status,
+                'active_onus' => $activeOnus,
+                'total_onus' => $totalOnus,
+                'utilization_pct' => $totalOnus > 0
+                    ? round(($activeOnus / $totalOnus) * 100, 1)
+                    : 0.0,
+            ]);
+        }
+
+        return $result;
     }
 
     /**

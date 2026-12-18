@@ -14,6 +14,7 @@ use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Actions\Action;
+use Filament\Tables\Actions\BulkAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -186,7 +187,7 @@ class ImportBankStatementPage extends Page
                         }
 
                         $lines = $this->parseCsv($csvContent, $format);
-                        if ($lines === false) {
+                        if (empty($lines)) {
                             Notification::make()
                                 ->title('Import Failed')
                                 ->body('Could not parse the CSV file. Please check the format and try again.')
@@ -224,8 +225,7 @@ class ImportBankStatementPage extends Page
                                 ->danger()
                                 ->send();
                         }
-                    })
-                    ->requiresFile(),
+                    }),
 
                 Action::make('view-statement')
                     ->label('View Statement')
@@ -270,7 +270,7 @@ class ImportBankStatementPage extends Page
                     ->hidden(fn (): bool => $this->importedStatementId === null),
             ])
             ->bulkActions([
-                Action::make('import-selected')
+                BulkAction::make('import-selected')
                     ->label('Import Selected')
                     ->icon('heroicon-o-arrow-down')
                     ->color('primary')
@@ -292,7 +292,7 @@ class ImportBankStatementPage extends Page
         }
 
         $fileSize = filesize($filePath);
-        if ($fileSize === false) {
+        if ($fileSize === false || $fileSize < 1) {
             fclose($handle);
 
             return null;
@@ -512,7 +512,7 @@ class ImportBankStatementPage extends Page
         }
 
         $csvContent = $this->readCsvFile($file);
-        if ($csvContent === false) {
+        if ($csvContent === null || $csvContent === '') {
             Notification::make()
                 ->title('Validation Failed')
                 ->body('Could not read the CSV file.')

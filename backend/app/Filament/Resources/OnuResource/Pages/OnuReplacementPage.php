@@ -113,7 +113,9 @@ class OnuReplacementPage extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         // Pre-fill vendor from the OLT
-        if ($olt = $this->record->olt) {
+        $record = $this->record;
+        $olt = $record instanceof Onu ? $record->olt : null;
+        if ($olt instanceof Olt) {
             $data['vendor'] = $olt->vendor;
         }
 
@@ -126,7 +128,7 @@ class OnuReplacementPage extends EditRecord
         $onu = $record;
         $olt = $onu->olt;
 
-        if (! $olt) {
+        if (! $olt instanceof Olt) {
             Notification::make()
                 ->title('Error')
                 ->body('ONU is not associated with an OLT')

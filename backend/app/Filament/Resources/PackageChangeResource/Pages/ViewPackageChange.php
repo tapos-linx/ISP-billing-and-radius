@@ -15,16 +15,15 @@ class ViewPackageChange extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            Actions\Action::make('edit')
+            Actions\EditAction::make()
                 ->label('Edit')
-                ->icon('heroicon-o-pencil')
-                ->url(fn (): string => static::getUrl(['edit'])),
+                ->icon('heroicon-o-pencil'),
 
-            Actions\Action::make('delete')
+            Actions\DeleteAction::make()
                 ->label('Delete')
                 ->icon('heroicon-o-trash')
                 ->color('danger')
-                ->confirm('Are you sure?'),
+                ->requiresConfirmation(),
         ];
     }
 }
