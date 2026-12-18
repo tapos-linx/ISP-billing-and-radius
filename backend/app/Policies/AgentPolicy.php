@@ -20,7 +20,7 @@ class AgentPolicy
 
     public function view(?User $user, Agent $agent): bool
     {
-        return $user !== null && app(RbacService::class)->can($user, 'agents.view', $agent);
+        return $user !== null && $this->belongsToUserTenant($user, $agent) && app(RbacService::class)->can($user, 'agents.view', $agent);
     }
 
     public function create(?User $user): bool
@@ -30,16 +30,25 @@ class AgentPolicy
 
     public function update(?User $user, Agent $agent): bool
     {
-        return $user !== null && app(RbacService::class)->can($user, 'agents.update', $agent);
+        return $user !== null && $this->belongsToUserTenant($user, $agent) && app(RbacService::class)->can($user, 'agents.update', $agent);
     }
 
     public function delete(?User $user, Agent $agent): bool
     {
-        return $user !== null && app(RbacService::class)->can($user, 'agents.delete', $agent);
+        return $user !== null && $this->belongsToUserTenant($user, $agent) && app(RbacService::class)->can($user, 'agents.delete', $agent);
     }
 
     public function deleteAny(?User $user): bool
     {
         return $user !== null && app(RbacService::class)->can($user, 'agents.deleteAny');
+    }
+
+    private function belongsToUserTenant(User $user, Agent $agent): bool
+    {
+        if (app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN) {
+            return true;
+        }
+        $recordTenantId = $agent->employee?->user?->tenant_id;
+        return $user->tenant_id !== null && $recordTenantId !== null && (int) $recordTenantId === (int) $user->tenant_id;
     }
 }

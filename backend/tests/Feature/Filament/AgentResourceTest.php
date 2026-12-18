@@ -89,7 +89,7 @@ class AgentResourceTest extends TestCase
     private function tenantAdmin(?int $tenantId = 2): User
     {
         $user = User::firstOrCreate(
-            ['email' => 'tenantadmin.p0.12.agent@example.isp'],
+            ['email' => 'tenantadmin.p0.12.agent.t' . $tenantId . '@example.isp'],
             [
                 'name' => 'Tenant Admin P0-12 Agent',
                 'password' => bcrypt('password'),
@@ -168,8 +168,6 @@ class AgentResourceTest extends TestCase
     public function test_tenant_isolation_in_eloquent_query(): void
     {
         $superAdmin = $this->superAdmin();
-        $hrManager1 = $this->hrManager(2);
-        $hrManager2 = $this->hrManager(3);
 
         $tenant1 = Tenant::firstOrCreate(
             ['slug' => 'tenant-agent-1-p012'],
@@ -180,13 +178,16 @@ class AgentResourceTest extends TestCase
             ['name' => 'Tenant Agent 2 P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
+        $hrManager1 = $this->hrManager($tenant1->id);
+        $hrManager2 = $this->hrManager($tenant2->id);
+
         $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-AGT-T1-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-AGT-T1-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager1->id],
+            ['employee_id' => 'EMP-AGT-T1-'.Str::random(6), 'status' => 'active']
         );
         $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-AGT-T2-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-AGT-T2-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager2->id],
+            ['employee_id' => 'EMP-AGT-T2-'.Str::random(6), 'status' => 'active']
         );
 
         Agent::firstOrCreate(
@@ -205,7 +206,7 @@ class AgentResourceTest extends TestCase
 
         // HR Manager only sees agents for their tenant
         $this->acting($hrManager1);
-        $tenantAgents = Agent::whereHas('employee', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
+        $tenantAgents = Agent::whereHas('employee.user', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
         $this->assertEquals(1, $tenantAgents->count(), 'HR Manager should only see agents for their tenant');
         $this->assertEquals('Agent T1', $tenantAgents->first()->name, 'HR Manager should see only Agent T1');
     }
@@ -221,13 +222,16 @@ class AgentResourceTest extends TestCase
             ['name' => 'Tenant Attacker Agent P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
+        $hrManager1 = $this->hrManager($tenant1->id);
+        $hrManager2 = $this->hrManager($tenant2->id);
+
         $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-AGT-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-AGT-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager1->id],
+            ['employee_id' => 'EMP-AGT-VICTIM-'.Str::random(6), 'status' => 'active']
         );
         $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-AGT-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-AGT-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager2->id],
+            ['employee_id' => 'EMP-AGT-ATTACKER-'.Str::random(6), 'status' => 'active']
         );
 
         $victimAgent = Agent::firstOrCreate(
@@ -245,7 +249,7 @@ class AgentResourceTest extends TestCase
         $this->assertFalse(AgentResource::canEdit($victimAgent), 'HR Manager cannot edit cross-tenant agent');
 
         // Query isolation: tenant 2 HR Manager cannot see tenant 1's agent
-        $tenant2Agents = Agent::whereHas('employee', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
+        $tenant2Agents = Agent::whereHas('employee.user', fn ($q) => $q->where('tenant_id', $tenant2->id))->get();
         $this->assertEquals(0, $tenant2Agents->count(), 'HR Manager should not see agents from other tenants');
     }
 }

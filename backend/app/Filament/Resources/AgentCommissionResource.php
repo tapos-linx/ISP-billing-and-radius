@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Services\Rbac\RbacService;
+use Illuminate\Database\Eloquent\Builder;
+
 
 use Filament\Tables;
 use App\Filament\Resources\AgentCommissionResource\Pages;
@@ -181,5 +184,24 @@ class AgentCommissionResource extends Resource
             'index' => Pages\ListAgentCommissions::route('/'),
             'create' => Pages\CreateAgentCommission::route('/create'),
         ];
+    }
+
+    /**
+     * @return Builder<\App\Models\AgentCommission>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (auth()->user()?->role === RbacService::ROLE_SUPER_ADMIN) {
+            return $query;
+        }
+
+        $tenantId = auth()->user()?->tenant_id;
+        if ($tenantId === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereHas('agent.employee.user', fn (Builder $q) => $q->where('tenant_id', $tenantId));
     }
 }

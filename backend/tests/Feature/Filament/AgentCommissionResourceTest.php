@@ -113,7 +113,7 @@ class AgentCommissionResourceTest extends TestCase
     private function tenantAdmin(?int $tenantId = 2): User
     {
         $user = User::firstOrCreate(
-            ['email' => 'tenantadmin.p0.12.comm@example.isp'],
+            ['email' => 'tenantadmin.p0.12.comm.t' . $tenantId . '@example.isp'],
             [
                 'name' => 'Tenant Admin P0-12 Comm',
                 'password' => bcrypt('password'),
@@ -234,8 +234,6 @@ class AgentCommissionResourceTest extends TestCase
     public function test_tenant_isolation_in_eloquent_query(): void
     {
         $superAdmin = $this->superAdmin();
-        $hrManager1 = $this->hrManager(2);
-        $hrManager2 = $this->hrManager(3);
 
         $tenant1 = Tenant::firstOrCreate(
             ['slug' => 'tenant-comm-1-p012'],
@@ -246,13 +244,16 @@ class AgentCommissionResourceTest extends TestCase
             ['name' => 'Tenant Comm 2 P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
+        $hrManager1 = $this->hrManager($tenant1->id);
+        $hrManager2 = $this->hrManager($tenant2->id);
+
         $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-COMM-T1-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-COMM-T1-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager1->id],
+            ['employee_id' => 'EMP-COMM-T1-'.Str::random(6), 'status' => 'active']
         );
         $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-COMM-T2-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-COMM-T2-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager2->id],
+            ['employee_id' => 'EMP-COMM-T2-'.Str::random(6), 'status' => 'active']
         );
 
         $agent1 = Agent::firstOrCreate(
@@ -280,7 +281,7 @@ class AgentCommissionResourceTest extends TestCase
 
         // HR Manager only sees commissions for their tenant
         $this->acting($hrManager1);
-        $tenantCommissions = AgentCommission::whereHas('agent.employee', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
+        $tenantCommissions = AgentCommission::whereHas('agent.employee.user', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
         $this->assertEquals(1, $tenantCommissions->count(), 'HR Manager should only see commissions for their tenant');
         $this->assertEquals('Commission T1', $tenantCommissions->first()->description, 'HR Manager should see only Commission T1');
     }
@@ -296,13 +297,16 @@ class AgentCommissionResourceTest extends TestCase
             ['name' => 'Tenant Attacker Comm P0-12', 'type' => 'residential', 'status' => 'active']
         );
 
+        $hrManager1 = $this->hrManager($tenant1->id);
+        $hrManager2 = $this->hrManager($tenant2->id);
+
         $employee1 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-COMM-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id],
-            ['employee_id' => 'EMP-COMM-VICTIM-'.Str::random(6), 'tenant_id' => $tenant1->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager1->id],
+            ['employee_id' => 'EMP-COMM-VICTIM-'.Str::random(6), 'status' => 'active']
         );
         $employee2 = Employee::firstOrCreate(
-            ['employee_id' => 'EMP-COMM-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id],
-            ['employee_id' => 'EMP-COMM-ATTACKER-'.Str::random(6), 'tenant_id' => $tenant2->id, 'department' => 'Sales', 'designation' => 'Agent Manager', 'status' => 'active']
+            ['user_id' => $hrManager2->id],
+            ['employee_id' => 'EMP-COMM-ATTACKER-'.Str::random(6), 'status' => 'active']
         );
 
         $agent1 = Agent::firstOrCreate(
@@ -329,7 +333,7 @@ class AgentCommissionResourceTest extends TestCase
         $this->assertFalse(AgentCommissionResource::canEdit($victimCommission), 'HR Manager cannot edit cross-tenant commission');
 
         // Query isolation: tenant 2 HR Manager cannot see tenant 1's commission
-        $tenant2Commissions = AgentCommission::whereHas('agent.employee', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
+        $tenant2Commissions = AgentCommission::whereHas('agent.employee.user', fn ($q) => $q->where('tenant_id', $tenant2->id))->get();
         $this->assertEquals(0, $tenant2Commissions->count(), 'HR Manager should not see commissions from other tenants');
     }
 
