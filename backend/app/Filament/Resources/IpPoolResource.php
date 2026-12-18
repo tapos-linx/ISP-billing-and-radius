@@ -30,7 +30,7 @@ class IpPoolResource extends Resource
 {
     protected static ?string $model = IpPool::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-globe';
+    protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
 
     protected static ?string $navigationGroup = 'Network & IPAM';
 

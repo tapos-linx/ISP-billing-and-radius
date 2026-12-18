@@ -85,7 +85,7 @@ class NocCommandCenter extends Page implements HasForms, HasTable
                 ->tabs([
                     Tab::make('topology')
                         ->label('Network Topology')
-                        ->icon('heroicon-o-diagram')
+                        ->icon('heroicon-o-share')
                         ->schema([
                             Select::make('region')
                                 ->label('Region Filter')

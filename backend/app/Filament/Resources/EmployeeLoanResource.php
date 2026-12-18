@@ -29,7 +29,7 @@ class EmployeeLoanResource extends Resource
 {
     protected static ?string $model = EmployeeLoan::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-money-bill-wave';
+    protected static ?string $navigationIcon = 'heroicon-o-banknotes';
 
     protected static ?string $navigationGroup = 'Human Resources';
 

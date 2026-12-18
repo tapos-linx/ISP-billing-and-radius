@@ -6,14 +6,13 @@ namespace App\Filament\Resources\IpamDashboard;
 
 use App\Filament\Resources\IpamDashboard\Pages\IndexPage;
 use App\Models\IpPool;
-use Filament\Panel;
 use Filament\Resources\Resource;
 
 class IpamDashboard extends Resource
 {
     protected static ?string $model = IpPool::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-dashboard';
+    protected static ?string $navigationIcon = 'heroicon-o-squares-2x2';
 
     protected static ?string $navigationGroup = 'Network & IPAM';
 
@@ -34,10 +33,10 @@ class IpamDashboard extends Resource
         return null;
     }
 
-    public static function register(Panel $panel): void
+    public static function getPages(): array
     {
-        $panel->pages([
-            IndexPage::class,
-        ]);
+        return [
+            'index' => IndexPage::route('/'),
+        ];
     }
 }

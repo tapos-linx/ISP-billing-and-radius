@@ -23,7 +23,7 @@ class EmployeeDepartmentResource extends Resource
 {
     protected static ?string $model = EmployeeDepartment::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-building';
+    protected static ?string $navigationIcon = 'heroicon-o-building-office';
 
     protected static ?string $navigationGroup = 'Human Resources';
 

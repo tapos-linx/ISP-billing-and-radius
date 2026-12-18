@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\InventoryWarehouseResource\Pages;
 use App\Models\InventoryWarehouse;
 use Filament\Forms\Components\Grid;
@@ -29,7 +27,7 @@ class InventoryWarehouseResource extends Resource
 {
     protected static ?string $model = InventoryWarehouse::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-building';
+    protected static ?string $navigationIcon = 'heroicon-o-building-office';
 
     protected static ?string $navigationGroup = 'Inventory & Procurement';
 

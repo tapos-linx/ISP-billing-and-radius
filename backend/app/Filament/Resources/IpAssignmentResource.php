@@ -29,7 +29,7 @@ class IpAssignmentResource extends Resource
 {
     protected static ?string $model = IpAssignmentHistory::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-assign';
+    protected static ?string $navigationIcon = 'heroicon-o-link';
 
     protected static ?string $navigationGroup = 'Network & IPAM';
 

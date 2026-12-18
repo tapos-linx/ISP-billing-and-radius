@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\LedgerEntryResource\Pages;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
@@ -33,7 +31,7 @@ class LedgerEntryResource extends Resource
 {
     protected static ?string $model = LedgerEntry::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-history';
+    protected static ?string $navigationIcon = 'heroicon-o-clock';
 
     protected static ?string $navigationGroup = 'Financial Accounting';
 
@@ -232,7 +230,7 @@ class LedgerEntryResource extends Resource
 
                 Action::make('reverseEntry')
                     ->label('Reverse Entry')
-                    ->icon('heroicon-o-arrow-counterclockwise')
+                    ->icon('heroicon-o-arrow-uturn-left')
                     ->color('warning')
                     ->action(function (LedgerEntry $record) {
                         $ledgerService = app(DoubleEntryLedgerService::class);

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\JournalEntryResource\Pages;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
@@ -263,7 +261,7 @@ class JournalEntryResource extends Resource
 
                 Action::make('reconcile')
                     ->label('Reconcile Ledger')
-                    ->icon('heroicon-o-refresh')
+                    ->icon('heroicon-o-arrow-path')
                     ->color('primary')
                     ->action(function (): string {
                         $ledgerService = app(DoubleEntryLedgerService::class);
@@ -285,7 +283,7 @@ class JournalEntryResource extends Resource
 
                 Action::make('closePeriod')
                     ->label('Close Period')
-                    ->icon('heroicon-o-calendar-x')
+                    ->icon('heroicon-o-calendar-days')
                     ->color('info')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
@@ -421,7 +419,7 @@ class JournalEntryResource extends Resource
 
                 Action::make('generateP&L')
                     ->label('Generate P&L')
-                    ->icon('heroicon-o-chart-line')
+                    ->icon('heroicon-o-chart-bar')
                     ->color('success')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
@@ -443,7 +441,7 @@ class JournalEntryResource extends Resource
 
                 Action::make('generateBalanceSheet')
                     ->label('Generate Balance Sheet')
-                    ->icon('heroicon-o-square')
+                    ->icon('heroicon-o-stop')
                     ->color('primary')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
@@ -469,7 +467,7 @@ class JournalEntryResource extends Resource
 
                 Action::make('generateCashFlow')
                     ->label('Generate Cash Flow')
-                    ->icon('heroicon-o-flame')
+                    ->icon('heroicon-o-fire')
                     ->color('info')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);

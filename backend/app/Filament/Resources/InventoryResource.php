@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\InventoryResource\Pages;
 use App\Models\InventoryItem;
 use Filament\Forms\Components\Grid;
@@ -31,7 +29,7 @@ class InventoryResource extends Resource
 {
     protected static ?string $model = InventoryItem::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-box';
+    protected static ?string $navigationIcon = 'heroicon-o-cube';
 
     protected static ?string $navigationGroup = 'Inventory & Procurement';
 

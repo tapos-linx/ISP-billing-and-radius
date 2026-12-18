@@ -32,7 +32,7 @@ use Illuminate\Support\Str;
  */
 class ImportBankStatementPage extends Page
 {
-    protected static ?string $navigationIcon = 'heroicon-o-document-import';
+    protected static ?string $navigationIcon = 'heroicon-o-document-arrow-up';
 
     protected static ?string $navigationGroup = 'Financial Accounting';
 
@@ -244,7 +244,7 @@ class ImportBankStatementPage extends Page
 
                 Action::make('auto-reconcile')
                     ->label('Auto-Reconcile')
-                    ->icon('heroicon-o-magic-wand')
+                    ->icon('heroicon-o-sparkles')
                     ->color('success')
                     ->action(function (): void {
                         if ($this->importedStatementId) {

@@ -11,19 +11,19 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
-use Filament\Pages\Page;
+use Filament\Resources\Pages\ListRecords;
 use Filament\Tables;
 use Filament\Tables\Columns\BadgeColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-class IndexPage extends Page
+class IndexPage extends ListRecords
 {
     protected static string $resource = IpamDashboard::class;
 
     protected static ?string $title = 'IP Address Management';
 
-    protected static ?string $navigationIcon = 'heroicon-o-globe';
+    protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
 
     /**
      * @var string IPv4 CIDR for subnet calculation

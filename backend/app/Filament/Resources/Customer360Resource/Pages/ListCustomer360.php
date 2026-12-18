@@ -70,7 +70,7 @@ class ListCustomer360 extends ListRecords
             // 2. CoA Bandwidth Change
             Action::make('coa_bandwidth_change')
                 ->label('CoA Bandwidth Change')
-                ->icon('heroicon-o-sliders-horizontal')
+                ->icon('heroicon-o-adjustments-horizontal')
                 ->color('warning')
                 ->form([
                     TextInput::make('rate_limit')
@@ -297,7 +297,7 @@ class ListCustomer360 extends ListRecords
             // 8. Set Vacation Mode
             Action::make('set_vacation_mode')
                 ->label('Set Vacation Mode')
-                ->icon('heroicon-o-beach')
+                ->icon('heroicon-o-sun')
                 ->color('warning')
                 ->form([
                     TextInput::make('duration_days')

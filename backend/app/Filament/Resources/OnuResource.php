@@ -27,7 +27,7 @@ class OnuResource extends Resource
 {
     protected static ?string $model = Onu::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-globe';
+    protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
 
     protected static ?string $navigationGroup = 'Network';
 

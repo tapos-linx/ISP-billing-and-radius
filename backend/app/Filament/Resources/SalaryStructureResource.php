@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-
-use Filament\Tables;
 use App\Filament\Resources\SalaryStructureResource\Pages;
 use App\Models\SalaryStructure;
 use Filament\Forms\Components\DatePicker;
@@ -28,7 +26,7 @@ class SalaryStructureResource extends Resource
 {
     protected static ?string $model = SalaryStructure::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-dollar-sign';
+    protected static ?string $navigationIcon = 'heroicon-o-currency-dollar';
 
     protected static ?string $navigationGroup = 'Human Resources';
 

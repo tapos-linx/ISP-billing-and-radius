@@ -27,7 +27,7 @@ class AgentCommissionResource extends Resource
 {
     protected static ?string $model = AgentCommission::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-percent';
+    protected static ?string $navigationIcon = 'heroicon-o-receipt-percent';
 
     protected static ?string $navigationGroup = 'Human Resources';
 
