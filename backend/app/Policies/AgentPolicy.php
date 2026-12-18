@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\Agent;
+use App\Models\Employee;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Illuminate\Auth\Access\HandlesAuthorization;
@@ -48,7 +49,11 @@ class AgentPolicy
         if (app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN) {
             return true;
         }
-        $recordTenantId = $agent->employee?->user?->tenant_id;
+
+        $employee = $agent->employee;
+        $ownerUser = $employee instanceof Employee ? $employee->user : null;
+        $recordTenantId = $ownerUser instanceof User ? $ownerUser->tenant_id : null;
+
         return $user->tenant_id !== null && $recordTenantId !== null && (int) $recordTenantId === (int) $user->tenant_id;
     }
 }

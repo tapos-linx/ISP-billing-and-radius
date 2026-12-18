@@ -82,10 +82,10 @@ class AgentCommissionResourceTest extends TestCase
 
     private function hrManager(int $tenantId = 1): User
     {
-        return User::firstOrCreate(
-            ['email' => 'hrmanager.p0.12.comm@example.isp'],
+        $user = User::firstOrCreate(
+            ['email' => 'hrmanager.p0.12.comm.t'.$tenantId.'@example.isp'],
             [
-                'name' => 'HR Manager P0-12 Comm',
+                'name' => 'HR Manager P0-12 Comm T'.$tenantId,
                 'password' => bcrypt('password'),
                 'email_verified_at' => now(),
                 'tenant_id' => $tenantId,
@@ -93,14 +93,21 @@ class AgentCommissionResourceTest extends TestCase
                 'status' => 'active',
             ]
         );
+
+        if ((int) $user->tenant_id !== $tenantId) {
+            $user->forceFill(['tenant_id' => $tenantId])->save();
+            $user->refresh();
+        }
+
+        return $user;
     }
 
     private function billingClerk(int $tenantId = 1): User
     {
-        return User::firstOrCreate(
-            ['email' => 'billingclerk.p0.12.comm@example.isp'],
+        $user = User::firstOrCreate(
+            ['email' => 'billingclerk.p0.12.comm.t'.$tenantId.'@example.isp'],
             [
-                'name' => 'Billing Clerk P0-12 Comm',
+                'name' => 'Billing Clerk P0-12 Comm T'.$tenantId,
                 'password' => bcrypt('password'),
                 'email_verified_at' => now(),
                 'tenant_id' => $tenantId,
@@ -108,12 +115,19 @@ class AgentCommissionResourceTest extends TestCase
                 'status' => 'active',
             ]
         );
+
+        if ((int) $user->tenant_id !== $tenantId) {
+            $user->forceFill(['tenant_id' => $tenantId])->save();
+            $user->refresh();
+        }
+
+        return $user;
     }
 
     private function tenantAdmin(?int $tenantId = 2): User
     {
         $user = User::firstOrCreate(
-            ['email' => 'tenantadmin.p0.12.comm.t' . $tenantId . '@example.isp'],
+            ['email' => 'tenantadmin.p0.12.comm.t'.$tenantId.'@example.isp'],
             [
                 'name' => 'Tenant Admin P0-12 Comm',
                 'password' => bcrypt('password'),
@@ -265,23 +279,37 @@ class AgentCommissionResourceTest extends TestCase
             ['name' => 'Agent T2', 'code' => 'AGT-COMM-T2-'.Str::random(6), 'employee_id' => $employee2->id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 't2@example.com', 'address' => 'T2 Address']
         );
 
-        AgentCommission::firstOrCreate(
-            ['id' => 1],
-            ['agent_id' => $agent1->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(), 'commission_amount_bdt' => 1500.00, 'net_payable_bdt' => 1500.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 15.00, 'status' => 'pending', 'description' => 'Commission T1']
-        );
-        AgentCommission::firstOrCreate(
-            ['id' => 2],
-            ['agent_id' => $agent2->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(), 'commission_amount_bdt' => 2000.00, 'net_payable_bdt' => 2000.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 20.00, 'status' => 'pending', 'description' => 'Commission T2']
-        );
+        AgentCommission::create([
+            'agent_id' => $agent1->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'period_end' => now()->endOfMonth()->toDateString(),
+            'commission_amount_bdt' => 1500.00,
+            'net_payable_bdt' => 1500.00,
+            'commission_type' => 'percentage',
+            'commission_rate_percent' => 15.00,
+            'status' => 'pending',
+            'description' => 'Commission T1',
+        ]);
+        AgentCommission::create([
+            'agent_id' => $agent2->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'period_end' => now()->endOfMonth()->toDateString(),
+            'commission_amount_bdt' => 2000.00,
+            'net_payable_bdt' => 2000.00,
+            'commission_type' => 'percentage',
+            'commission_rate_percent' => 20.00,
+            'status' => 'pending',
+            'description' => 'Commission T2',
+        ]);
 
         // SuperAdmin sees all commissions (no tenant filter)
         $this->acting($superAdmin);
-        $allCommissions = AgentCommission::get();
+        $allCommissions = AgentCommissionResource::getEloquentQuery()->get();
         $this->assertGreaterThan(1, count($allCommissions), 'SuperAdmin should see all commissions across tenants');
 
-        // HR Manager only sees commissions for their tenant
+        // HR Manager only sees commissions for their tenant via Filament resource query
         $this->acting($hrManager1);
-        $tenantCommissions = AgentCommission::whereHas('agent.employee.user', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
+        $tenantCommissions = AgentCommissionResource::getEloquentQuery()->get();
         $this->assertEquals(1, $tenantCommissions->count(), 'HR Manager should only see commissions for their tenant');
         $this->assertEquals('Commission T1', $tenantCommissions->first()->description, 'HR Manager should see only Commission T1');
     }
@@ -318,10 +346,17 @@ class AgentCommissionResourceTest extends TestCase
             ['name' => 'Attacker Agent', 'code' => 'AGT-COMM-ATTACKER-'.Str::random(6), 'employee_id' => $employee2->id, 'commission_rate_percent' => 20.00, 'status' => 'active', 'contact_info' => 'attacker@example.com', 'address' => 'Attacker Address']
         );
 
-        $victimCommission = AgentCommission::firstOrCreate(
-            ['id' => 1],
-            ['agent_id' => $agent1->id, 'period_start' => now()->startOfMonth()->toDateString(), 'period_end' => now()->endOfMonth()->toDateString(), 'commission_amount_bdt' => 5000.00, 'net_payable_bdt' => 5000.00, 'commission_type' => 'percentage', 'commission_rate_percent' => 15.00, 'status' => 'pending', 'description' => 'Victim Commission']
-        );
+        $victimCommission = AgentCommission::create([
+            'agent_id' => $agent1->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'period_end' => now()->endOfMonth()->toDateString(),
+            'commission_amount_bdt' => 5000.00,
+            'net_payable_bdt' => 5000.00,
+            'commission_type' => 'percentage',
+            'commission_rate_percent' => 15.00,
+            'status' => 'pending',
+            'description' => 'Victim Commission',
+        ]);
 
         $hrManager2 = $this->hrManager($tenant2->id);
         $this->acting($hrManager2);
@@ -332,8 +367,8 @@ class AgentCommissionResourceTest extends TestCase
         // HR Manager from tenant 2 cannot edit tenant 1's commission
         $this->assertFalse(AgentCommissionResource::canEdit($victimCommission), 'HR Manager cannot edit cross-tenant commission');
 
-        // Query isolation: tenant 2 HR Manager cannot see tenant 1's commission
-        $tenant2Commissions = AgentCommission::whereHas('agent.employee.user', fn ($q) => $q->where('tenant_id', $tenant2->id))->get();
+        // Query isolation: tenant 2 HR Manager cannot see tenant 1's commission via Filament resource query
+        $tenant2Commissions = AgentCommissionResource::getEloquentQuery()->get();
         $this->assertEquals(0, $tenant2Commissions->count(), 'HR Manager should not see commissions from other tenants');
     }
 

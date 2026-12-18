@@ -73,10 +73,10 @@ class AgentResourceTest extends TestCase
 
     private function hrManager(int $tenantId = 1): User
     {
-        return User::firstOrCreate(
-            ['email' => 'hrmanager.p0.12.agent@example.isp'],
+        $user = User::firstOrCreate(
+            ['email' => 'hrmanager.p0.12.agent.t'.$tenantId.'@example.isp'],
             [
-                'name' => 'HR Manager P0-12 Agent',
+                'name' => 'HR Manager P0-12 Agent T'.$tenantId,
                 'password' => bcrypt('password'),
                 'email_verified_at' => now(),
                 'tenant_id' => $tenantId,
@@ -84,12 +84,19 @@ class AgentResourceTest extends TestCase
                 'status' => 'active',
             ]
         );
+
+        if ((int) $user->tenant_id !== $tenantId) {
+            $user->forceFill(['tenant_id' => $tenantId])->save();
+            $user->refresh();
+        }
+
+        return $user;
     }
 
     private function tenantAdmin(?int $tenantId = 2): User
     {
         $user = User::firstOrCreate(
-            ['email' => 'tenantadmin.p0.12.agent.t' . $tenantId . '@example.isp'],
+            ['email' => 'tenantadmin.p0.12.agent.t'.$tenantId.'@example.isp'],
             [
                 'name' => 'Tenant Admin P0-12 Agent',
                 'password' => bcrypt('password'),
@@ -204,9 +211,9 @@ class AgentResourceTest extends TestCase
         $allAgents = Agent::get();
         $this->assertGreaterThan(1, count($allAgents), 'SuperAdmin should see all agents across tenants');
 
-        // HR Manager only sees agents for their tenant
+        // HR Manager only sees agents for their tenant via Filament resource query
         $this->acting($hrManager1);
-        $tenantAgents = Agent::whereHas('employee.user', fn ($q) => $q->where('tenant_id', $tenant1->id))->get();
+        $tenantAgents = AgentResource::getEloquentQuery()->get();
         $this->assertEquals(1, $tenantAgents->count(), 'HR Manager should only see agents for their tenant');
         $this->assertEquals('Agent T1', $tenantAgents->first()->name, 'HR Manager should see only Agent T1');
     }
@@ -248,8 +255,8 @@ class AgentResourceTest extends TestCase
         // HR Manager from tenant 2 cannot edit tenant 1's agent
         $this->assertFalse(AgentResource::canEdit($victimAgent), 'HR Manager cannot edit cross-tenant agent');
 
-        // Query isolation: tenant 2 HR Manager cannot see tenant 1's agent
-        $tenant2Agents = Agent::whereHas('employee.user', fn ($q) => $q->where('tenant_id', $tenant2->id))->get();
+        // Query isolation: tenant 2 HR Manager cannot see tenant 1's agent via Filament resource query
+        $tenant2Agents = AgentResource::getEloquentQuery()->get();
         $this->assertEquals(0, $tenant2Agents->count(), 'HR Manager should not see agents from other tenants');
     }
 }

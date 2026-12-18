@@ -4,24 +4,22 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use App\Services\Rbac\RbacService;
-use Illuminate\Database\Eloquent\Builder;
-
-
-use Filament\Tables;
 use App\Filament\Resources\AgentCommissionResource\Pages;
 use App\Models\AgentCommission;
+use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables\Actions\BulkActionGroup;
+use Filament\Tables\Actions\DeleteAction;
 use Filament\Tables\Actions\DeleteBulkAction;
 use Filament\Tables\Actions\EditAction;
 use Filament\Tables\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
@@ -163,7 +161,7 @@ class AgentCommissionResource extends Resource
             ->actions([
                 ViewAction::make(),
                 EditAction::make(),
-                DeleteBulkAction::make(),
+                DeleteAction::make(),
             ])
             ->bulkActions([
                 BulkActionGroup::make([
@@ -187,7 +185,7 @@ class AgentCommissionResource extends Resource
     }
 
     /**
-     * @return Builder<\App\Models\AgentCommission>
+     * @return Builder<AgentCommission>
      */
     public static function getEloquentQuery(): Builder
     {

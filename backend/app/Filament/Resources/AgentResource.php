@@ -4,21 +4,18 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
-use App\Services\Rbac\RbacService;
-
-use Illuminate\Database\Eloquent\Builder;
-
-
-use Filament\Tables;
 use App\Filament\Resources\AgentResource\Pages;
 use App\Models\Agent;
+use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
+use Filament\Tables;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
@@ -145,7 +142,7 @@ class AgentResource extends Resource
             ->actions([
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteBulkAction::make(),
+                Tables\Actions\DeleteAction::make(),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
@@ -170,7 +167,7 @@ class AgentResource extends Resource
     }
 
     /**
-     * @return Builder<\App\Models\Agent>
+     * @return Builder<Agent>
      */
     public static function getEloquentQuery(): Builder
     {
