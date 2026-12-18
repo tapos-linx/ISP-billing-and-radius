@@ -110,7 +110,7 @@ class GeographicHierarchyTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertSame('SYLHET', $response->json('data.code'));
-        $this->assertArrayHasKey('utilization_percentage', $response->json('meta'));
+        $this->assertArrayHasKey('utilization_percentage', $response->json('data.meta'));
     }
 
     public function test_can_update_zone(): void
@@ -178,7 +178,7 @@ class GeographicHierarchyTest extends TestCase
         $response->assertStatus(201);
         $this->assertSame('MIRPUR_10', $response->json('data.code'));
         $this->assertSame($zone->zone_id, $response->json('data.zone_id'));
-        $this->assertArrayHasKey('utilization_percentage', $response->json('meta'));
+        $this->assertArrayHasKey('utilization_percentage', $response->json('data.meta'));
     }
 
     public function test_can_list_subzones_filtered_by_zone(): void
@@ -240,7 +240,7 @@ class GeographicHierarchyTest extends TestCase
         $response->assertStatus(201);
         $this->assertSame('BR_DEBIDWAR', $response->json('data.code'));
         $this->assertSame($subzone->subzone_id, $response->json('data.subzone_id'));
-        $this->assertArrayHasKey('utilization_percentage', $response->json('meta'));
+        $this->assertArrayHasKey('utilization_percentage', $response->json('data.meta'));
     }
 
     public function test_branch_show_includes_boxes_and_subscribers_counts(): void
@@ -274,8 +274,8 @@ class GeographicHierarchyTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertSame('BR_SONAGAZI', $response->json('data.code'));
-        $this->assertArrayHasKey('boxes_count', $response->json('meta'));
-        $this->assertArrayHasKey('is_full', $response->json('meta'));
+        $this->assertArrayHasKey('boxes_count', $response->json('data.meta'));
+        $this->assertArrayHasKey('is_full', $response->json('data.meta'));
     }
 
     /* ------------------------------------------------------------------ */
@@ -327,10 +327,10 @@ class GeographicHierarchyTest extends TestCase
         $this->assertSame(4, $response->json('data.reserved_ports'));
 
         // Port capacity/utilization derived fields
-        $this->assertSame(32, $response->json('meta.available_ports'));
-        $this->assertSame(25.0, $response->json('meta.utilization_percentage'));
-        $this->assertFalse($response->json('meta.is_full'));
-        $this->assertFalse($response->json('meta.is_near_capacity'));
+        $this->assertSame(32, $response->json('data.meta.available_ports'));
+        $this->assertSame(25.0, $response->json('data.meta.utilization_percentage'));
+        $this->assertFalse($response->json('data.meta.is_full'));
+        $this->assertFalse($response->json('data.meta.is_near_capacity'));
     }
 
     public function test_box_utilization_when_full(): void
@@ -354,10 +354,10 @@ class GeographicHierarchyTest extends TestCase
             ->getJson("/api/v1/geography/boxes/{$box->box_id}");
 
         $response->assertStatus(200);
-        $this->assertSame(0, $response->json('meta.available_ports'));
-        $this->assertSame(100.0, $response->json('meta.utilization_percentage'));
-        $this->assertTrue($response->json('meta.is_full'));
-        $this->assertTrue($response->json('meta.is_near_capacity'));
+        $this->assertSame(0, $response->json('data.meta.available_ports'));
+        $this->assertSame(100.0, $response->json('data.meta.utilization_percentage'));
+        $this->assertTrue($response->json('data.meta.is_full'));
+        $this->assertTrue($response->json('data.meta.is_near_capacity'));
     }
 
     public function test_can_allocate_and_release_box_ports(): void
@@ -381,14 +381,14 @@ class GeographicHierarchyTest extends TestCase
             ->postJson("/api/v1/geography/boxes/{$box->box_id}/allocate-ports", ['count' => 2]);
         $allocResp->assertStatus(200);
         $this->assertSame(7, $allocResp->json('data.used_ports'));
-        $this->assertSame(3, $allocResp->json('meta.available_ports'));
+        $this->assertSame(3, $allocResp->json('data.meta.available_ports'));
 
         // Release 1 port -> used 6, available 4
         $releaseResp = $this->withHeaders($this->headers)
             ->postJson("/api/v1/geography/boxes/{$box->box_id}/release-ports", ['count' => 1]);
         $releaseResp->assertStatus(200);
         $this->assertSame(6, $releaseResp->json('data.used_ports'));
-        $this->assertSame(4, $releaseResp->json('meta.available_ports'));
+        $this->assertSame(4, $releaseResp->json('data.meta.available_ports'));
     }
 
     public function test_cannot_allocate_ports_when_insufficient(): void
@@ -436,7 +436,7 @@ class GeographicHierarchyTest extends TestCase
         $this->assertSame('relocation', $response->json('data.reason'));
         $this->assertSame('Customer Relocation', $response->json('data.reason_label'));
         $this->assertSame('pending', $response->json('data.status'));
-        $this->assertTrue($response->json('meta.is_pending'));
+        $this->assertTrue($response->json('data.meta.is_pending'));
         $this->assertDatabaseHas('subscriber_move_history', [
             'subscriber_id' => $subscriber->subscriber_id,
             'reason' => 'relocation',
@@ -466,7 +466,7 @@ class GeographicHierarchyTest extends TestCase
             ->postJson("/api/v1/geography/moves/{$move->move_id}/complete");
         $completeResp->assertStatus(200);
         $this->assertSame('completed', $completeResp->json('data.status'));
-        $this->assertTrue($completeResp->json('meta.is_completed'));
+        $this->assertTrue($completeResp->json('data.meta.is_completed'));
     }
 
     public function test_can_cancel_pending_move(): void
