@@ -92,10 +92,16 @@ class Zone extends Model
         return $this->hasManyThrough(Branch::class, Subzone::class, 'zone_id', 'subzone_id', 'zone_id', 'subzone_id');
     }
 
-    public function distributionBoxes(): HasManyThrough
+    /**
+     * @return \Illuminate\Database\Eloquent\Builder<DistributionBox>
+     */
+    public function distributionBoxes(): \Illuminate\Database\Eloquent\Builder
     {
-        return $this->hasManyThrough(DistributionBox::class, Branch::class, 'zone_id', 'branch_id', 'zone_id', 'branch_id')
-            ->join('subzones', 'branches.subzone_id', '=', 'subzones.subzone_id');
+        return DistributionBox::query()
+            ->join('branches', 'distribution_boxes.branch_id', '=', 'branches.branch_id')
+            ->join('subzones', 'branches.subzone_id', '=', 'subzones.subzone_id')
+            ->where('subzones.zone_id', $this->zone_id)
+            ->select('distribution_boxes.*');
     }
 
     public function getActiveSubzonesCountAttribute(): int
