@@ -11,7 +11,7 @@ use App\Models\Tariff;
 use App\Models\Ticket;
 use App\Models\TicketComment;
 use App\Services\Billing\ProrataCalculator;
-use App\Services\Subscriber\SubscriberUsageService;
+use App\Services\SelfCare\SubscriberUsageService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;

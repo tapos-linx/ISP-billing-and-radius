@@ -48,7 +48,7 @@ class ListCustomer360 extends ListRecords
     }
 
     /**
-     * @return array<Filament\Tables\Actions\Action|Filament\Tables\Actions\ActionGroup>
+     * @return array<\Filament\Tables\Actions\Action|\Filament\Tables\Actions\ActionGroup>
      */
     protected function getTableActions(): array
     {

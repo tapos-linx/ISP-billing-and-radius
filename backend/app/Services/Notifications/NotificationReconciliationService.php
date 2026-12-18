@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Notifications;
 
-use App\Models\EmailDelivery;
-use App\Models\SmsDelivery;
+use \App\Models\EmailDelivery;
+use \App\Models\SmsDelivery;
 use App\Services\Email\EmailDeliveryService;
 use App\Services\Sms\SmsDeliveryService;
 use Illuminate\Database\Eloquent\Collection;
@@ -260,7 +260,7 @@ class NotificationReconciliationService
     /**
      * Get failed deliveries that still can be retried across all channels.
      *
-     * @return array{sms: Collection<int, App\Models\SmsDelivery>, email: Collection<int, App\Models\EmailDelivery>}
+     * @return array{sms: Collection<int, \App\Models\SmsDelivery>, email: Collection<int, \App\Models\EmailDelivery>}
      */
     public function getRetryableDeliveries(): array
     {
