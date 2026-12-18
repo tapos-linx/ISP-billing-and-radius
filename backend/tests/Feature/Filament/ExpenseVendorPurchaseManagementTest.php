@@ -125,18 +125,21 @@ class ExpenseVendorPurchaseManagementTest extends TestCase
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
+        $expense = new Expense(['tenant_id' => 1]);
 
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', Expense::class), 'SuperAdmin can viewAny expenses');
         $this->assertTrue(Gate::allows('create', Expense::class), 'SuperAdmin can create expenses');
-        $this->assertTrue(Gate::allows('edit', Expense::class), 'SuperAdmin can edit expenses');
-        $this->assertTrue(Gate::allows('delete', Expense::class), 'SuperAdmin can delete expenses');
+        $this->assertTrue(Gate::allows('update', $expense), 'SuperAdmin can edit expenses');
+        $this->assertTrue(Gate::allows('delete', $expense), 'SuperAdmin can delete expenses');
+        $this->assertTrue(Gate::allows('deleteAny', Expense::class), 'SuperAdmin can deleteAny expenses');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(Gate::allows('viewAny', Expense::class), 'TenantAdmin cannot viewAny expenses');
         $this->assertFalse(Gate::allows('create', Expense::class), 'TenantAdmin cannot create expenses');
-        $this->assertFalse(Gate::allows('edit', Expense::class), 'TenantAdmin cannot edit expenses');
-        $this->assertFalse(Gate::allows('delete', Expense::class), 'TenantAdmin cannot delete expenses');
+        $this->assertFalse(Gate::allows('update', $expense), 'TenantAdmin cannot edit expenses');
+        $this->assertFalse(Gate::allows('delete', $expense), 'TenantAdmin cannot delete expenses');
+        $this->assertFalse(Gate::allows('deleteAny', Expense::class), 'TenantAdmin cannot deleteAny expenses');
     }
 
     public function test_expense_resource_restricted_to_superadmin(): void
@@ -239,18 +242,21 @@ class ExpenseVendorPurchaseManagementTest extends TestCase
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
+        $vendor = new Vendor(['tenant_id' => 1]);
 
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', Vendor::class), 'SuperAdmin can viewAny vendors');
         $this->assertTrue(Gate::allows('create', Vendor::class), 'SuperAdmin can create vendors');
-        $this->assertTrue(Gate::allows('edit', Vendor::class), 'SuperAdmin can edit vendors');
-        $this->assertTrue(Gate::allows('delete', Vendor::class), 'SuperAdmin can delete vendors');
+        $this->assertTrue(Gate::allows('update', $vendor), 'SuperAdmin can edit vendors');
+        $this->assertTrue(Gate::allows('delete', $vendor), 'SuperAdmin can delete vendors');
+        $this->assertTrue(Gate::allows('deleteAny', Vendor::class), 'SuperAdmin can deleteAny vendors');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(Gate::allows('viewAny', Vendor::class), 'TenantAdmin cannot viewAny vendors');
         $this->assertFalse(Gate::allows('create', Vendor::class), 'TenantAdmin cannot create vendors');
-        $this->assertFalse(Gate::allows('edit', Vendor::class), 'TenantAdmin cannot edit vendors');
-        $this->assertFalse(Gate::allows('delete', Vendor::class), 'TenantAdmin cannot delete vendors');
+        $this->assertFalse(Gate::allows('update', $vendor), 'TenantAdmin cannot edit vendors');
+        $this->assertFalse(Gate::allows('delete', $vendor), 'TenantAdmin cannot delete vendors');
+        $this->assertFalse(Gate::allows('deleteAny', Vendor::class), 'TenantAdmin cannot deleteAny vendors');
     }
 
     public function test_vendor_resource_restricted_to_superadmin(): void
@@ -335,18 +341,21 @@ class ExpenseVendorPurchaseManagementTest extends TestCase
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
+        $po = new PurchaseOrder(['tenant_id' => 1]);
 
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', PurchaseOrder::class), 'SuperAdmin can viewAny purchase orders');
         $this->assertTrue(Gate::allows('create', PurchaseOrder::class), 'SuperAdmin can create purchase orders');
-        $this->assertTrue(Gate::allows('edit', PurchaseOrder::class), 'SuperAdmin can edit purchase orders');
-        $this->assertTrue(Gate::allows('delete', PurchaseOrder::class), 'SuperAdmin can delete purchase orders');
+        $this->assertTrue(Gate::allows('update', $po), 'SuperAdmin can edit purchase orders');
+        $this->assertTrue(Gate::allows('delete', $po), 'SuperAdmin can delete purchase orders');
+        $this->assertTrue(Gate::allows('deleteAny', PurchaseOrder::class), 'SuperAdmin can deleteAny purchase orders');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(Gate::allows('viewAny', PurchaseOrder::class), 'TenantAdmin cannot viewAny purchase orders');
         $this->assertFalse(Gate::allows('create', PurchaseOrder::class), 'TenantAdmin cannot create purchase orders');
-        $this->assertFalse(Gate::allows('edit', PurchaseOrder::class), 'TenantAdmin cannot edit purchase orders');
-        $this->assertFalse(Gate::allows('delete', PurchaseOrder::class), 'TenantAdmin cannot delete purchase orders');
+        $this->assertFalse(Gate::allows('update', $po), 'TenantAdmin cannot edit purchase orders');
+        $this->assertFalse(Gate::allows('delete', $po), 'TenantAdmin cannot delete purchase orders');
+        $this->assertFalse(Gate::allows('deleteAny', PurchaseOrder::class), 'TenantAdmin cannot deleteAny purchase orders');
     }
 
     public function test_purchase_order_resource_restricted_to_superadmin(): void
@@ -449,18 +458,21 @@ class ExpenseVendorPurchaseManagementTest extends TestCase
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
+        $invoice = new SupplierInvoice(['tenant_id' => 1]);
 
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', SupplierInvoice::class), 'SuperAdmin can viewAny supplier invoices');
         $this->assertTrue(Gate::allows('create', SupplierInvoice::class), 'SuperAdmin can create supplier invoices');
-        $this->assertTrue(Gate::allows('edit', SupplierInvoice::class), 'SuperAdmin can edit supplier invoices');
-        $this->assertTrue(Gate::allows('delete', SupplierInvoice::class), 'SuperAdmin can delete supplier invoices');
+        $this->assertTrue(Gate::allows('update', $invoice), 'SuperAdmin can edit supplier invoices');
+        $this->assertTrue(Gate::allows('delete', $invoice), 'SuperAdmin can delete supplier invoices');
+        $this->assertTrue(Gate::allows('deleteAny', SupplierInvoice::class), 'SuperAdmin can deleteAny supplier invoices');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(Gate::allows('viewAny', SupplierInvoice::class), 'TenantAdmin cannot viewAny supplier invoices');
         $this->assertFalse(Gate::allows('create', SupplierInvoice::class), 'TenantAdmin cannot create supplier invoices');
-        $this->assertFalse(Gate::allows('edit', SupplierInvoice::class), 'TenantAdmin cannot edit supplier invoices');
-        $this->assertFalse(Gate::allows('delete', SupplierInvoice::class), 'TenantAdmin cannot delete supplier invoices');
+        $this->assertFalse(Gate::allows('update', $invoice), 'TenantAdmin cannot edit supplier invoices');
+        $this->assertFalse(Gate::allows('delete', $invoice), 'TenantAdmin cannot delete supplier invoices');
+        $this->assertFalse(Gate::allows('deleteAny', SupplierInvoice::class), 'TenantAdmin cannot deleteAny supplier invoices');
     }
 
     public function test_supplier_invoice_resource_restricted_to_superadmin(): void
@@ -581,18 +593,21 @@ class ExpenseVendorPurchaseManagementTest extends TestCase
     {
         $superAdmin = $this->superAdmin();
         $tenantAdmin = $this->tenantAdmin();
+        $category = new ExpenseCategory(['tenant_id' => 1]);
 
         $this->acting($superAdmin);
         $this->assertTrue(Gate::allows('viewAny', ExpenseCategory::class), 'SuperAdmin can viewAny expense categories');
         $this->assertTrue(Gate::allows('create', ExpenseCategory::class), 'SuperAdmin can create expense categories');
-        $this->assertTrue(Gate::allows('edit', ExpenseCategory::class), 'SuperAdmin can edit expense categories');
-        $this->assertTrue(Gate::allows('delete', ExpenseCategory::class), 'SuperAdmin can delete expense categories');
+        $this->assertTrue(Gate::allows('update', $category), 'SuperAdmin can edit expense categories');
+        $this->assertTrue(Gate::allows('delete', $category), 'SuperAdmin can delete expense categories');
+        $this->assertTrue(Gate::allows('deleteAny', ExpenseCategory::class), 'SuperAdmin can deleteAny expense categories');
 
         $this->acting($tenantAdmin);
         $this->assertFalse(Gate::allows('viewAny', ExpenseCategory::class), 'TenantAdmin cannot viewAny expense categories');
         $this->assertFalse(Gate::allows('create', ExpenseCategory::class), 'TenantAdmin cannot create expense categories');
-        $this->assertFalse(Gate::allows('edit', ExpenseCategory::class), 'TenantAdmin cannot edit expense categories');
-        $this->assertFalse(Gate::allows('delete', ExpenseCategory::class), 'TenantAdmin cannot delete expense categories');
+        $this->assertFalse(Gate::allows('update', $category), 'TenantAdmin cannot edit expense categories');
+        $this->assertFalse(Gate::allows('delete', $category), 'TenantAdmin cannot delete expense categories');
+        $this->assertFalse(Gate::allows('deleteAny', ExpenseCategory::class), 'TenantAdmin cannot deleteAny expense categories');
     }
 
     public function test_expense_category_resource_restricted_to_superadmin(): void
@@ -704,6 +719,7 @@ class ExpenseVendorPurchaseManagementTest extends TestCase
                 'acct_interim_interval_default' => 900,
                 'coa_rfc5176_support' => true,
                 'coa_port' => 3799,
+                'rate_limit_vsa_format' => 'Mikrotik-Rate-Limit',
                 'pppoe_support' => true,
                 'ipoe_support' => true,
                 'is_active' => true,

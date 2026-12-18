@@ -30,12 +30,21 @@ class PurchaseOrderPolicy
 
     public function update(User $user, PurchaseOrder $purchaseOrder): bool
     {
-        return ($user->hasAnyRole(['SuperAdmin', 'FinanceManager']) ||
+        if ($user->hasRole('SuperAdmin')) {
+            return true;
+        }
+
+        return ($user->hasRole('FinanceManager') ||
                 ($user->hasRole('Procurement') && $purchaseOrder->tenant_id === $user->tenant_id)) &&
                $purchaseOrder->tenant_id === $user->tenant_id;
     }
 
     public function delete(User $user, PurchaseOrder $purchaseOrder): bool
+    {
+        return $user->hasRole('SuperAdmin');
+    }
+
+    public function deleteAny(User $user): bool
     {
         return $user->hasRole('SuperAdmin');
     }

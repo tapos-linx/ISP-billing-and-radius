@@ -30,12 +30,21 @@ class SupplierInvoicePolicy
 
     public function update(User $user, SupplierInvoice $supplierInvoice): bool
     {
-        return ($user->hasAnyRole(['SuperAdmin', 'FinanceManager']) ||
+        if ($user->hasRole('SuperAdmin')) {
+            return true;
+        }
+
+        return ($user->hasRole('FinanceManager') ||
                 ($user->hasRole('Procurement') && $supplierInvoice->tenant_id === $user->tenant_id)) &&
                $supplierInvoice->tenant_id === $user->tenant_id;
     }
 
     public function delete(User $user, SupplierInvoice $supplierInvoice): bool
+    {
+        return $user->hasRole('SuperAdmin');
+    }
+
+    public function deleteAny(User $user): bool
     {
         return $user->hasRole('SuperAdmin');
     }

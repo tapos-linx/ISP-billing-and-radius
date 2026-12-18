@@ -29,11 +29,20 @@ class ExpenseCategoryPolicy
 
     public function update(User $user, ExpenseCategory $expenseCategory): bool
     {
-        return $user->hasAnyRole(['SuperAdmin', 'FinanceManager']) &&
+        if ($user->hasRole('SuperAdmin')) {
+            return true;
+        }
+
+        return $user->hasRole('FinanceManager') &&
                $expenseCategory->tenant_id === $user->tenant_id;
     }
 
     public function delete(User $user, ExpenseCategory $expenseCategory): bool
+    {
+        return $user->hasRole('SuperAdmin');
+    }
+
+    public function deleteAny(User $user): bool
     {
         return $user->hasRole('SuperAdmin');
     }
