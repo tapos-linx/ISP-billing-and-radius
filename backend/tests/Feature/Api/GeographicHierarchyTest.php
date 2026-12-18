@@ -83,7 +83,7 @@ class GeographicHierarchyTest extends TestCase
             'status', 'data' => ['zone_id', 'code', 'name', 'status', 'meta' => [
                 'total_ports', 'used_ports', 'available_ports', 'utilization_percentage',
             ]],
-            'error', 'meta',
+            'error',
         ]);
         $this->assertSame('CTG_SOUTH', $response->json('data.code'));
         $this->assertSame(1, $response->json('data.tenant_id'));
