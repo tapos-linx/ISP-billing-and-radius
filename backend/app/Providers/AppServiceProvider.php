@@ -4,16 +4,6 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
-
-
-
-
-
-use App\Policies\ExpenseCategoryPolicy;
-use App\Policies\ExpensePolicy;
-use App\Policies\PurchaseOrderPolicy;
-use App\Policies\SupplierInvoicePolicy;
-use App\Policies\VendorPolicy;
 use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Contracts\Billing\ProrataCalculatorInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
@@ -38,6 +28,7 @@ use App\Models\Leave;
 use App\Models\Nas;
 use App\Models\Olt;
 use App\Models\OltDevice;
+use App\Models\Onu;
 use App\Models\Payment;
 use App\Models\Payroll;
 use App\Models\PurchaseOrder;
@@ -58,6 +49,8 @@ use App\Policies\EmployeeAdvancePolicy;
 use App\Policies\EmployeeDepartmentPolicy;
 use App\Policies\EmployeeLoanPolicy;
 use App\Policies\EmployeePolicy;
+use App\Policies\ExpenseCategoryPolicy;
+use App\Policies\ExpensePolicy;
 use App\Policies\InventoryItemPolicy;
 use App\Policies\InventoryMovementPolicy;
 use App\Policies\InventoryWarehousePolicy;
@@ -66,13 +59,17 @@ use App\Policies\LeavePolicy;
 use App\Policies\NasPolicy;
 use App\Policies\OltDevicePolicy;
 use App\Policies\OltPolicy;
+use App\Policies\OnuPolicy;
 use App\Policies\PaymentPolicy;
 use App\Policies\PayrollPolicy;
+use App\Policies\PurchaseOrderPolicy;
 use App\Policies\SalaryStructurePolicy;
 use App\Policies\SubscriberPolicy;
+use App\Policies\SupplierInvoicePolicy;
 use App\Policies\TenantPolicy;
 use App\Policies\TicketPolicy;
 use App\Policies\UserPolicy;
+use App\Policies\VendorPolicy;
 use App\Policies\VoucherPolicy;
 use App\Policies\WebhookSubscriptionPolicy;
 use App\Services\Billing\DunningStateMachine;
@@ -167,6 +164,7 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(Nas::class, NasPolicy::class);
         Gate::policy(Olt::class, OltPolicy::class);
         Gate::policy(OltDevice::class, OltDevicePolicy::class);
+        Gate::policy(Onu::class, OnuPolicy::class);
         Gate::policy(Subscriber::class, SubscriberPolicy::class);
         Gate::policy(Ticket::class, TicketPolicy::class);
         Gate::policy(User::class, UserPolicy::class);

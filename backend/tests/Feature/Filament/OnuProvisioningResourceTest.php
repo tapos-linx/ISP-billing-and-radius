@@ -13,9 +13,15 @@ use App\Services\Olt\OltDriverInterface;
 use App\Services\Olt\OltManagerService;
 use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Livewire\Component;
 use Tests\TestCase;
 
 /**
@@ -82,7 +88,6 @@ class OnuProvisioningResourceTest extends TestCase
                 'onu_index' => 1,
                 'vlan_id' => 10,
                 'status' => 'active',
-                'vendor' => 'huawei',
             ]);
         }
 
@@ -111,7 +116,7 @@ class OnuProvisioningResourceTest extends TestCase
         $tenantAdmin = $this->tenantAdmin();
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-test-001'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000001'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT',
@@ -141,26 +146,33 @@ class OnuProvisioningResourceTest extends TestCase
 
         $this->acting($superAdmin);
 
-        // Verify the resource has correct vendor options
-        $reflection = new \ReflectionClass(OnuResource::class);
-        $formMethod = $reflection->getMethod('form');
-        $formMethod->setAccessible(true);
-        $form = $formMethod->invoke(null);
+        $livewire = new class extends Component implements HasForms
+        {
+            use InteractsWithForms;
+        };
 
-        // Check form schema has valid vendor options
-        $schema = $form->getSchema();
-        $vendorFound = false;
-        foreach ($schema as $section) {
-            foreach ($section->getChildren() as $child) {
-                if ($child instanceof Select) {
-                    $options = $child->getOptions();
-                    $validVendors = ['bdcom', 'cdata', 'huawei', 'vsol', 'zte'];
-                    foreach ($validVendors as $vendor) {
-                        if (isset($options[$vendor])) {
-                            $vendorFound = true;
-                        }
-                    }
+        $form = OnuResource::form(Form::make($livewire));
+
+        $collectSelects = static function (array $components) use (&$collectSelects): array {
+            $selects = [];
+            foreach ($components as $component) {
+                if ($component instanceof Select) {
+                    $selects[] = $component;
                 }
+                if (method_exists($component, 'getChildComponents')) {
+                    $selects = array_merge($selects, $collectSelects($component->getChildComponents()));
+                }
+            }
+
+            return $selects;
+        };
+
+        $vendorFound = false;
+        $validVendors = ['bdcom', 'cdata', 'huawei', 'vsol', 'zte'];
+        foreach ($collectSelects($form->getComponents()) as $select) {
+            if ($select->getName() === 'vendor') {
+                $options = array_keys($select->getOptions());
+                $vendorFound = empty(array_diff($validVendors, $options)) && empty(array_diff($options, $validVendors));
             }
         }
 
@@ -175,7 +187,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->acting($superAdmin);
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-test-002'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000002'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT 2',
@@ -200,7 +212,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->acting($superAdmin);
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-test-003'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000003'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT 3',
@@ -225,7 +237,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->acting($superAdmin);
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-test-004'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000004'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT 4',
@@ -237,22 +249,22 @@ class OnuProvisioningResourceTest extends TestCase
         );
 
         $onu = Onu::firstOrCreate(
+            ['onu_id' => '00000000-0000-4000-8000-000000000104'],
             [
                 'olt_id' => $olt->olt_id,
-                'onu_id' => 'onu-test-004',
                 'tenant_id' => 1,
                 'serial_number' => 'SN-004',
                 'pon_port' => 1,
                 'onu_index' => 1,
                 'vlan_id' => 10,
                 'status' => 'active',
-                'vendor' => 'huawei',
             ]
         );
 
-        // Verify the onu vendor is one of the supported ones
+        // Verify the parent OLT vendor is one of the supported GPON drivers
         $supportedVendors = ['bdcom', 'cdata', 'huawei', 'vsol', 'zte'];
-        $this->assertContains($onu->vendor, $supportedVendors, 'ONU vendor must be a supported GPON driver');
+        $this->assertContains($olt->vendor, $supportedVendors, 'OLT vendor must be a supported GPON driver');
+        $this->assertEquals($olt->olt_id, $onu->olt_id);
     }
 
     /** @test */
@@ -264,7 +276,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->acting($superAdmin);
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-provision-test'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000005'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT Provision',
@@ -282,14 +294,13 @@ class OnuProvisioningResourceTest extends TestCase
 
         // Test provisioning via manager (dry-run)
         $onu = Onu::create([
-            'onu_id' => 'onu-provision-test',
+            'onu_id' => (string) Str::uuid(),
             'olt_id' => $olt->olt_id,
             'tenant_id' => 1,
             'serial_number' => 'SN-PROVISION-TEST',
             'pon_port' => 1,
             'onu_index' => 1,
             'vlan_id' => 10,
-            'vendor' => 'huawei',
             'status' => 'provisioning',
         ]);
 
@@ -312,7 +323,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->acting($superAdmin);
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-replacement-test'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000006'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT Replacement',
@@ -327,14 +338,13 @@ class OnuProvisioningResourceTest extends TestCase
 
         // Create existing ONU
         $onu = Onu::create([
-            'onu_id' => 'onu-replacement-test',
+            'onu_id' => (string) Str::uuid(),
             'olt_id' => $olt->olt_id,
             'tenant_id' => 1,
             'serial_number' => 'SN-OLD-DEVICE',
             'pon_port' => 1,
             'onu_index' => 2,
             'vlan_id' => 20,
-            'vendor' => 'zte',
             'status' => 'active',
         ]);
 
@@ -391,7 +401,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->acting($superAdmin);
 
         $olt = Olt::firstOrCreate(
-            ['olt_id' => 'olt-diag-test'],
+            ['olt_id' => '00000000-0000-4000-8000-000000000007'],
             [
                 'tenant_id' => 1,
                 'name' => 'Test OLT Diagnostics',
@@ -403,14 +413,13 @@ class OnuProvisioningResourceTest extends TestCase
         );
 
         $onu = Onu::create([
-            'onu_id' => 'onu-diag-test',
+            'onu_id' => (string) Str::uuid(),
             'olt_id' => $olt->olt_id,
             'tenant_id' => 1,
             'serial_number' => 'SN-DIAG-TEST',
             'pon_port' => 1,
             'onu_index' => 1,
             'vlan_id' => 10,
-            'vendor' => 'vsol',
             'status' => 'active',
         ]);
 

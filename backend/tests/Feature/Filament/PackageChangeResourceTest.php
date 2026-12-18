@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Filament;
 
+use App\Filament\Resources\PackageChangeResource;
 use App\Models\PackageChange;
 use App\Models\Subscriber;
 use App\Models\Tariff;
@@ -80,13 +81,13 @@ class PackageChangeResourceTest extends TestCase
             [
                 'name' => 'Tenant Admin P0-08',
                 'password' => bcrypt('password'),
-                'tenant_id' => 2,
+                'tenant_id' => $tenantId ?? 2,
                 'role' => RbacService::ROLE_TENANT_ADMIN,
                 'status' => 'active',
             ]
         );
 
-        if ((int) $user->tenant_id !== $tenantId) {
+        if ($tenantId !== null && (int) $user->tenant_id !== $tenantId) {
             $user->forceFill(['tenant_id' => $tenantId])->save();
             $user->refresh();
         }
@@ -97,29 +98,30 @@ class PackageChangeResourceTest extends TestCase
     public function test_policies_are_registered(): void
     {
         $this->acting($this->superAdmin());
+        $record = new PackageChange;
 
         $this->assertTrue(PackageChangeResource::canViewAny(), 'SuperAdmin can viewAny');
         $this->assertTrue(PackageChangeResource::canCreate(), 'SuperAdmin can create');
-        $this->assertTrue(PackageChangeResource::canEdit(null), 'SuperAdmin can edit');
-        $this->assertTrue(PackageChangeResource::canDelete(null), 'SuperAdmin can delete');
+        $this->assertTrue(PackageChangeResource::canEdit($record), 'SuperAdmin can edit');
+        $this->assertTrue(PackageChangeResource::canDelete($record), 'SuperAdmin can delete');
         $this->assertTrue(PackageChangeResource::canDeleteAny(), 'SuperAdmin can deleteAny');
     }
 
     public function test_tenant_admin_cannot_access_resource(): void
     {
         $this->acting($this->tenantAdmin());
+        $record = new PackageChange;
 
         $this->assertFalse(PackageChangeResource::canViewAny(), 'TenantAdmin cannot viewAny');
         $this->assertFalse(PackageChangeResource::canCreate(), 'TenantAdmin cannot create');
-        $this->assertFalse(PackageChangeResource::canEdit(null), 'TenantAdmin cannot edit');
-        $this->assertFalse(PackageChangeResource::canDelete(null), 'TenantAdmin cannot delete');
+        $this->assertFalse(PackageChangeResource::canEdit($record), 'TenantAdmin cannot edit');
+        $this->assertFalse(PackageChangeResource::canDelete($record), 'TenantAdmin cannot delete');
         $this->assertFalse(PackageChangeResource::canDeleteAny(), 'TenantAdmin cannot deleteAny');
     }
 
     public function test_package_change_record_is_tenant_scoped(): void
     {
         $superAdmin = $this->superAdmin();
-        $tenantAdmin = $this->tenantAdmin();
 
         $tenant1 = Tenant::firstOrCreate(
             ['slug' => 'sbnetworks-p008'],
@@ -129,6 +131,7 @@ class PackageChangeResourceTest extends TestCase
             ['slug' => 'demoisp-p008'],
             ['name' => 'Demo ISP P0-08', 'type' => 'residential', 'status' => 'active']
         );
+        $tenantAdmin = $this->tenantAdmin((int) $tenant2->id);
 
         $this->acting($superAdmin);
         $this->tenantContext->setTenantId($tenant1->id);
@@ -164,14 +167,14 @@ class PackageChangeResourceTest extends TestCase
     {
         $this->acting($this->superAdmin());
 
-        Tariff::firstOrCreate(
-            ['tariff_id' => 101],
-            ['tenant_id' => 1, 'name' => 'Plan 10M Basic', 'rate_limit' => '10M/10M', 'price_bdt' => 500.00, 'validity_days' => 30]
+        $oldTariff = Tariff::firstOrCreate(
+            ['tenant_id' => 1, 'name' => 'Plan 10M Basic P0-08'],
+            ['rate_limit' => '10M/10M', 'price_bdt' => 500.00, 'validity_days' => 30]
         );
 
-        Tariff::firstOrCreate(
-            ['tariff_id' => 102],
-            ['tenant_id' => 1, 'name' => 'Plan 20M Ultra', 'rate_limit' => '20M/20M', 'price_bdt' => 1000.00, 'validity_days' => 30]
+        $newTariff = Tariff::firstOrCreate(
+            ['tenant_id' => 1, 'name' => 'Plan 20M Ultra P0-08'],
+            ['rate_limit' => '20M/20M', 'price_bdt' => 1000.00, 'validity_days' => 30]
         );
 
         $tenant = Tenant::firstOrCreate(
@@ -182,7 +185,7 @@ class PackageChangeResourceTest extends TestCase
         $subscriber = Subscriber::withoutGlobalScopes()->create([
             'subscriber_id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
-            'tariff_id' => 101,
+            'tariff_id' => $oldTariff->tariff_id,
             'username' => 'sub_prorata_p008',
             'bandwidth_profile' => '10M/10M',
             'status' => 'active',
@@ -191,7 +194,7 @@ class PackageChangeResourceTest extends TestCase
         ]);
 
         $planChangeService = app(PlanChangeService::class);
-        $calc = $planChangeService->calculateProRata($subscriber, Tariff::find(102));
+        $calc = $planChangeService->calculateProRata($subscriber, $newTariff);
 
         $this->assertArrayHasKey('subscriber_id', $calc);
         $this->assertArrayHasKey('current_tariff', $calc);

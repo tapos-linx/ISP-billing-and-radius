@@ -9,10 +9,17 @@ use App\Models\Olt;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Livewire\Component;
 use Tests\TestCase;
 
 /**
@@ -174,38 +181,47 @@ class OltResourceTest extends TestCase
     /** @test */
     public function sensitive_fields_use_password_masking(): void
     {
-        $reflection = new \ReflectionClass(OltResource::class);
-        $formMethod = $reflection->getMethod('form');
-        $formMethod->setAccessible(true);
-        $form = $formMethod->invoke(null);
+        $livewire = new class extends Component implements HasForms
+        {
+            use InteractsWithForms;
+        };
 
-        $schema = $form->getSchema();
-        $statePaths = [];
-        foreach ($schema as $section) {
-            foreach ($section->getChildren() as $child) {
-                if ($child instanceof TextInput) {
-                    $statePaths[] = $child->getStatePath();
+        $form = OltResource::form(Form::make($livewire));
+
+        $collectInputs = static function (array $components) use (&$collectInputs): array {
+            $inputs = [];
+            foreach ($components as $component) {
+                if ($component instanceof TextInput) {
+                    $inputs[$component->getName()] = $component;
+                }
+                if (method_exists($component, 'getChildComponents')) {
+                    $inputs = array_merge($inputs, $collectInputs($component->getChildComponents()));
                 }
             }
-        }
 
-        $this->assertContains('snmp_community', $statePaths, 'snmp_community field must exist in the form');
-        $this->assertContains('auth_secret', $statePaths, 'auth_secret field must exist in the form');
+            return $inputs;
+        };
+
+        $inputs = $collectInputs($form->getComponents());
+
+        $this->assertArrayHasKey('snmp_community', $inputs, 'snmp_community field must exist in the form');
+        $this->assertTrue($inputs['snmp_community']->isPassword(), 'snmp_community must use password masking');
+        $this->assertArrayHasKey('auth_secret', $inputs, 'auth_secret field must exist in the form');
+        $this->assertTrue($inputs['auth_secret']->isPassword(), 'auth_secret must use password masking');
     }
 
     /** @test */
     public function sensitive_fields_never_exposed_in_table_columns(): void
     {
-        $reflection = new \ReflectionClass(OltResource::class);
-        $tableMethod = $reflection->getMethod('table');
-        $tableMethod->setAccessible(true);
-        $table = $tableMethod->invoke(null);
+        $livewire = new class extends Component implements HasForms, HasTable
+        {
+            use InteractsWithForms;
+            use InteractsWithTable;
+        };
 
-        $columns = $table->getColumns();
-        $columnNames = [];
-        foreach ($columns as $column) {
-            $columnNames[] = $column->getStatePath() ?? $column->getName();
-        }
+        $table = OltResource::table(Table::make($livewire));
+
+        $columnNames = array_keys($table->getColumns());
 
         $this->assertNotContains('snmp_community', $columnNames, 'snmp_community must not appear in table columns');
         $this->assertNotContains('auth_secret', $columnNames, 'auth_secret must not appear in table columns');

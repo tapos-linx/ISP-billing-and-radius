@@ -98,11 +98,12 @@ class Customer360ResourceTest extends TestCase
     public function test_policies_are_registered(): void
     {
         $this->acting($this->superAdmin());
+        $subscriber = new Subscriber;
 
         $this->assertTrue(Customer360Resource::canViewAny(), 'SuperAdmin can viewAny');
         $this->assertTrue(Customer360Resource::canCreate(), 'SuperAdmin can create');
-        $this->assertFalse(Customer360Resource::canEdit(null), 'SuperAdmin cannot edit (read-only dashboard)');
-        $this->assertFalse(Customer360Resource::canDelete(null), 'SuperAdmin cannot delete (read-only dashboard)');
+        $this->assertFalse(Customer360Resource::canEdit($subscriber), 'SuperAdmin cannot edit (read-only dashboard)');
+        $this->assertFalse(Customer360Resource::canDelete($subscriber), 'SuperAdmin cannot delete (read-only dashboard)');
         $this->assertFalse(Customer360Resource::canDeleteAny(), 'SuperAdmin cannot deleteAny (read-only dashboard)');
     }
 
@@ -117,7 +118,9 @@ class Customer360ResourceTest extends TestCase
     public function test_list_customer_360_exposes_nine_quick_actions(): void
     {
         $page = new ListCustomer360;
-        $actions = $page->getTableActions();
+        $method = new \ReflectionMethod($page, 'getTableActions');
+        $method->setAccessible(true);
+        $actions = $method->invoke($page);
 
         $this->assertCount(9, $actions, 'Customer 360 must expose exactly 9 quick actions');
 
@@ -151,14 +154,14 @@ class Customer360ResourceTest extends TestCase
     {
         $this->acting($this->superAdmin());
 
-        Tariff::firstOrCreate(
-            ['tariff_id' => 201],
-            ['tenant_id' => 1, 'name' => 'Plan 10M Basic', 'rate_limit' => '10M/10M', 'price_bdt' => 500.00, 'validity_days' => 30]
+        $oldTariff = Tariff::firstOrCreate(
+            ['tenant_id' => 1, 'name' => 'Plan 10M Basic P0-13'],
+            ['rate_limit' => '10M/10M', 'price_bdt' => 500.00, 'validity_days' => 30]
         );
 
-        Tariff::firstOrCreate(
-            ['tariff_id' => 202],
-            ['tenant_id' => 1, 'name' => 'Plan 20M Ultra', 'rate_limit' => '20M/20M', 'price_bdt' => 1000.00, 'validity_days' => 30]
+        $newTariff = Tariff::firstOrCreate(
+            ['tenant_id' => 1, 'name' => 'Plan 20M Ultra P0-13'],
+            ['rate_limit' => '20M/20M', 'price_bdt' => 1000.00, 'validity_days' => 30]
         );
 
         $tenant = Tenant::firstOrCreate(
@@ -169,7 +172,7 @@ class Customer360ResourceTest extends TestCase
         $subscriber = Subscriber::withoutGlobalScopes()->create([
             'subscriber_id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
-            'tariff_id' => 201,
+            'tariff_id' => $oldTariff->tariff_id,
             'username' => 'sub_360_p013',
             'bandwidth_profile' => '10M/10M',
             'status' => 'active',
@@ -178,7 +181,7 @@ class Customer360ResourceTest extends TestCase
         ]);
 
         $planChangeService = app(PlanChangeService::class);
-        $calc = $planChangeService->calculateProRata($subscriber, Tariff::find(202));
+        $calc = $planChangeService->calculateProRata($subscriber, $newTariff);
 
         $this->assertArrayHasKey('subscriber_id', $calc);
         $this->assertArrayHasKey('current_tariff', $calc);
