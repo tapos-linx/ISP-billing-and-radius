@@ -880,7 +880,7 @@ class GeographicHierarchyController extends Controller
         }
 
         $data = $request->validate([
-            'move_id' => ['required', 'string', 'exists:subscriber_move_history,move_id'],
+            'move_id' => ['required', 'integer', 'exists:subscriber_move_history,move_id'],
         ]);
 
         $move = SubscriberMoveHistory::find($data['move_id']);
