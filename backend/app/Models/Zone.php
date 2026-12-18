@@ -95,8 +95,7 @@ class Zone extends Model
     public function distributionBoxes(): HasManyThrough
     {
         return $this->hasManyThrough(DistributionBox::class, Branch::class, 'zone_id', 'branch_id', 'zone_id', 'branch_id')
-            ->join('subzones', 'branches.subzone_id', '=', 'subzones.subzone_id')
-            ->join('branches', 'distribution_boxes.branch_id', '=', 'branches.branch_id');
+            ->join('subzones', 'branches.subzone_id', '=', 'subzones.subzone_id');
     }
 
     public function getActiveSubzonesCountAttribute(): int
