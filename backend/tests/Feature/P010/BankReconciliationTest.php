@@ -76,7 +76,7 @@ class BankReconciliationTest extends TestCase
         ]);
 
         // 2. Ingest Bank Statement feed via FinOps endpoint (standard CSV format)
-        $stmtResp = $this->postJson('/api/bank-statements', [
+        $stmtResp = $this->postJson('/api/v1/finops/bank-statements', [
             'tenant_id' => 1,
             'bank_name' => 'BRAC Bank Limited',
             'account_number' => '15012034980001',
@@ -148,7 +148,7 @@ class BankReconciliationTest extends TestCase
 
         // Import via FinOps endpoint with different line formats
         // Standard CSV format: amount_bdt, reference_number, description, date
-        $stmtResp = $this->postJson('/api/bank-statements', [
+        $stmtResp = $this->postJson('/api/v1/finops/bank-statements', [
             'tenant_id' => 1,
             'bank_name' => 'BRAC Bank Limited',
             'account_number' => '15012034980001',
@@ -215,7 +215,7 @@ class BankReconciliationTest extends TestCase
         ]);
 
         // 2. Import a bank statement line
-        $stmtResp = $this->postJson('/api/bank-statements', [
+        $stmtResp = $this->postJson('/api/v1/finops/bank-statements', [
             'tenant_id' => 1,
             'bank_name' => 'BRAC Bank Limited',
             'account_number' => '15012034980001',
@@ -241,7 +241,7 @@ class BankReconciliationTest extends TestCase
         $this->assertNotNull($line, 'A pending bank statement line should exist after import');
 
         // 4. Perform manual match via API
-        $manualResp = $this->postJson('/api/reconciliation/manual-match', [
+        $manualResp = $this->postJson('/api/v1/reconciliation/manual-match', [
             'line_id' => $line->line_id,
             'invoice_id' => $invoice->invoice_id,
         ]);
@@ -275,7 +275,7 @@ class BankReconciliationTest extends TestCase
         ]);
 
         // 2. Check that the reference number exists
-        $resp = $this->postJson('/api/reconciliation/check-duplicates', [
+        $resp = $this->postJson('/api/v1/reconciliation/check-duplicates', [
             'reference_numbers' => [
                 'DUPE-TEST-'.Str::random(8), // new, should be available
                 $line->reference_number, // existing, should be duplicate
@@ -326,7 +326,7 @@ class BankReconciliationTest extends TestCase
         ]);
 
         // 2. Import a bank statement with a matching line
-        $stmtResp = $this->postJson('/api/bank-statements', [
+        $stmtResp = $this->postJson('/api/v1/finops/bank-statements', [
             'tenant_id' => 1,
             'bank_name' => 'BRAC Bank Limited',
             'account_number' => '15012034980001',
@@ -344,7 +344,7 @@ class BankReconciliationTest extends TestCase
         $stmtId = $stmtResp->json('data.statement_id');
 
         // 3. Auto-reconcile the statement
-        $arResp = $this->postJson("/api/bank-statements/{$stmtId}/auto-reconcile");
+        $arResp = $this->postJson("/api/v1/finops/bank-statements/{$stmtId}/auto-reconcile");
         $arResp->assertStatus(200);
 
         $data = $arResp->json('data');
@@ -451,7 +451,7 @@ class BankReconciliationTest extends TestCase
         foreach ($gateways as $case) {
             $csvContent = $this->buildCsvContent($case['format']);
 
-            $resp = $this->postJson('/api/reconciliation/import-csv', [
+            $resp = $this->postJson('/api/v1/reconciliation/import-csv', [
                 'gateway' => $case['gateway'],
                 'tenant_id' => 1,
                 'csv_file' => UploadedFile::fake()->create('statement.csv', 1)->withContent($csvContent),
@@ -483,7 +483,7 @@ class BankReconciliationTest extends TestCase
         $csvContent = "date,reference_number,amount_bdt,description\n"
             .Carbon::now()->format('Y-m-d').",{$ref},500.00,Duplicate transaction\n";
 
-        $resp = $this->postJson('/api/reconciliation/import-csv', [
+        $resp = $this->postJson('/api/v1/reconciliation/import-csv', [
             'gateway' => 'bank_transfer',
             'tenant_id' => 1,
             'csv_file' => UploadedFile::fake()->create('statement.csv', 1)->withContent($csvContent),
@@ -511,7 +511,7 @@ class BankReconciliationTest extends TestCase
             'match_status' => 'pending',
         ]);
 
-        $resp = $this->postJson('/api/reconciliation/check-duplicates', [
+        $resp = $this->postJson('/api/v1/reconciliation/check-duplicates', [
             'reference_numbers' => [
                 $existingRef,
                 'NEW-REF-'.Str::random(8),
