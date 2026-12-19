@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-19
 
+- **Part 10 Isolated Lab Benchmark (`PASS`, `[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`)** — Ran `scripts/performance/01_part10_lab_benchmark.sh` (`c4da6a0c`) read-only against `e2e_live_user`: **`20/20` `Access-Accept` (`0` drops)**, `min=1300.57ms`, `avg=1395.62ms`, `p50=1456.43ms`, `p95=1498.39ms`, `p99=1498.56ms`, `max=1498.56ms` *(includes `docker exec` overhead)*. Isolated PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.443`, `58.50 MB`, wall `3010ms`, `exit=0`. Temp password file deleted (`TEMP_PW_DELETED=OK`).
+- **`c4da6a0c`** — `feat(perf): add Category A Part 10 isolated lab benchmark harness (RADIUS P50/P95/P99 + webhook/dunning PHPUnit)`
+- **`1a68ad05`** — `docs(audit,gui): record citus_master 4/4/4 tenant_rls policies, isp_app proof, and 66/4/4/4 restore drill`
 - **`citus_master` Fail-Closed `tenant_rls` Policies (`4/4/4`) + Drill Re-Verified** — Applied fail-closed `tenant_rls` (`FOR ALL`, `USING` + `WITH CHECK` via `nullif(current_setting('app.current_tenant_id', true), '') IS NOT NULL`) to `olts`, `onus`, and `tickets` on `citus_master` (matching `dunning_events`). Verified `pg_policies=4, rls_enabled=4, rls_forced=4`, `ROLLBACK` proof under `isp_app` (`unset -> 0`, `tenant_1 -> 1 each, 0 leaks`), and restore drill parity **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`** (`102233` bytes).
 - **`cb83512c`** — `feat(backup),docs(audit,gui): add isolated restore drill (66 tables/1 policy/4 RLS), refresh DATABASE_CHANGELOG and RBAC_MATRIX`
 - **`0a709408`** — `style(migrations),docs(audit): format 2 RLS migrations with Pint and close P0-9 (677/677 on PHP 8.3.38)`

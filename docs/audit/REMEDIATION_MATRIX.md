@@ -4,7 +4,7 @@
 **Branch:** `feat/enterprise-gui-completion`  
 **Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`  
 **Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Current Checkpoint SHA:** `cb83512c` (+ `citus_master` 4/4/4 RLS policies & docs commit)  
+**Current Checkpoint SHA:** `c4da6a0c` (+ Part 10 benchmark docs commit)  
 **Release Verdict:** **NO-GO (BLOCKED)**
 
 > Allowed status classifications: `[IMPLEMENTED & TESTED]`, `[PARTIAL]`, `[BLOCKED]`, `[NOT VERIFIED]`, `[NOT RUN]`.
@@ -24,7 +24,7 @@
 | **P0-7** | Demo/staging Compose missing `REPLICATION_PASSWORD` | **`[IMPLEMENTED & TESTED]`** | Verified read-only: `compose.demo.yml` (L25, L62), `compose.prod.yml` (L27, L64), and `infra/docker-compose.yml` (L93, L125) all enforce fail-closed `REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}` (zero hardcoded defaults). |
 | **P0-8** | PHPStan Level 8 had 290 reported errors | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` run: `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` -> **`[OK] No errors`** (zero rules weakened). |
 | **P0-9** | Full Feature suite timed out | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` full PHPUnit suite on **`PHP 8.3.38`** (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `0` timeouts, `62` deprecations** (`01:39.800`, `171.00 MB`, `/tmp/phpunit_full_php83_billing_td.log`). Host `PHP 8.5.4` (no `ext-bcmath`): `675/677` (`2` `bcsub()` failures only). `PHPStan L8`: `0` errors. `Pint --test`: **`passed`** (after formatting `2026_12_19_000003`/`000004`). |
-| **P0-10** | Independent ECC code/security reviews & scanners incomplete | **`[IMPLEMENTED & TESTED]`** (`4/4` scanners, Part 16 `docs/audit/`, & restore drill) | `ShellCheck -S error`: **`0` errors (`26/26` `.sh`)**; `bash -n`: **`26/26 PASS`**; `Semgrep (p/php)`: **`0` findings**; `Gitleaks`: **`114 -> 8`**; `Trivy`: `ai_agent/backend: 0`, `mobile: 45 -> 39`. Re-verified restore drill: **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**. |
+| **P0-10** | Independent ECC code/security reviews & scanners incomplete | **`[IMPLEMENTED & TESTED]`** (`4/4` scanners, Part 16 `docs/audit/`, restore drill & Part 10 lab benchmark) | `ShellCheck -S error`: **`0` errors (`27/27` `.sh`)**; `bash -n`: **`27/27 PASS`**; `Semgrep (p/php)`: **`0` findings**; `Gitleaks`: **`114 -> 8`**; `Trivy`: `ai_agent/backend: 0`, `mobile: 45 -> 39`. Restore drill: **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**. Part 10 lab benchmark (`[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`): **`20/20` `Access-Accept` (`0` drops; `p50=1456.43ms, p95=1498.39ms, p99=1498.56ms` incl. `docker exec`)**, PHPUnit **`12/12` (`29` assertions, `00:02.443`, wall `3010ms`)**. |
 | **P0-11** | Previously exposed API credentials in git history | **`[BLOCKED]`** | `MIKROTIK_INTEGRATION.md` lines 28, 32 (`<RADIUS_SECRET>`) and 90 (`<PLACEHOLDER>`) sanitized (`3690e51b`, `a95e0eb5`). Historical commits `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` still require manual provider-console credential rotation. |
 
 ---

@@ -346,5 +346,18 @@
 | **PHPStan Level 8** | `billing-t-d` (`phpstan.neon` `phpVersion: 80300`) | **`[PASS]` `[OK] No errors`** | live stdout |
 | **Laravel Pint (`--test`)** | `billing-t-d` | **`[PASS]` `{"tool":"pint","result":"passed"}`** (after formatting `2026_12_19_000003` & `2026_12_19_000004`) | live stdout |
 
-**Release Verdict:** **`NO-GO (BLOCKED)`** (pending `P0-11`, `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and Part 10 benchmarks).
+**Release Verdict:** **`NO-GO (BLOCKED)`** (pending `P0-11`, `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and CoA/observability gates).
+
+---
+
+## Part 10 Isolated Lab Benchmark (`2026-12-19`, `[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`)
+
+Script: `scripts/performance/01_part10_lab_benchmark.sh` (`c4da6a0c`) | Log: `/tmp/part10_benchmark_20261219_175640.log` (`exit=0`)
+
+| Probe | Target / Config | Result | Metrics |
+|---|---|---|---|
+| **RADIUS Access-Accept Latency (read-only)** | `freeradius_aaa` (`127.0.0.1:1812`, `e2e_live_user`, `20` samples via `/opt/bin/radclient` stdin) | **`[PASS]` `20/20` `Access-Accept` (`0` drops)** | `min=1300.57ms`, `avg=1395.62ms`, `p50=1456.43ms`, `p95=1498.39ms`, `p99=1498.56ms`, `max=1498.56ms` *(includes per-sample `docker exec` + shell overhead; install host `radclient` to isolate raw UDP auth latency)* |
+| **MFS Webhook Idempotency & Dunning/Reconnect Timing** | `WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest` (`PHP 8.3.38`, `isp_test_citus` / `isp_test_redis`) | **`[PASS]` `12 / 12 (100%)`, `29` assertions** | PHPUnit time: `00:02.443`, memory: `58.50 MB`, wall clock: `3010ms` (`exit=0`) |
+
+Temp `0600` password file deleted on `EXIT` (`TEMP_PW_DELETED=OK`); zero secrets printed or committed.
 7. **Create `PromotionServiceTest.php`** (P0-10) — ~12 tests

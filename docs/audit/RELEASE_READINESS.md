@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `cb83512c` (+ `citus_master` 4/4/4 RLS policies & docs commit)  
+**Checkpoint SHA:** `c4da6a0c` (+ Part 10 benchmark docs commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -40,9 +40,13 @@
 
 ## Summary Count
 
-- **`[IMPLEMENTED & TESTED]`:** `14` / `22` (`P0-6` & `P0-9` closed!)
+- **`[IMPLEMENTED & TESTED]`:** `14` / `22` (`P0-6`, `P0-9`, `4/4/4` RLS, restore drill & Part 10 lab baseline verified)
 - **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#21`)
 - **`[BLOCKED]`:** `5` / `22` (`#3`, `#6`, `#13`, `#22` + `#20` offline window)
-- **`[NOT RUN]`:** `0` / `22` (Part 10 load benchmarks remain separate)
+- **`[NOT RUN]`:** `0` / `22` (raw host-UDP RADIUS latency without `docker exec` & CoA/observability gates remain open)
 
-**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and Part 10 benchmarks before re-evaluating release readiness.
+**Part 10 Isolated Lab Benchmark (`[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`, `/tmp/part10_benchmark_20261219_175640.log`):**
+- RADIUS (`e2e_live_user`, `20` samples via `docker exec` + `/opt/bin/radclient`): **`20/20` `Access-Accept` (`0` drops)**, `min=1300.57ms`, `avg=1395.62ms`, `p50=1456.43ms`, `p95=1498.39ms`, `p99=1498.56ms`, `max=1498.56ms` *(includes per-sample `docker exec` overhead)*.
+- PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.443`, `58.50 MB`, wall clock `3010ms`.
+
+**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and CoA/observability gates before re-evaluating release readiness.
