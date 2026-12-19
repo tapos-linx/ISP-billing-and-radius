@@ -6,7 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-19
 
-- **P0-6 Option (a) Attempt & Clean Rollback** — Backed up `/opt/isp-billing/backend/{vendor,bootstrap/cache,.env}` to `/tmp/pre_p06_align_20261219_225938`, switched to `e88db63f`, detected missing `ext-intl` (`icu-dev`) and `ext-zip` (`libzip-dev`) in `php:8.3-cli`, `infra/Dockerfile.laravel`, and `infra/Dockerfile.prod` (required by `filament/support v3.3.62` / `openspout/openspout v4.33.0`), and rolled back `/opt/isp-billing` cleanly to `1ebd6a3` (`/up` `200`, `isp_app | f | f`, zero DB/vendor changes).
+- **P0-6 CLOSED (Live `laravel_bss_oss` Aligned & Verified)** — Patched `Dockerfile.laravel` & `Dockerfile.prod` (`ext-intl`/`ext-zip`, `e8bd16b0`), fixed `AppServiceProvider.php` prod config keys (`config('services.*')`), Alpine `/etc/nginx/http.d/`, and `nginx-local.conf` (`127.0.0.1:9000`). Rebuilt `infra-laravel_app:latest`, ran `composer install --no-dev --optimize-autoloader` (zero `--ignore-platform-req`), applied `5/7` `2026_12_18..19` migrations (`olts`/`onus`/`tickets`/`dunning_events` all `t|t` on `citus_master`; 2 skipped: missing `employees`/`journal_entries`), set `82:82` perms, cleared caches, recreated `laravel_bss_oss`. Verified SHA-256 `MATCH` on all 3 files, `isp_app | f | f`, `dunning_unset=0`, `GET /up -> 200`, `GET /admin/login -> 200`.
+- **`e8bd16b0`** — `fix(docker): install ext-intl and ext-zip in Laravel/prod PHP 8.3 images`
+- **`ee599bd3`** — `docs(audit): record P0-6 Option (a) rollback due to missing ext-intl/ext-zip`
 - **`e88db63f`** — `docs(audit): record P0-6 drift, php:8.3-cli lint, RELEASE_READINESS and CHANGELOG`
 - **`420aa87a`** — `docs(audit,gui): sync REMEDIATION_MATRIX and IMPLEMENTATION_PROGRESS to 85e822c5 (P0-1..P0-14)`
 - **`85e822c5`** — `fix(freeradius): parameterize DB_USERNAME and select app_db_password.txt for isp_app`

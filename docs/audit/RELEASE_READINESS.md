@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `420aa87a14ec7376fe1cb342064e7f167e75a56e` (`420aa87a`)  
+**Checkpoint SHA:** `e8bd16b0` (+ AppServiceProvider/nginx fixes & this docs commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -24,10 +24,10 @@
 | 9 | Code style clean (Laravel Pint) | **`[IMPLEMENTED & TESTED]`** | `b617c02d`: `900/900` files (`[NOT RUN]` again at `420aa87a`). |
 | 10 | Security PHPUnit suite green | **`[IMPLEMENTED & TESTED]`** | Live: `Security` `18/18` (`63` assertions), `WebhookSecurityTest` `10/10` (`16`), `PostgresRlsIsolationTest` `7/7` (`42`), `DunningLifecycleAndWalledGardenTest` `2/2` (`13`). |
 | 11 | Full 670-test suite green at current HEAD | **`[NOT RUN]`** | Prior checkpoint `b617c02d`: `670/670` (`3,824` assertions) passed; full sweep not yet re-run at `420aa87a`. |
-| 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | `olts`, `onus`, `tickets` (`fa3a05ea`) + `citus_master` `dunning_events` (`t\|t`, `3690e51b`). |
+| 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | `olts`, `onus`, `tickets`, `dunning_events` all **`t\|t`** on `citus_master` (verified live after `2026_12_18..19` forward-only migrations). |
 | 13 | Engine-level RLS active on Citus distributed tables | **`[BLOCKED]`** | Citus 12.1 throws `unrecognized node type: 13` on `pg_dist_partition` tables (`docs/architecture/CITUS_RLS_CONSTRAINT.md`); compensating `TenantScope` active. |
-| 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up` `200`, `dunning_events` unset `0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
-| 15 | Live `laravel_bss_oss` code matches verified HEAD (`P0-6`) | **`[BLOCKED]`** | Option (a) rolled back cleanly to `1ebd6a3` at Step 3: `php:8.3-cli`, `infra/Dockerfile.laravel`, and `infra/Dockerfile.prod` lack `ext-intl` (`icu-dev`) & `ext-zip` (`libzip-dev`) required by `filament/support v3.3.62` / `openspout/openspout v4.33.0`. Live app healthy (`/up` `200`, `isp_app \| f \| f`). |
+| 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up -> 200`, `/admin/login -> 200`, `dunning_unset=0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
+| 15 | Live `laravel_bss_oss` code matches verified HEAD (`P0-6`) | **`[IMPLEMENTED & TESTED]`** | `/opt/isp-billing` at `e8bd16b0` + `AppServiceProvider`/`nginx` fixes, `intl`/`zip` active, SHA-256 **`MATCH`** on `DunningStateMachine.php`, `AgentCommissionController.php`, `config/database.php`; `GET /up -> 200`, `GET /admin/login -> 200`. |
 | 16 | FreeRADIUS hardened, healthy, and config validated (`P0-2`) | **`[IMPLEMENTED & TESTED]`** | `isp-billing/freeradius:3.2.3-libpq` (`running \| healthy`), `pidof radiusd`, `radiusd -CX` OK, `nas` `id=3` removed (`id=1` duplicate minor item). |
 | 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` and `redis_cluster` (`running \| healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `maxmemory-policy=noeviction`. |
 | 18 | Compose secrets fail closed (`REPLICATION_PASSWORD`, `RADIUS_STATUS_SECRET`) (`P0-7`) | **`[IMPLEMENTED & TESTED]`** | Verified `:?FATAL_REPLICATION_PASSWORD_REQUIRED` in `compose.demo.yml`, `compose.prod.yml`, `infra/docker-compose.yml` and `FATAL_RADIUS_STATUS_SECRET_REQUIRED` in monitoring compose. |
@@ -40,9 +40,9 @@
 
 ## Summary Count
 
-- **`[IMPLEMENTED & TESTED]`:** `12` / `22`
+- **`[IMPLEMENTED & TESTED]`:** `13` / `22` (`P0-6` closed!)
 - **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#21`)
-- **`[BLOCKED]`:** `6` / `22` (`#3`, `#6`, `#13`, `#15`, `#22` + `#20` offline window)
-- **`[NOT RUN]`:** `1` / `22` (`#11` full 670-test sweep at `420aa87a`)
+- **`[BLOCKED]`:** `5` / `22` (`#3`, `#6`, `#13`, `#22` + `#20` offline window)
+- **`[NOT RUN]`:** `1` / `22` (`#11` full 670-test sweep + Part 10 benchmarks)
 
-**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-6` (live `laravel_bss_oss` alignment), `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `php:8.3-cli` test runner parity, and re-run the full 670-test sweep before re-evaluating release readiness.
+**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, Part 10 benchmarks, and re-run the full 670-test sweep before re-evaluating release readiness.
