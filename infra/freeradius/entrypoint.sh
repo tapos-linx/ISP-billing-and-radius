@@ -6,6 +6,7 @@ set -e
 # substitute the values directly into the config files at container startup.
 SECRETS_DIR="/run/secrets"
 RADIUS_SECRET=""
+DB_USERNAME="${DB_USERNAME:-isp_admin}"
 DB_PASSWORD=""
 
 if [ -f "${SECRETS_DIR}/radius_secret.txt" ]; then
@@ -13,7 +14,9 @@ if [ -f "${SECRETS_DIR}/radius_secret.txt" ]; then
 elif [ -f "${SECRETS_DIR}/radius_secret" ]; then
     RADIUS_SECRET=$(cat "${SECRETS_DIR}/radius_secret" | tr -d '\r\n')
 fi
-if [ -f "${SECRETS_DIR}/db_password.txt" ]; then
+if [ "${DB_USERNAME}" = "isp_app" ] && [ -f "${SECRETS_DIR}/app_db_password.txt" ]; then
+    DB_PASSWORD=$(cat "${SECRETS_DIR}/app_db_password.txt" | tr -d '\r\n')
+elif [ -f "${SECRETS_DIR}/db_password.txt" ]; then
     DB_PASSWORD=$(cat "${SECRETS_DIR}/db_password.txt" | tr -d '\r\n')
 elif [ -f "${SECRETS_DIR}/db_password" ]; then
     DB_PASSWORD=$(cat "${SECRETS_DIR}/db_password" | tr -d '\r\n')
@@ -25,7 +28,7 @@ fi
 RADDB_DIR="/opt/etc/raddb"
 
 sed "s|\${ENV:RADIUS_SECRET}|${RADIUS_SECRET}|g" /tmp/custom_raddb/clients.conf > "${RADDB_DIR}/clients.conf"
-sed "s|\${ENV:DB_PASSWORD}|${DB_PASSWORD}|g" /tmp/custom_raddb/sql.conf > "${RADDB_DIR}/mods-enabled/sql"
+sed -e "s|\${ENV:DB_USERNAME}|${DB_USERNAME}|g" -e "s|\${ENV:DB_PASSWORD}|${DB_PASSWORD}|g" /tmp/custom_raddb/sql.conf > "${RADDB_DIR}/mods-enabled/sql"
 cp /tmp/custom_raddb/radiusd.conf "${RADDB_DIR}/radiusd.conf"
 if [ -f "/tmp/custom_raddb/queries.conf" ]; then
     mkdir -p "${RADDB_DIR}/mods-config/sql/main/postgresql"
