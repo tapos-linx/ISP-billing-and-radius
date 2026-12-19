@@ -139,8 +139,10 @@ final class AppServiceProvider extends ServiceProvider
         if (app()->environment('production')) {
             $required = [
                 'APP_KEY' => config('app.key'),
-                'RADIUS_SECRET' => config('radius.secret'),
-                'MFS_WEBHOOK_HMAC_KEY' => config('mfs_webhook.hmac_key'),
+                'RADIUS_SECRET' => config('services.radius.secret'),
+                'MFS_WEBHOOK_HMAC_KEY' => config('services.bkash.webhook_secret')
+                    ?: config('services.nagad.webhook_secret')
+                    ?: config('services.sslcommerz.webhook_secret'),
             ];
             $missing = array_filter(
                 $required,
