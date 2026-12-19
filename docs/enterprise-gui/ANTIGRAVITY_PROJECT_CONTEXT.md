@@ -1,62 +1,73 @@
 # Antigravity Project Context — ISP Billing & RADIUS
 
-**Last Updated (UTC):** 2026-12-19  
+**Last Updated (UTC):** 2026-12-20  
 **Branch:** `feat/enterprise-gui-completion`  
 **Verified Base SHA (before Antigravity commits):** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Latest Verified Checkpoint SHA:** `b617c02df92d9657f88d52bc48e1bfb41ee91215` (+ audit docs commit; pushed to `origin/feat/enterprise-gui-completion` with user Category B approval)  
+**Latest Verified Checkpoint SHA:** `67481771b26d684d4c8a10aa0fb4b005fabf446a` (`67481771`) (+ this docs commit; synced with `origin/feat/enterprise-gui-completion`)  
 **Baseline `origin/main` SHA:** `9b917288418c9ef8377efd42cf5b943281e82e23`  
-**Constitution:** `.agent/rules/enterprise-development.md`
+**Constitution:** `AGENTS.md` & `.agent/rules/enterprise-development.md`
 
 ---
 
-## 1. Execution Environment Reality
-- **Active Environment:** Isolated Antigravity cloud VM (`antigravity@devbox`, user `antigravity`, Ubuntu 24.04) working in `/home/antigravity/tapos-linx/ISP-billing-and-radius`.
-- **Remote Ubuntu Server (`/root/projects/ISP-billing-and-radius`):** `[NOT VERIFIED]` / `[BLOCKED]` from this cloud VM (`Permission denied`; no direct SSH session).
-- **Local Verified Runtimes & Scanners:** PHP `8.3.6` (`pdo_pgsql`, `pgsql`, `redis`, `bcmath`, `gd`, `intl`, `sockets`), Composer `2.11.2`, Laravel `12.77.0`, Filament `3.3.62`, Node `v22.23.5`, Python `3.12.16`, Docker `29.10.0`, `shellcheck`, `gitleaks 8.16.0` (`trivy` and `semgrep` `[BLOCKED]`).
-- **Local Isolated Test Containers (127.0.0.1 only):**
-  - `isp-citus` (`citusdata/citus:12.1`, `:5432`, DB `isp_bss_oss`, user `isp_admin`)
-  - `isp-redis` (`redis:7-alpine`, `:6379`)
-  - `isp-clickhouse` (`clickhouse/clickhouse-server:24.3-alpine`, `:8123`)
+## 1. Execution Environment Reality (`billing-t-d`)
+- **Primary Repo Workspace:** `/root/projects/ISP-billing-and-radius` (`feat/enterprise-gui-completion` @ `67481771`).
+- **Runtime Deployment Checkout:** `/opt/isp-billing` (on `feat/enterprise-gui-completion` at `e8bd16b0`, aligned with synced runtime fixes in `AppServiceProvider.php`, `infra/Dockerfile.laravel`, `infra/nginx-local.conf`, `infra/freeradius/{entrypoint.sh,sql.conf,queries.conf,sites-available/status}`, plus untracked `infra/docker-compose.security-override.yml` and `0600` `infra/secrets/*`).
+- **PHP 8.3 Parity:**
+  - `laravel_bss_oss` (`infra-laravel_app:latest`): **PHP `8.3.37` / `8.3.38`** (`intl`, `zip`, `pdo_pgsql`, `pgsql`, `redis`, `bcmath`, `gd`, `sockets` active).
+  - `backend/phpstan.neon` (`phpVersion: 80300`), `Dockerfile.laravel`, `Dockerfile.prod`, and CI workflows all target **PHP `8.3`**.
+  - Host CLI remains **`PHP 8.5.4`** (missing `ext-bcmath`, causing 2 `bcsub()` failures when run directly on host; use `infra-laravel_app:latest` `PHP 8.3.38` for authoritative verification).
+- **Live Hardened Core Stack (10 core containers + 7 loopback monitoring containers):**
+  - **`laravel_bss_oss`:** `infra-laravel_app:latest`, bind-mounts `/opt/isp-billing/backend`, SHA-256 **`MATCH`** vs repo on `DunningStateMachine.php`, `AgentCommissionController.php`, and `config/database.php`. DB role: **`isp_app | rolsuper=false | rolbypassrls=false`**. Endpoints: `GET /up -> 200`, `GET /admin/login -> 200`, `GET /api/v1/metrics -> 200`. (`GET /metrics` returns `404`; Prometheus scrapes `/api/v1/metrics`.)
+  - **`freeradius_aaa`:** `isp-billing/freeradius:3.2.3-libpq`, **`running | healthy | FailingStreak=0`**, `pidof radiusd` healthcheck, `libpq.so.5` linked, `login = "isp_app"`, `read_groups = no` (`radusergroup` = `0` rows), SQL pool `start=8, min=4, max=32, spare=8`, `radpostauth.pass` redacted to `''`, `radiusd -CX`: `Configuration appears to be OK`. Internal-only `Status-Server` on `0.0.0.0:18121` (`infra_isp_internal_net` ONLY, NOT published to host; host ports `1812-1813/udp`, `127.0.0.1:3799/udp`). `nas` row `id=3` removed after `/tmp/nas_backup.sql` (`0600`).
+  - **`citus_master` (`127.0.0.1:5432`, DB `isp_bss_oss`, 66 public tables) + `citus_worker_1` + `citus_worker_2`:**
+    - Non-superuser application role **`isp_app`** (`LOGIN NOSUPERUSER NOBYPASSRLS`, password ONLY in `0600` `/opt/isp-billing/infra/secrets/app_db_password.txt`), propagated `f/f/t` on both workers.
+    - **`pg_dist_authinfo`** row `(nodeid=0, rolename='isp_app')` configured (zero `fe_sendauth` worker errors; rollback: `DELETE FROM pg_dist_authinfo WHERE rolename = 'isp_app' AND nodeid = 0;`).
+    - Fail-closed PostgreSQL RLS **`4/4/4`** (`relrowsecurity=t`, `relforcerowsecurity=t`, `tenant_rls` policy) on non-Citus `dunning_events`, `olts`, `onus`, `tickets`. Verified under `isp_app` (`unset -> 0`, `tenant_1 -> 1 each, 0 leaks`).
+    - AAA tables **`radcheck`**, **`radreply`**, **`radpostauth`** colocated in **group `5`**, distributed by **`username`** (`128` shards; `Task Count: 1` on `radcheck`/`radreply`). Legacy `*_old` tables retained for `<1s` rollback.
+    - `citus_tables` P0-14 inventory: `invoices` (`distributed`, `subscriber_id`, `coloc=2`), `hotspot_vouchers`/`payments`/`radacct` (`distributed`, `tenant_id`, `coloc=4`), `billing_audit_logs` (`reference`, `isp_app`: `INSERT,SELECT`), `dunning_events` (`local`, `t|t`).
+  - **`isp_test_citus` (`127.0.0.1:55432`):** Isolated test DB (`isp_bss_oss`, user `isp_admin` non-super/non-bypassrls).
+  - **`isp_test_redis` (`127.0.0.1:56379`) & `redis_cluster` (`healthy`, `127.0.0.1:6379`):** `0600` runtime config files, zero `--requirepass` in `ps`/`Config.Cmd`, `maxmemory-policy = noeviction`.
+  - **Loopback Monitoring Stack (Part 12, `127.0.0.1:9090/3000/3100/9187/9121/9812`):**
+    - Grafana (`127.0.0.1:3000/api/health`): **`200`** (`11.2.2`, `"database": "ok"`).
+    - Loki (`127.0.0.1:3100/ready`): **`200` (`ready`)**.
+    - Prometheus (`127.0.0.1:9090/api/v1/targets`): **`4/4 UP`** — `laravel_bss`, `postgresql`, `redis`, and **`freeradius`** (`isp-billing/freeradius-exporter:local`, `USER nobody`, `radius_status_secret.txt` `0640 root:65534`, `radius_probe_healthy=1`, `rtt=1.98ms`).
 
 ---
 
-## 2. Current Verified Quality & Architecture Snapshot
-- **Static Analysis, Formatting & Supply Chain:** PHPStan `2.4.0` Level 8 (`phpVersion: 80300`) = **`0` errors**; Laravel Pint `1.33.0` = **`900/900` files PASS**; `composer audit` = **`0` advisories** (`91 -> 0`); `composer validate` = **valid (`0` warnings)**.
-- **Test Suites (`670/670` PASS, `3,824` assertions, `0` failures, `0` timeouts):**
-  - All **`18/18` bounded sub-suites** (`tests/Unit` + 17 `tests/Feature/*/` subdirectories): **`432/432` PASS (`1,810` assertions)**, including **`21/21` Filament (`186/186`)** and **`Security` (`18/18`)**.
-  - All **`36/36` top-level `tests/Feature/*.php` files:** **`36/36` PASS (`238/238` tests, `2,014` assertions, `0` failures, `0` errors, `0` timeouts)**.
-- **Database & Citus Topology:**
-  - `119` migrations applied cleanly (including additive `2026_12_18_000002_complete_hrm_tables_and_tenant_scoping.php`, `2026_12_19_000001_align_agent_commissions_invoice_id_uuid.php`, and `2026_12_19_000002_widen_olts_encrypted_columns.php`).
-  - PostgreSQL engine-level RLS active and verified on non-Citus `tickets`, `olts`, `onus`; Citus 12.1 distributed-table RLS constraint documented in `docs/architecture/CITUS_RLS_CONSTRAINT.md`.
-  - Scale blockers (`P0-14`): `billing_audit_logs`, `dunning_events`, `hotspot_vouchers` remain Citus reference tables (`partmethod='n'`); `invoices`/`payments` distributed by `tenant_id`.
+## 2. Current Verified Quality, Security & Performance Snapshot (`67481771`)
+- **Full PHPUnit (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`):** **`677/677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations** (`01:39.800`, `171.00 MB`, `/tmp/phpunit_full_php83_billing_td.log`).
+- **Static Analysis & Style:** PHPStan Level 8 (`phpVersion: 80300`) = **`[OK] No errors`**; Laravel Pint `--test` = **`passed`**; `composer audit` = **`0` advisories** (down from `91`).
+- **Scanners (`4/4` verified):**
+  - `ShellCheck -S error` & `bash -n`: **`0` errors (`27/27` scripts)**.
+  - `Semgrep (p/php)`: **`0` findings** (clean exit).
+  - `Gitleaks` (post-`laravel.log` rotation): **`114 -> 8`** (`6` `vendor/` FP, `1` gitignored local `.env`, `1` `docs/network/MIKROTIK_INTEGRATION.md:90` `<PLACEHOLDER>`).
+  - `Trivy`: `ai_agent/backend`: **`0`**; `mobile/package-lock.json`: **`45 -> 39` HIGH/CRITICAL** (`tar`, `@xmldom/xmldom`, `image-size`, `postcss`; `cross-spawn` cleared; requires Expo SDK upgrade branch).
+- **Backup & Restore Drill (`scripts/backup/01_verify_restore_drill.sh`):** Read-only `pg_dump --schema-only` -> disposable `isp_test_citus/isp_restore_drill`: **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**.
+- **Part 10 Isolated Lab Wire Benchmark (`[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`, `/tmp/part10_benchmark_20261219_182245.log`):**
+  - Pure-Python RFC 2865 UDP (`50` samples, `e2e_live_user`): **`50/50` `Access-Accept` (`0` drops)**, **`min=2.06ms`, `avg=7.76ms`, `p50=3.88ms` (`101×` faster than `393.03ms`), `p95=47.40ms`, `p99=56.17ms`, `max=56.17ms`**.
+  - Isolated PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`): **`12/12` (`29` assertions)**, `00:02.392`, wall `2940ms`.
 
 ---
 
-## 3. Completed Antigravity Batches on `feat/enterprise-gui-completion`
+## 3. Recent Key Milestones on `feat/enterprise-gui-completion`
 | SHA | Scope | Verification |
 |---|---|---|
-| `01739a3` | Initial independent assessment (`ANTIGRAVITY_INITIAL_ASSESSMENT.md`) + `antigravity_recon.sh` & `antigravity_evidence_suite.sh` | `bash -n`, `--dry-run`, secret scan `0` hits |
-| `5c88ae1` | Fixed `AgentResourceTest` & `AgentCommissionResourceTest` tenant isolation, row `DeleteAction`, Pint, PHPStan L8 | PHPUnit `8/8`, Pint `6/6`, PHPStan L8 `0` |
-| `c29eff6` + `861cbf3` | Added `SafeSshExecutor`; eliminated OS command injection & `StrictHostKeyChecking=no` across 5 router drivers | PHPUnit `14/14`, Pint `7/7`, PHPStan L8 `0` |
-| `50d2a06` | Persisted `.agent/rules/enterprise-development.md`, project context, remediation matrix, scripts README, Part 15 gate runner | `bash -n` + `shellcheck` (`0` warnings) |
-| `fbeee85` -> `83da6da` | PHPStan Level 8 burn-down Waves 1–3B (`123 -> 83 -> 38 -> 23 -> 0` errors across 40+ files) | **Global PHPStan L8 `0` errors** |
-| `41147d3` | Registered `IpamDashboard::getPages()` + replaced 24 invalid Heroicons v2 SVGs across 17 Filament files | `Subscription`/`WebhookSubscription`/`TenStage5` `64/64` |
-| `802a582` | Added `OnuPolicy`, registered in `AppServiceProvider`, fixed OLT/ONU/Customer360/PackageChange Filament tests | PHPUnit `33/33`, Pint `7/7`, PHPStan L8 `0` |
-| `d3cab0f` | Added `deleteAny()` to 5 procurement/expense policies and fixed `ExpenseVendorPurchaseManagementTest` | PHPUnit `21/21`, Pint `6/6`, PHPStan L8 `0` |
-| `28c5d80` | Added missing HRM tables/tenant scoping migration, fixed HRM model PKs + `TenantScope`, guarded `TenantContext::reset()` | **Full `tests/Feature/Filament` `21/21` (`186/186`)** |
-| `bfdd5e1` | Fixed `PostgresRlsIsolationTest` on Citus 12.1 + authored `docs/architecture/CITUS_RLS_CONSTRAINT.md` | `tests/Feature/Security` **`18/18` (`63` assertions)** |
-| `f416ea3` | Pinned `phpVersion: 80300`, hardened FreeRADIUS/monitoring compose files, fixed remaining 21 files with Pint | **Global Pint `898/898 PASS`**, PHPStan L8 `0`, Compose valid |
-| `fb88e58` | Switched last 2 `RefreshDatabase` tests to `DatabaseTransactions`; ran `gitleaks`; authored `FINAL_CODE_REVIEW.md` & `FINAL_SECURITY_AUDIT.md` | `18/18` bounded suites (`432/432`), `gitleaks` `0` leaks |
-| `9350c67` | Fixed `FundTransfer` route/resource/service/model, `DoubleEntryLedgerService` trial balance/balance sheet/AP aging, and `AccountingGuiTest` | PHPUnit **`41/41` (`756` assertions)**, Pint `9/9`, PHPStan L8 `0` |
-| `c3baa99` | Enforced `TenantScope` on `SalaryStructure`, `Payroll`, `Attendance`, `Leave`; migrated `agent_commissions.invoice_id` to `uuid`; fixed 6 HRM/Agent API controllers & tests | PHPUnit **`38/38` (`87` assertions)**, Pint `14/14`, PHPStan L8 `0` |
-| `825c9f5` | Widened encrypted `olts` columns to `TEXT`; fixed `IpamController` request handling & `/assignments` route; fixed `GeographicHierarchyController` & factories | PHPUnit **`40/40` (`269` assertions)**; **all `36/36` top-level Feature PASS** |
-| `b617c02` | Category B `P0-13`: Upgraded Composer stack to Laravel `12.77.0`, Filament `3.3.62`, Symfony `7.4.27`; pinned `laravel/pint: ^1.33`; removed advisory bypass; fixed PHPStan `2.4.0` strict checks | **`composer audit` `0` advisories (`91 -> 0`)**, **`670/670` PHPUnit PASS (`3,824` assertions)**, PHPStan `2.4.0` L8 `0`, Pint `900/900` |
+| `b617c02` | Composer upgrade (Laravel `12.77.0`, Filament `3.3.62`, Symfony `7.4.27`), PHPStan `2.4.0` L8 | `composer audit` `0` (`91 -> 0`), `670/670` PHPUnit |
+| `fa3a05e` | Fail-closed `AgentCommissionController`, force-RLS migration, removed `phpunit.xml` `REDIS_PASSWORD` override | `Security` `18/18`, PHPStan L8 `0` |
+| `6cb09cc` -> `d2af084` | Redis `0600`/`noeviction`/no-argv hardening, `config/database.php` trim fix, `pidof radiusd`, `vibe-deploy.sh` syntax fix | `WebhookSecurityTest` `10/10`, `freeradius_aaa` `healthy`, `25/25` `bash -n` |
+| `3690e51` -> `a95e0eb` | `dunning_events` fail-closed RLS, `MIKROTIK_INTEGRATION.md` sanitization, `mobile/` non-breaking npm audit fix | `4/4` scanners verified, Trivy `45 -> 39` |
+| `2f2eb3f` -> `85e822c` | Live `isp_app` cutover on `laravel_bss_oss` & `freeradius_aaa`, synced `entrypoint.sh`/`sql.conf` | `isp_app \| f \| f`, `freeradius_aaa` `healthy` |
+| `e8bd16b` -> `ba5563d` | Closed `P0-6`: added `ext-intl`/`ext-zip`, fixed `AppServiceProvider` & Alpine nginx, applied 5/7 migrations | SHA-256 `MATCH`, `/up` & `/admin/login` `200` |
+| `0a70940` -> `1a68ad0` | Closed `P0-9` on `PHP 8.3.38`, added restore drill, applied `4/4/4` `tenant_rls` on `citus_master` | `677/677` PHPUnit, restore drill `66/4/4/4` (`2s`) |
+| `d519a72` -> `d1b8afc` | Launched loopback monitoring stack, fixed `pg_dist_authinfo` for `isp_app`, pure-Python UDP probe | Zero `fe_sendauth`, `20/20` wire `Access-Accept` |
+| `8112503` -> `6748177` | Redacted `radpostauth.pass`, tuned pool, colocated `radcheck`/`radreply`/`radpostauth` on `username`, added `freeradius_exporter` | **`50/50` `Access-Accept`, `p50=3.88ms`, `avg=7.76ms`, Prometheus `4/4 UP`** |
 
 ---
 
-## 4. Open Priorities & Release Gate Status
-- **Release Verdict:** **NO-GO (BLOCKED)** — see `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/FINAL_CODE_REVIEW.md`, and `docs/audit/FINAL_SECURITY_AUDIT.md`.
-- **Remaining Category A Queue:**
-  1. Close remaining `15/47` missing Filament Policy classes and reconcile `docs/enterprise-gui/GUI_ROUTE_CATALOG.md`.
-  2. Deduplicate `.github/workflows/ci.yml` vs `ci-quality-and-test.yml` and migrate remaining PHPUnit `/** @test */` docblocks (`55`) to `#[Test]`.
-- **Remaining Remote / External Blockers (`[BLOCKED]` / `[NOT VERIFIED]` from cloud VM):** Ubuntu server redeploys (`freeradius_aaa`, `redis_cluster`, `laravel_bss_oss`), external provider key rotation (`P0-11`), offline Citus re-sharding (`P0-14`), and `trivy`/`semgrep` scans.
+## 4. Open Release Blockers & Non-Blocking Follow-Ups
+- **Production Release Verdict:** **`NO-GO (BLOCKED)`** — see `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/RELEASE_READINESS.md`, and `docs/enterprise-gui/FINAL_ACCEPTANCE_REPORT.md`.
+- **3 Remaining Release Blockers:**
+  1. **`P0-11` Historical Credential Rotation:** Operator confirmation/rotation for commits `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` (redacted scan confirmed `0` external provider key prefixes; lab defaults & keystore passwords tracked for operator check).
+  2. **`mobile/` Expo SDK Upgrade Branch:** `39` HIGH/CRITICAL `Trivy` findings in `mobile/package-lock.json` (`expo ~51.0.0` / `react-native 0.74.1`; do NOT run `npm audit fix --force`).
+  3. **`P0-14` / Citus 12.1 Distributed-Table RLS Gap:** `pg_dist_partition` tables reject `CREATE POLICY` (`unrecognized node type: 13`; compensating `TenantScope` active), `billing_audit_logs` is `reference`, offline colocation/sharding review open.
+- **Non-Blocking Follow-Ups:** `nas` `id=1` (`local-bras-test`) duplicate warning, host CLI `PHP 8.5.4` missing `ext-bcmath`, 5 mocked OLT drivers, `15/47` missing Filament Policies, `OltResource`/`OltDeviceResource` duplication, 62 PHPUnit `/** @test */` deprecations, duplicate CI workflows, and older GUI docs (`RECONNAISSANCE.md`, `FEATURE_GAP_MATRIX.csv`, `GUI_ROUTE_CATALOG.md`).
