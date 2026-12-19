@@ -4,7 +4,7 @@
 **Branch:** `feat/enterprise-gui-completion`  
 **Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`  
 **Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Current Checkpoint SHA:** `d519a721` (+ `pg_dist_authinfo` fix & wire UDP benchmark docs commit)  
+**Current Checkpoint SHA:** `d1b8afcb` (+ Phase 1/2 AAA tuning & docs commit)  
 **Release Verdict:** **NO-GO (BLOCKED)**
 
 > Allowed status classifications: `[IMPLEMENTED & TESTED]`, `[PARTIAL]`, `[BLOCKED]`, `[NOT VERIFIED]`, `[NOT RUN]`.
@@ -24,7 +24,7 @@
 | **P0-7** | Demo/staging Compose missing `REPLICATION_PASSWORD` | **`[IMPLEMENTED & TESTED]`** | Verified read-only: `compose.demo.yml` (L25, L62), `compose.prod.yml` (L27, L64), and `infra/docker-compose.yml` (L93, L125) all enforce fail-closed `REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}` (zero hardcoded defaults). |
 | **P0-8** | PHPStan Level 8 had 290 reported errors | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` run: `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` -> **`[OK] No errors`** (zero rules weakened). |
 | **P0-9** | Full Feature suite timed out | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` full PHPUnit suite on **`PHP 8.3.38`** (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `0` timeouts, `62` deprecations** (`01:39.800`, `171.00 MB`, `/tmp/phpunit_full_php83_billing_td.log`). Host `PHP 8.5.4` (no `ext-bcmath`): `675/677` (`2` `bcsub()` failures only). `PHPStan L8`: `0` errors. `Pint --test`: **`passed`** (after formatting `2026_12_19_000003`/`000004`). |
-| **P0-10** | Independent ECC code/security reviews, scanners & observability | **`[IMPLEMENTED & TESTED]`** (scanners, restore drill, monitoring `3/4` UP, wire UDP auth `20/20`) / **`[PARTIAL]`** (`<10ms` SLA & `freeradius_exporter`) | `4/4` scanners verified; restore drill `66/4/4/4` (`2s`). Monitoring live: Grafana **`200`**, Loki **`ready (200)`**, Prometheus **`3/4 UP`** (`laravel_bss`, `postgresql`, `redis`). Wire UDP probe (`20/20`, `0` drops): **`min=206.95ms, avg=376.01ms, p50=393.03ms, p95=503.54ms, p99=565.55ms, max=565.55ms`** (above `<10ms` SLA target; profile SQL/shard fan-out). PHPUnit **`12/12` (`29` assertions, `00:02.464`, wall `2998ms`)**. |
+| **P0-10** | Independent ECC code/security reviews, scanners & observability | **`[IMPLEMENTED & TESTED]`** (scanners, restore drill, monitoring `3/4` UP, `50/50` UDP `p50=7.79ms`) / **`[PARTIAL]`** (tail P95/P99 & `freeradius_exporter`) | Phase 1 (`radpostauth.pass` redacted `''`, `read_groups=no`, pool `8/4/32/8`) + Phase 2 (`radcheck`/`radreply` swapped to `username`, **`Task Count: 128 -> 1`**, `*_old` retained). Wire UDP probe (`50` samples): **`50/50` `Access-Accept` (`0` drops)**, **`min=5.43ms, avg=17.01ms, p50=7.79ms` (`50×` speedup, `<10ms`!), `p95=115.94ms, p99=135.48ms, max=135.48ms`** (tail driven by sync 3-node 2PC `radpostauth` `INSERT`). PHPUnit **`12/12` (`29` assertions, `00:02.274`, wall `2846ms`)**. |
 | **P0-11** | Previously exposed API credentials in git history | **`[BLOCKED]`** | `MIKROTIK_INTEGRATION.md` lines 28, 32 (`<RADIUS_SECRET>`) and 90 (`<PLACEHOLDER>`) sanitized (`3690e51b`, `a95e0eb5`). Historical commits `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` still require manual provider-console credential rotation. |
 
 ---

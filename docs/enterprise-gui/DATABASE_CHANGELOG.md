@@ -228,3 +228,9 @@ CREATE POLICY tenant_rls ON {table} USING (
 | `billing_audit_logs` | `reference` | `<none>` (`coloc=1`) | `f` | `f` | Append-only (`isp_app`: `INSERT, SELECT` only) |
 
 **Backup & Restore Drill (`scripts/backup/01_verify_restore_drill.sh`):** Read-only `pg_dump --schema-only` (`102233` bytes) restored into disposable `isp_test_citus/isp_restore_drill` -> **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`** (`isp_restore_drill` dropped).
+
+### Phase 2 AAA Performance Swap (`2026-12-20`) — `radcheck` & `radreply` Distributed by `username`
+- Created `radcheck_v2` & `radreply_v2` distributed on **`username`** (colocation group `5`, **`128` shards**, PK `(id, username)`, indexes on `username`, `subscriber_id`, `tenant_id`), streamed rows (`52` / `102`), verified parity & sequences + `isp_app` grants, atomically swapped via `BEGIN; ALTER TABLE ... RENAME; COMMIT;`, ran `ANALYZE`.
+- **Rollback safety:** `radcheck_old` and `radreply_old` (original `subscriber_id`-distributed tables, colocation group `2`) retained untouched for `<1s` reverse-rename rollback.
+- **Verified `EXPLAIN (ANALYZE, COSTS OFF)` as `isp_app`:** `radcheck` `Task Count: 128 -> 1` (`0.120ms` worker exec); `radreply` `Task Count: 128 -> 1` (`0.041ms` worker exec).
+- **Phase 1 FreeRADIUS hardening:** `queries.conf:742` `radpostauth.pass` redacted to `''` (verified `pass_redacted=t` on live rows `363–365`), `sql.conf` `read_groups = no` (`radusergroup` = `0` rows), pool tuned `start=8, min=4, max=32, spare=8`.
