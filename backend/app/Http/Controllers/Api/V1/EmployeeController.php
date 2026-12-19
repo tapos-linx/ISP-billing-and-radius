@@ -32,6 +32,7 @@ class EmployeeController extends Controller
         }
 
         $employees = Employee::query()
+            ->with('user:id,name,email')
             ->orderBy('created_at', 'desc')
             ->paginate((int) $request->query('per_page', 20));
 
@@ -49,8 +50,8 @@ class EmployeeController extends Controller
         $validated = $request->validate([
             'employee_id' => 'required|string|max:32|unique:employees',
             'user_id' => 'required|exists:users,id',
-            'department_id' => 'nullable|exists:employee_departments,id',
-            'designation_id' => 'nullable|exists:designations,id',
+            'department_id' => 'nullable|exists:employee_departments,department_id',
+            'designation_id' => 'nullable|exists:designations,designation_id',
             'date_of_joining' => 'required|date',
             'phone' => 'nullable|string|max:32',
             'emergency_contact' => 'nullable|string|max:128',

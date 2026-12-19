@@ -27,7 +27,7 @@ class AgentCommission extends Model
     ];
 
     protected $casts = [
-        'invoice_id' => 'integer',
+        'invoice_id' => 'string',
         'commission_amount_bdt' => 'decimal:2',
         'net_payable_bdt' => 'decimal:2',
         'commission_type' => 'string',

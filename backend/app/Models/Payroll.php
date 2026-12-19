@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Scopes\TenantScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,6 +28,7 @@ class Payroll extends Model
     ];
 
     protected $casts = [
+        'tenant_id' => 'integer',
         'gross_salary' => 'decimal:2',
         'net_salary' => 'decimal:2',
         'tax_amount' => 'decimal:2',
@@ -34,6 +36,11 @@ class Payroll extends Model
         'period_end' => 'date',
         'paid_at' => 'date',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new TenantScope);
+    }
 
     public function employee(): BelongsTo
     {

@@ -12,7 +12,6 @@ use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -52,8 +51,7 @@ class EmployeeAdvanceController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => ['required', 'string', 'max:32',
-                Rule::unique('employee_advances', 'employee_id')],
+            'employee_id' => ['required'],
             'advance_amount_bdt' => ['required', 'numeric', 'min:0.01'],
             'interest_rate_percent' => ['nullable', 'numeric', 'min:0'],
             'advance_date' => ['required', 'date'],
@@ -63,19 +61,34 @@ class EmployeeAdvanceController extends Controller
             'created_by' => ['nullable', 'exists:users,id'],
         ]);
 
-        $employee = Employee::where('employee_id', $validated['employee_id'])
-            ->withoutGlobalScopes()
-            ->firstOrFail();
+        $rawEmployeeId = $validated['employee_id'];
+        $employee = Employee::withoutGlobalScopes()
+            ->where(function ($query) use ($rawEmployeeId): void {
+                if (is_numeric($rawEmployeeId)) {
+                    $query->where('id', (int) $rawEmployeeId);
+                } else {
+                    $query->where('employee_id', (string) $rawEmployeeId);
+                }
+            })
+            ->first();
+
+        if ($employee === null) {
+            return response()->json([
+                'message' => 'The selected employee id is invalid.',
+                'errors' => ['employee_id' => ['The selected employee id is invalid.']],
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         // Create the advance record
         $advance = EmployeeAdvance::create([
-            'employee_id' => $validated['employee_id'],
+            'tenant_id' => (int) ($employee->tenant_id ?? 1),
+            'employee_id' => $employee->id,
             'advance_amount_bdt' => $validated['advance_amount_bdt'],
             'interest_rate_percent' => $validated['interest_rate_percent'] ?? 0.00,
             'advance_date' => $validated['advance_date'],
             'due_date' => $validated['due_date'],
             'status' => $validated['status'],
-            'purpose' => $validated['purpose'],
+            'purpose' => $validated['purpose'] ?? null,
             'created_by' => $validated['created_by'] ?? Auth::id(),
         ]);
 
@@ -90,7 +103,7 @@ class EmployeeAdvanceController extends Controller
                 debitAccountCode: '1100',       // Accounts Receivable
                 creditAccountCode: '4200',      // Late Fee Revenue (placeholder)
                 amountBdt: (float) $advance->advance_amount_bdt,
-                description: "Employee advance issuance to {$validated['employee_id']} - Amount: {$advance->advance_amount_bdt} BDT",
+                description: "Employee advance issuance to {$employee->employee_id} - Amount: {$advance->advance_amount_bdt} BDT",
                 subscriberId: null,
                 invoiceId: null
             );
@@ -102,6 +115,7 @@ class EmployeeAdvanceController extends Controller
         return response()->json([
             'status' => 'success',
             'advance' => $advance,
+            'data' => $advance,
         ], Response::HTTP_CREATED);
     }
 

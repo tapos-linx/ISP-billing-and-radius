@@ -12,7 +12,6 @@ use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -52,8 +51,7 @@ class EmployeeLoanController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => ['required', 'string', 'max:32',
-                Rule::unique('employee_loans', 'employee_id')],
+            'employee_id' => ['required'],
             'loan_amount_bdt' => ['required', 'numeric', 'min:0.01'],
             'interest_rate_percent' => ['nullable', 'numeric', 'min:0'],
             'start_date' => ['required', 'date'],
@@ -63,19 +61,34 @@ class EmployeeLoanController extends Controller
             'created_by' => ['nullable', 'exists:users,id'],
         ]);
 
-        $employee = Employee::where('employee_id', $validated['employee_id'])
-            ->withoutGlobalScopes()
-            ->firstOrFail();
+        $rawEmployeeId = $validated['employee_id'];
+        $employee = Employee::withoutGlobalScopes()
+            ->where(function ($query) use ($rawEmployeeId): void {
+                if (is_numeric($rawEmployeeId)) {
+                    $query->where('id', (int) $rawEmployeeId);
+                } else {
+                    $query->where('employee_id', (string) $rawEmployeeId);
+                }
+            })
+            ->first();
+
+        if ($employee === null) {
+            return response()->json([
+                'message' => 'The selected employee id is invalid.',
+                'errors' => ['employee_id' => ['The selected employee id is invalid.']],
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         // Create the loan record
         $loan = EmployeeLoan::create([
-            'employee_id' => $validated['employee_id'],
+            'tenant_id' => (int) ($employee->tenant_id ?? 1),
+            'employee_id' => $employee->id,
             'loan_amount_bdt' => $validated['loan_amount_bdt'],
             'interest_rate_percent' => $validated['interest_rate_percent'] ?? 0.00,
             'start_date' => $validated['start_date'],
             'due_date' => $validated['due_date'],
             'status' => $validated['status'],
-            'purpose' => $validated['purpose'],
+            'purpose' => $validated['purpose'] ?? null,
             'created_by' => $validated['created_by'] ?? Auth::id(),
         ]);
 
@@ -90,7 +103,7 @@ class EmployeeLoanController extends Controller
                 debitAccountCode: '1100',       // Accounts Receivable
                 creditAccountCode: '4200',      // Late Fee Revenue (placeholder)
                 amountBdt: (float) $loan->loan_amount_bdt,
-                description: "Employee loan issuance to {$validated['employee_id']} - Amount: {$loan->loan_amount_bdt} BDT",
+                description: "Employee loan issuance to {$employee->employee_id} - Amount: {$loan->loan_amount_bdt} BDT",
                 subscriberId: null,
                 invoiceId: null
             );
@@ -102,6 +115,7 @@ class EmployeeLoanController extends Controller
         return response()->json([
             'status' => 'success',
             'loan' => $loan,
+            'data' => $loan,
         ], Response::HTTP_CREATED);
     }
 

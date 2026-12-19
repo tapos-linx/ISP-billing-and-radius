@@ -48,7 +48,7 @@ class SalaryStructureController extends Controller
         }
 
         $validated = $request->validate([
-            'designation_id' => 'required|exists:designations,id',
+            'designation_id' => 'required|exists:designations,designation_id',
             'basic_salary' => 'required|numeric|min:0',
             'grade_pay' => 'nullable|numeric|min:0',
             'allowances' => 'nullable|numeric|min:0',
@@ -107,7 +107,7 @@ class SalaryStructureController extends Controller
         }
 
         $validated = $request->validate([
-            'designation_id' => 'sometimes|exists:designations,id',
+            'designation_id' => 'sometimes|exists:designations,designation_id',
             'basic_salary' => 'sometimes|numeric|min:0',
             'grade_pay' => 'sometimes|nullable|numeric|min:0',
             'allowances' => 'sometimes|nullable|numeric|min:0',

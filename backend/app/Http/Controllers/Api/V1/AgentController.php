@@ -57,7 +57,7 @@ class AgentController extends Controller
             'name' => ['required', 'string', 'max:191'],
             'code' => ['required', 'string', 'max:32',
                 ValidationRule::unique('agents', 'code')],
-            'employee_id' => ['nullable', 'exists:employees,employee_id'],
+            'employee_id' => ['nullable'],
             'commission_rate_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'status' => ['required', 'in:active,inactive,suspended'],
             'contact_info' => ['nullable', 'string', 'max:256'],
@@ -66,16 +66,30 @@ class AgentController extends Controller
 
         $employee = null;
         if (isset($validated['employee_id'])) {
-            $employee = Employee::where('employee_id', $validated['employee_id'])
-                ->withoutGlobalScopes()
-                ->firstOrFail();
+            $rawEmployeeId = $validated['employee_id'];
+            $employee = Employee::withoutGlobalScopes()
+                ->where(function ($query) use ($rawEmployeeId): void {
+                    if (is_numeric($rawEmployeeId)) {
+                        $query->where('id', (int) $rawEmployeeId);
+                    } else {
+                        $query->where('employee_id', (string) $rawEmployeeId);
+                    }
+                })
+                ->first();
+
+            if ($employee === null) {
+                return response()->json([
+                    'message' => 'The selected employee id is invalid.',
+                    'errors' => ['employee_id' => ['The selected employee id is invalid.']],
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
         }
 
-        // Create the agent record - use employee_id directly (nullable FK)
+        // Create the agent record - use integer employees.id PK (nullable FK)
         $agent = Agent::create([
             'name' => $validated['name'],
             'code' => $validated['code'],
-            'employee_id' => $validated['employee_id'] ?? null,
+            'employee_id' => $employee?->id,
             'commission_rate_percent' => $validated['commission_rate_percent'] ?? 15.00,
             'status' => $validated['status'],
             'contact_info' => $validated['contact_info'] ?? null,
@@ -85,6 +99,7 @@ class AgentController extends Controller
         return response()->json([
             'status' => 'success',
             'agent' => $agent,
+            'data' => $agent,
         ], Response::HTTP_CREATED);
     }
 

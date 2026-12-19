@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\AgentCommission;
+use App\Models\Employee;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
@@ -68,7 +69,7 @@ class AgentCommissionController extends Controller
         }
 
         $validated = $request->validate([
-            'agent_id' => ['required', 'exists:agents,agent_id'],
+            'agent_id' => ['required', 'exists:agents,id'],
             'invoice_id' => ['nullable', 'exists:invoices,invoice_id'],
             'commission_amount_bdt' => ['required', 'numeric', 'min:0.01'],
             'net_payable_bdt' => ['required', 'numeric', 'min:0'],
@@ -81,18 +82,18 @@ class AgentCommissionController extends Controller
             'paid_by' => ['nullable', 'exists:users,id'],
         ]);
 
-        $agent = Agent::findOrFail($validated['agent_id']);
+        $agent = Agent::with('employee')->findOrFail($validated['agent_id']);
 
         // Create the commission record
         $commission = AgentCommission::create([
             'agent_id' => $validated['agent_id'],
-            'invoice_id' => $validated['invoice_id'],
+            'invoice_id' => $validated['invoice_id'] ?? null,
             'commission_amount_bdt' => $validated['commission_amount_bdt'],
             'net_payable_bdt' => $validated['net_payable_bdt'],
             'commission_type' => $validated['commission_type'],
             'commission_rate_percent' => $validated['commission_rate_percent'] ?? 15.00,
-            'period_start' => $validated['period_start'],
-            'period_end' => $validated['period_end'],
+            'period_start' => $validated['period_start'] ?? now()->startOfMonth()->toDateString(),
+            'period_end' => $validated['period_end'] ?? now()->endOfMonth()->toDateString(),
             'status' => $validated['status'],
             'description' => $validated['description'] ?? null,
             'paid_by' => $validated['paid_by'] ?? Auth::id(),
@@ -113,11 +114,11 @@ class AgentCommissionController extends Controller
                 $description = "Fixed-amount agent commission for {$agent->code} - Amount: {$commission->commission_amount_bdt} BDT";
             }
 
-            // Calculate net payable vs commission amount for the credit side
-            $creditAmount = (float) $validated['net_payable_bdt'];
+            $employee = $agent->employee;
+            $tenantId = $employee instanceof Employee ? (int) ($employee->tenant_id ?? 1) : 1;
 
             $this->ledgerService->recordJournalEntry(
-                tenantId: (int) ($agent->tenant_id ?? 1),
+                tenantId: $tenantId,
                 referenceType: 'agent_commission',
                 referenceId: (string) $commission->id,
                 debitAccountCode: $debitAccount,
@@ -125,7 +126,7 @@ class AgentCommissionController extends Controller
                 amountBdt: (float) $validated['commission_amount_bdt'],
                 description: $description,
                 subscriberId: null,
-                invoiceId: $validated['invoice_id'] ?? null
+                invoiceId: isset($validated['invoice_id']) ? (string) $validated['invoice_id'] : null
             );
         } catch (\Exception $e) {
             // Log error but don't block the commission creation
@@ -135,6 +136,7 @@ class AgentCommissionController extends Controller
         return response()->json([
             'status' => 'success',
             'commission' => $commission,
+            'data' => $commission,
         ], Response::HTTP_CREATED);
     }
 
