@@ -3,7 +3,7 @@
 **Last Updated (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
 **Verified Base SHA (before Antigravity commits):** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Latest Verified Local Checkpoint SHA:** `f416ea3db1333464001a1d9b225518b33496f64b` (+ audit docs commit; unpushed — Category B approval required before `git push`)  
+**Latest Verified Local Checkpoint SHA:** `825c9f58b36c6c7f439f58d4665eb8d21f8f37d4` (+ audit docs commit; unpushed — Category B approval required before `git push`)  
 **Baseline `origin/main` SHA:** `9b917288418c9ef8377efd42cf5b943281e82e23`  
 **Constitution:** `.agent/rules/enterprise-development.md`
 
@@ -21,12 +21,12 @@
 ---
 
 ## 2. Current Verified Quality & Architecture Snapshot
-- **Static Analysis & Formatting:** PHPStan `2.3.7` Level 8 (`phpVersion: 80300`) = **`0` errors**; Laravel Pint = **`898/898` files PASS**.
+- **Static Analysis & Formatting:** PHPStan `2.3.7` Level 8 (`phpVersion: 80300`) = **`0` errors**; Laravel Pint = **`900/900` files PASS**.
 - **Test Suites:**
-  - All **`18/18` bounded suites** (`tests/Unit` + 17 `tests/Feature/*/` subdirectories): **`432/432` PASS (`1,810` assertions)**, including **`21/21` Filament (`186/186`)** and **`Security` (`18/18`)**.
-  - Top-level `tests/Feature/*.php`: **`28/36` PASS, `0` timeouts**, `8/36` pre-existing failures (`AccountingGuiTest`, `DoubleEntryLedgerAndComplianceTest`, `FundTransferFeatureTest`, `GeographicHierarchyFeatureTest`, `HrmFeatureTest`, `IpamTenantIsolationTest`, `OnboardPhysicalHardwareTest`, `P012LoanAdvanceAgentFeatureTest`).
+  - All **`18/18` bounded sub-suites** (`tests/Unit` + 17 `tests/Feature/*/` subdirectories): **`432/432` PASS (`1,810` assertions)**, including **`21/21` Filament (`186/186`)** and **`Security` (`18/18`)**.
+  - All **`36/36` top-level `tests/Feature/*.php` files:** **`36/36` PASS (`238/238` tests, `1,981` assertions, `0` failures, `0` errors, `0` timeouts)**.
 - **Database & Citus Topology:**
-  - `117` migrations applied cleanly (including additive `2026_12_18_000002_complete_hrm_tables_and_tenant_scoping.php`).
+  - `119` migrations applied cleanly (including additive `2026_12_18_000002_complete_hrm_tables_and_tenant_scoping.php`, `2026_12_19_000001_align_agent_commissions_invoice_id_uuid.php`, and `2026_12_19_000002_widen_olts_encrypted_columns.php`).
   - PostgreSQL engine-level RLS active and verified on non-Citus `tickets`, `olts`, `onus`; Citus 12.1 distributed-table RLS constraint documented in `docs/architecture/CITUS_RLS_CONSTRAINT.md`.
   - Scale blockers (`P0-14`): `billing_audit_logs`, `dunning_events`, `hotspot_vouchers` remain Citus reference tables (`partmethod='n'`); `invoices`/`payments` distributed by `tenant_id`.
 
@@ -43,17 +43,19 @@
 | `41147d3` | Registered `IpamDashboard::getPages()` + replaced 24 invalid Heroicons v2 SVGs across 17 Filament files | `Subscription`/`WebhookSubscription`/`TenStage5` `64/64` |
 | `802a582` | Added `OnuPolicy`, registered in `AppServiceProvider`, fixed OLT/ONU/Customer360/PackageChange Filament tests | PHPUnit `33/33`, Pint `7/7`, PHPStan L8 `0` |
 | `d3cab0f` | Added `deleteAny()` to 5 procurement/expense policies and fixed `ExpenseVendorPurchaseManagementTest` | PHPUnit `21/21`, Pint `6/6`, PHPStan L8 `0` |
-| `28c5d80` | Added missing HRM tables/tenant scoping migration, fixed HRM model PKs + `TenantScope`, guarded `TenantContext::reset()` | **Full `tests/Feature/Filament` `21/21` (`186/186` in `29.15s`)** |
+| `28c5d80` | Added missing HRM tables/tenant scoping migration, fixed HRM model PKs + `TenantScope`, guarded `TenantContext::reset()` | **Full `tests/Feature/Filament` `21/21` (`186/186`)** |
 | `bfdd5e1` | Fixed `PostgresRlsIsolationTest` on Citus 12.1 + authored `docs/architecture/CITUS_RLS_CONSTRAINT.md` | `tests/Feature/Security` **`18/18` (`63` assertions)** |
 | `f416ea3` | Pinned `phpVersion: 80300`, hardened FreeRADIUS/monitoring compose files, fixed remaining 21 files with Pint | **Global Pint `898/898 PASS`**, PHPStan L8 `0`, Compose valid |
-| *Current* | Switched last 2 `RefreshDatabase` tests (`GeographicHierarchyFeatureTest`, `RedisQueueTenantLifecycleTest`) to `DatabaseTransactions`; ran `gitleaks`; authored `FINAL_CODE_REVIEW.md` & `FINAL_SECURITY_AUDIT.md` | **`18/18` bounded suites (`432/432`)**, top-level `28/36`, `gitleaks` `0` leaks on `2461378..HEAD` |
+| `fb88e58` | Switched last 2 `RefreshDatabase` tests to `DatabaseTransactions`; ran `gitleaks`; authored `FINAL_CODE_REVIEW.md` & `FINAL_SECURITY_AUDIT.md` | `18/18` bounded suites (`432/432`), `gitleaks` `0` leaks |
+| `9350c67` | Fixed `FundTransfer` route/resource/service/model, `DoubleEntryLedgerService` trial balance/balance sheet/AP aging, and `AccountingGuiTest` | PHPUnit **`41/41` (`756` assertions)**, Pint `9/9`, PHPStan L8 `0` |
+| `c3baa99` | Enforced `TenantScope` on `SalaryStructure`, `Payroll`, `Attendance`, `Leave`; migrated `agent_commissions.invoice_id` to `uuid`; fixed 6 HRM/Agent API controllers & tests | PHPUnit **`38/38` (`87` assertions)**, Pint `14/14`, PHPStan L8 `0` |
+| `825c9f5` | Widened encrypted `olts` columns to `TEXT`; fixed `IpamController` request handling & `/assignments` route; fixed `GeographicHierarchyController` & factories | PHPUnit **`40/40` (`269` assertions)**; **all `36/36` top-level Feature PASS (`238/238`, `1,981` assertions)**, Pint `900/900`, `gitleaks` `0` leaks |
 
 ---
 
 ## 4. Open Priorities & Release Gate Status
 - **Release Verdict:** **NO-GO (BLOCKED)** — see `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/FINAL_CODE_REVIEW.md`, and `docs/audit/FINAL_SECURITY_AUDIT.md`.
 - **Remaining Category A Queue:**
-  1. Fix the 8 remaining failing top-level `tests/Feature/*.php` files (`AccountingGuiTest`, `DoubleEntryLedgerAndComplianceTest`, `FundTransferFeatureTest`, `GeographicHierarchyFeatureTest`, `HrmFeatureTest`, `IpamTenantIsolationTest`, `OnboardPhysicalHardwareTest`, `P012LoanAdvanceAgentFeatureTest`).
-  2. Close remaining `15/47` missing Filament Policy classes and reconcile `docs/enterprise-gui/GUI_ROUTE_CATALOG.md`.
-  3. Deduplicate `.github/workflows/ci.yml` vs `ci-quality-and-test.yml` and migrate PHPUnit `/** @test */` docblocks to `#[Test]`.
+  1. Close remaining `15/47` missing Filament Policy classes and reconcile `docs/enterprise-gui/GUI_ROUTE_CATALOG.md`.
+  2. Deduplicate `.github/workflows/ci.yml` vs `ci-quality-and-test.yml` and migrate remaining PHPUnit `/** @test */` docblocks (`55`) to `#[Test]`.
 - **Awaiting Category B Approval:** `git push origin feat/enterprise-gui-completion`, Composer lockfile security updates (`P0-13`, 91 advisories), Ubuntu server redeploys (`freeradius_aaa`, `redis_cluster`, `laravel_bss_oss`), external key rotation (`P0-11`), and offline Citus re-sharding (`P0-14`).
