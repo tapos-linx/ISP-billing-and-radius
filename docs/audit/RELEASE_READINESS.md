@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `c4da6a0c` (+ Part 10 benchmark docs commit)  
+**Checkpoint SHA:** `393961bd` (+ monitoring compose & docs commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -26,7 +26,7 @@
 | 11 | Full 677-test suite green at current HEAD (`P0-9`) | **`[IMPLEMENTED & TESTED]`** | Live `PHP 8.3.38` (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations** (`01:39.800`, `171.00 MB`). Host `PHP 8.5.4` lacks `ext-bcmath` (`675/677`). |
 | 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | All 4 (`dunning_events`, `olts`, `onus`, `tickets`) have **`relrowsecurity=t, relforcerowsecurity=t`** AND fail-closed **`tenant_rls`** policies on `citus_master` (`4/4/4`), verified via `ROLLBACK` proof under `isp_app` (`unset -> 0`, `tenant_1 -> 1 each, 0 leaks`). |
 | 13 | Engine-level RLS active on Citus distributed tables | **`[BLOCKED]`** | Citus 12.1 throws `unrecognized node type: 13` on `pg_dist_partition` tables (`docs/architecture/CITUS_RLS_CONSTRAINT.md`); compensating `TenantScope` active. |
-| 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up -> 200`, `/admin/login -> 200`, `dunning_unset=0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
+| 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[PARTIAL]`** (worker auth bug caught!) | `laravel_bss_oss` (`isp_app \| f \| f`, `/up -> 200`, `/admin/login -> 200`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`), **BUT** pure-Python UDP probe caught **`fe_sendauth: no password supplied`** on `isp_app@citus_worker_1:5432` because `pg_dist_authinfo` has `0` rows & `/var/lib/postgresql/.pgpass` only has `isp_admin`. |
 | 15 | Live `laravel_bss_oss` code matches verified HEAD (`P0-6`) | **`[IMPLEMENTED & TESTED]`** | `/opt/isp-billing` at `e8bd16b0` + `AppServiceProvider`/`nginx` fixes, `intl`/`zip` active, SHA-256 **`MATCH`** on `DunningStateMachine.php`, `AgentCommissionController.php`, `config/database.php`; `GET /up -> 200`, `GET /admin/login -> 200`. |
 | 16 | FreeRADIUS hardened, healthy, and config validated (`P0-2`) | **`[IMPLEMENTED & TESTED]`** | `isp-billing/freeradius:3.2.3-libpq` (`running \| healthy`), `pidof radiusd`, `radiusd -CX` OK, `nas` `id=3` removed (`id=1` duplicate minor item). |
 | 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) & isolated backup/restore drill | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` & `redis_cluster` (`healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `noeviction`. Re-verified restore drill (`scripts/backup/01_verify_restore_drill.sh`): **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**. |
@@ -40,8 +40,8 @@
 
 ## Summary Count
 
-- **`[IMPLEMENTED & TESTED]`:** `14` / `22` (`P0-6`, `P0-9`, `4/4/4` RLS, restore drill & Part 10 lab baseline verified)
-- **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#21`)
+- **`[IMPLEMENTED & TESTED]`:** `13` / `22` (`#14` downgraded to `[PARTIAL]` pending `isp_app` `pg_dist_authinfo`/`.pgpass` fix!)
+- **`[PARTIAL]`:** `4` / `22` (`#14`, `#19`, `#20`, `#21`)
 - **`[BLOCKED]`:** `5` / `22` (`#3`, `#6`, `#13`, `#22` + `#20` offline window)
 - **`[NOT RUN]`:** `0` / `22` (raw host-UDP RADIUS latency without `docker exec` & CoA/observability gates remain open)
 
@@ -49,4 +49,6 @@
 - RADIUS (`e2e_live_user`, `20` samples via `docker exec` + `/opt/bin/radclient`): **`20/20` `Access-Accept` (`0` drops)**, `min=1300.57ms`, `avg=1395.62ms`, `p50=1456.43ms`, `p95=1498.39ms`, `p99=1498.56ms`, `max=1498.56ms` *(includes per-sample `docker exec` overhead)*.
 - PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.443`, `58.50 MB`, wall clock `3010ms`.
 
-**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and CoA/observability gates before re-evaluating release readiness.
+**Release Decision:** **`NO-GO (BLOCKED)`**. Immediate P0 fix needed: add `isp_app` worker credentials to `citus_master` `pg_dist_authinfo` / `/var/lib/postgresql/.pgpass` and re-run the pure-Python UDP probe. Also close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and `freeradius_exporter` status port alignment.
+
+**Part 12 Monitoring Stack Live (`2026-12-20`):** Grafana `127.0.0.1:3000/api/health` -> **`200`**, Loki `127.0.0.1:3100/ready` -> **`200` (`ready`)**, Prometheus `127.0.0.1:9090/api/v1/targets` -> **`3/4 UP`** (`laravel_bss`, `postgresql`, `redis`; `freeradius` `down`, profiled under `freeradius-exporter`).

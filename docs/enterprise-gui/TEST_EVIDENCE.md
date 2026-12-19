@@ -358,6 +358,17 @@ Script: `scripts/performance/01_part10_lab_benchmark.sh` (`c4da6a0c`) | Log: `/t
 |---|---|---|---|
 | **RADIUS Access-Accept Latency (read-only)** | `freeradius_aaa` (`127.0.0.1:1812`, `e2e_live_user`, `20` samples via `/opt/bin/radclient` stdin) | **`[PASS]` `20/20` `Access-Accept` (`0` drops)** | `min=1300.57ms`, `avg=1395.62ms`, `p50=1456.43ms`, `p95=1498.39ms`, `p99=1498.56ms`, `max=1498.56ms` *(includes per-sample `docker exec` + shell overhead; install host `radclient` to isolate raw UDP auth latency)* |
 | **MFS Webhook Idempotency & Dunning/Reconnect Timing** | `WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest` (`PHP 8.3.38`, `isp_test_citus` / `isp_test_redis`) | **`[PASS]` `12 / 12 (100%)`, `29` assertions** | PHPUnit time: `00:02.443`, memory: `58.50 MB`, wall clock: `3010ms` (`exit=0`) |
+| **Pure-Python RFC 2865 UDP Probe (`393961bd`, `/tmp/part10_benchmark_20261219_180504.log`)** | `127.0.0.1:1812`, `e2e_live_user`, `20` samples (no `docker exec`) | **`[FAIL — REAL P0 BUG CAUGHT]` `0/20` `Access-Accept`** | `freeradius_aaa` decrypted packets cleanly, then rejected on `citus_master` -> `isp_app@citus_worker_1:5432`: **`fe_sendauth: no password supplied`** (`pg_dist_authinfo` has `0` rows; `/var/lib/postgresql/.pgpass` only has `isp_admin`). PHPUnit re-run: **`12/12` (`29` assertions, `00:02.479`, wall `3046ms`)**. |
 
 Temp `0600` password file deleted on `EXIT` (`TEMP_PW_DELETED=OK`); zero secrets printed or committed.
+
+---
+
+## Part 12 Isolated Monitoring Stack Live Verification (`2026-12-20`)
+
+Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secrets, pinned `redis_exporter:v1.63.0`, network `infra_isp_internal_net`, `postgres_exporter` on `isp_app`, `promtail` read-only mounts, `freeradius_exporter` profiled separately) + `0600` `/opt/isp-billing/infra/secrets/monitoring.env`:
+- **Grafana (`http://127.0.0.1:3000/api/health`):** **`200`** (`"database": "ok"`, `11.2.2`)
+- **Loki (`http://127.0.0.1:3100/ready`):** **`200`** (`ready`)
+- **Prometheus (`http://127.0.0.1:9090/api/v1/targets`):** **`3/4 UP`** — `laravel_bss` **`up`**, `postgresql` **`up`**, `redis` **`up`**; `freeradius` **`down`** (expected: profiled under `--profile freeradius-exporter` until status port `18120` is exposed on `infra_isp_internal_net`).
+- All 10 core containers untouched (`laravel_bss_oss`, `freeradius_aaa` `healthy`, `redis_cluster` `healthy`, `citus_*` `healthy`).
 7. **Create `PromotionServiceTest.php`** (P0-10) — ~12 tests

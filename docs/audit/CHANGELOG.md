@@ -4,6 +4,11 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ---
 
+## 2026-12-20
+
+- **Part 12 Monitoring Stack Live (`3/4` Targets UP) + Critical `isp_app` Citus Worker-Auth Bug Caught** — Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secrets, pinned `redis_exporter:v1.63.0`, `infra_isp_internal_net`, `postgres_exporter` on `isp_app`, `promtail` read-only mounts, `freeradius_exporter` profiled separately) + `0600` `/opt/isp-billing/infra/secrets/monitoring.env`. Verified Grafana **`200`**, Loki **`ready (200)`**, Prometheus **`3/4 UP`** (`laravel_bss`, `postgresql`, `redis`). Pure-Python RFC 2865 UDP probe (`393961bd`) caught **`0/20` `Access-Accept`**: `isp_app@citus_worker_1:5432` fails with `fe_sendauth: no password supplied` (`pg_dist_authinfo` empty; `.pgpass` only has `isp_admin`). PHPUnit re-run **`12/12` (`29` assertions, `00:02.479`, wall `3046ms`)**.
+- **`393961bd`** — `feat(perf): use pure-Python RFC 2865 UDP probe when host radclient is absent`
+
 ## 2026-12-19
 
 - **Part 10 Isolated Lab Benchmark (`PASS`, `[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`)** — Ran `scripts/performance/01_part10_lab_benchmark.sh` (`c4da6a0c`) read-only against `e2e_live_user`: **`20/20` `Access-Accept` (`0` drops)**, `min=1300.57ms`, `avg=1395.62ms`, `p50=1456.43ms`, `p95=1498.39ms`, `p99=1498.56ms`, `max=1498.56ms` *(includes `docker exec` overhead)*. Isolated PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.443`, `58.50 MB`, wall `3010ms`, `exit=0`. Temp password file deleted (`TEMP_PW_DELETED=OK`).
