@@ -2,7 +2,7 @@
 
 **Last Verified (`billing-t-d`):** 2026-12-19  
 **Total Scripts:** `55` (`25` `.sh`, `15` `.py`, `15` `.ps1`)  
-**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`24/25 PASS`, `1 FAIL`** — `scripts/vibe-deploy.sh:70` (`syntax error near unexpected token '('`: Python-style tuple parentheses in `for name in ("bkash_secret" "nagad_secret"); do`).
+**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`25/25 PASS`, `0 FAIL`** (`scripts/vibe-deploy.sh:70` fixed).
 
 All Bash scripts maintained under this repository should follow `AGENTS.md`:
 `#!/usr/bin/env bash`, `set -Eeuo pipefail`, dependency checks, zero hardcoded secrets, non-destructive defaults, `--help`, `--dry-run`, timeouts, `bash -n`, and `shellcheck` (note: `shellcheck` is currently `[BLOCKED]` / missing on `billing-t-d`).
@@ -59,7 +59,7 @@ All Bash scripts maintained under this repository should follow `AGENTS.md`:
 | `scripts/run_stage11_cloud_staging.sh` | Stage 11 cloud staging wrapper | `python3` | **Category C** | `PASS` |
 | `scripts/run_stage12_cutover.sh` | Stage 12 cutover wrapper | `python3` | **Category C** | `PASS` |
 | `scripts/run_stage13_evolution.sh` | Stage 13 evolution & day-2 ops wrapper | `python3` | **Category C** | `PASS` |
-| `scripts/vibe-deploy.sh` | Deployment script (**broken Bash syntax at line 70**) | `docker`, `php`, `curl` | **Category C** | **`FAIL`** (line 70) |
+| `scripts/vibe-deploy.sh` | Deployment script (line 70 loop syntax fixed) | `docker`, `php`, `curl` | **Category C** | `PASS` |
 
 ---
 
