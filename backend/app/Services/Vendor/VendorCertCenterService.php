@@ -24,20 +24,7 @@ class VendorCertCenterService
     /**
      * Register a certification held by a vendor.
      *
-     * @param  array{
-     *     vendor_id: string,
-     *     certification_name: string,
-     *     certification_body: string,
-     *     certification_number: string,
-     *     scope?: string|null,
-     *     issued_date?: string|null,
-     *     expiry_date?: string|null,
-     *     status?: string,
-     *     certified_products?: list<string>|null,
-     *     certified_regions?: list<string>|null,
-     *     document_references?: list<string>|null,
-     *     notes?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function registerCertification(int $tenantId, array $data): VendorCertification
     {
@@ -66,20 +53,7 @@ class VendorCertCenterService
     /**
      * Record a compliance assessment for a vendor.
      *
-     * @param  array{
-     *     vendor_id: string,
-     *     assessment_type: string,
-     *     standard: string,
-     *     overall_score: float|string,
-     *     rating: string,
-     *     criteria_scores?: array|null,
-     *     findings?: array|null,
-     *     recommendations?: array|null,
-     *     assessed_date?: string|null,
-     *     next_assessment_due?: string|null,
-     *     assessor?: string|null,
-     *     status?: string,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function assessCompliance(int $tenantId, array $data): VendorComplianceAssessment
     {
@@ -108,18 +82,7 @@ class VendorCertCenterService
     /**
      * Record a vendor audit trail entry.
      *
-     * @param  array{
-     *     vendor_id: string,
-     *     audit_type: string,
-     *     title: string,
-     *     description?: string|null,
-     *     audit_date?: string|null,
-     *     auditor?: string|null,
-     *     outcome?: string|null,
-     *     findings?: array|null,
-     *     corrective_actions?: array|null,
-     *     follow_up_date?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function recordAudit(int $tenantId, array $data): VendorAuditTrail
     {
@@ -146,22 +109,7 @@ class VendorCertCenterService
     /**
      * Create a vendor performance scorecard for a period.
      *
-     * @param  array{
-     *     vendor_id: string,
-     *     period: string,
-     *     period_start: string,
-     *     period_end: string,
-     *     overall_score: float|string,
-     *     delivery_score?: float|string|null,
-     *     quality_score?: float|string|null,
-     *     support_score?: float|string|null,
-     *     cost_score?: float|string|null,
-     *     innovation_score?: float|string|null,
-     *     kpi_details?: array|null,
-     *     trend_analysis?: array|null,
-     *     rating: string,
-     *     executive_summary?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function createScorecard(int $tenantId, array $data): VendorPerformanceScorecard
     {

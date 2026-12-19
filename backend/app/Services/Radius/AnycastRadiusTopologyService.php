@@ -21,17 +21,7 @@ class AnycastRadiusTopologyService
     /**
      * Register a new Anycast AAA node in the regional topology.
      *
-     * @param  array{
-     *     tenant_id?: int,
-     *     node_code: string,
-     *     region: string,
-     *     pop_name: string,
-     *     vip_ipv4: string,
-     *     physical_ip: string,
-     *     bgp_asn?: int,
-     *     bgp_community?: string,
-     *     weight?: int
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function registerNode(array $data): AnycastNode
     {
@@ -54,14 +44,7 @@ class AnycastRadiusTopologyService
     /**
      * Ingest and evaluate periodic health check telemetry for an Anycast node.
      *
-     * @param  array{
-     *     auth_latency_ms: float,
-     *     acct_latency_ms: float,
-     *     replication_lag_seconds: float,
-     *     bgp_session_up: bool,
-     *     packet_loss_pct?: float,
-     *     details?: array<string, mixed>
-     * }  $metrics
+     * @param  array<string, mixed>  $metrics
      */
     public function recordHealthCheck(string $nodeCode, array $metrics): AnycastHealthCheck
     {

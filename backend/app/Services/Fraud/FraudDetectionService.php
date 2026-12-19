@@ -113,18 +113,7 @@ class FraudDetectionService
     /**
      * Create a fraud investigation case.
      *
-     * @param  array{
-     *     subscriber_id?: string|null,
-     *     rule_id?: string|null,
-     *     case_type: string,
-     *     risk_score: float|string,
-     *     status?: string,
-     *     evidence?: array|null,
-     *     triggered_rules?: array|null,
-     *     investigator_notes?: string|null,
-     *     assigned_to?: string|null,
-     *     financial_impact_bdt?: float|string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function createCase(int $tenantId, array $data): FraudCase
     {
@@ -181,15 +170,7 @@ class FraudDetectionService
     /**
      * Record/update a velocity check for a subscriber.
      *
-     * @param  array{
-     *     subscriber_id: string,
-     *     check_type: string,
-     *     count: int,
-     *     time_window_minutes: int,
-     *     threshold: float|string,
-     *     window_start: string,
-     *     window_end: string,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function recordVelocityCheck(int $tenantId, array $data): VelocityCheck
     {

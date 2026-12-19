@@ -26,26 +26,7 @@ class RegionalMonitoringService
     /**
      * Capture a regional health snapshot (simulation from real inputs when available).
      *
-     * @param  array{
-     *     tenant_id: int,
-     *     region_id: int,
-     *     total_subscribers?: int,
-     *     active_subscribers?: int,
-     *     offline_subscribers?: int,
-     *     overall_availability_pct?: float,
-     *     avg_latency_ms?: float,
-     *     avg_packet_loss_pct?: float,
-     *     active_alarms?: int,
-     *     critical_alarms?: int,
-     *     bandwidth_utilization_pct?: float,
-     *     mrr_bdt?: float,
-     *     new_connections_today?: int,
-     *     churn_today?: int,
-     *     pop_metrics?: array|null,
-     *     olt_metrics?: array|null,
-     *     radius_metrics?: array|null,
-     *     captured_at?: string,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function captureSnapshot(int $tenantId, array $data): RegionalHealthSnapshot
     {

@@ -123,14 +123,7 @@ class CreditRiskService
     /**
      * Create a credit risk alert.
      *
-     * @param  array{
-     *     subscriber_id: string,
-     *     alert_type: string,
-     *     severity: string,
-     *     message: string,
-     *     context?: array|null,
-     *     acknowledged_by?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function createAlert(int $tenantId, array $data): CreditRiskAlert
     {
@@ -144,7 +137,7 @@ class CreditRiskService
             'tenant_id' => $tenantId,
             'subscriber_id' => $data['subscriber_id'],
             'alert_type' => $data['alert_type'],
-            'severity' => $data['severity'],
+            'severity' => $data['severity'] ?? 'medium',
             'message' => $data['message'],
             'context' => $data['context'] ?? null,
             'acknowledged' => false,
@@ -182,14 +175,7 @@ class CreditRiskService
     /**
      * Record a payment behavior pattern for a subscriber.
      *
-     * @param  array{
-     *     subscriber_id: string,
-     *     pattern_type: string,
-     *     value: float|string,
-     *     period_start: string,
-     *     period_end: string,
-     *     details?: array|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function recordPaymentBehavior(int $tenantId, array $data): PaymentBehaviorPattern
     {
@@ -216,15 +202,7 @@ class CreditRiskService
     /**
      * Create or update a collection strategy for a credit tier.
      *
-     * @param  array{
-     *     name: string,
-     *     credit_tier: string,
-     *     days_overdue_min: int,
-     *     days_overdue_max: int,
-     *     actions: array,
-     *     is_active?: bool,
-     *     priority?: int,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function setCollectionStrategy(int $tenantId, array $data): CollectionStrategy
     {

@@ -24,20 +24,7 @@ class SaasSubscriptionService
     /**
      * Create a SaaS plan.
      *
-     * @param  array{
-     *     plan_id?: string|null,
-     *     name: string,
-     *     slug: string,
-     *     description?: string|null,
-     *     monthly_price_bdt: float|string,
-     *     annual_price_bdt?: float|string|null,
-     *     features?: array|null,
-     *     limits?: array|null,
-     *     billing_cycle?: string,
-     *     is_active?: bool,
-     *     is_public?: bool,
-     *     sort_order?: int,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function createPlan(array $data): SaasPlan
     {
@@ -63,17 +50,7 @@ class SaasSubscriptionService
     /**
      * Subscribe a subscriber to a plan.
      *
-     * @param  array{
-     *     plan_id: string,
-     *     subscriber_id: string,
-     *     status?: string,
-     *     current_price_bdt: float|string,
-     *     billing_cycle?: string,
-     *     current_period_start?: string|null,
-     *     current_period_end?: string|null,
-     *     trial_ends_at?: string|null,
-     *     metadata?: array|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function subscribe(int $tenantId, array $data): SaasSubscription
     {

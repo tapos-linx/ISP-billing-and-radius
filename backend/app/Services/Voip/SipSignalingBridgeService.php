@@ -20,14 +20,7 @@ class SipSignalingBridgeService
     /**
      * Authorize an inbound SIP INVITE request, verify prepaid balance & reserve credit in Redis.
      *
-     * @param  array{
-     *     call_id: string,
-     *     caller_e164: string,
-     *     callee_e164: string,
-     *     subscriber_id?: string,
-     *     trunk_id?: string,
-     *     estimated_duration_seconds?: int
-     * }  $data
+     * @param  array<string, mixed>  $data
      * @return array{
      *     authorized: bool,
      *     sip_code: int,
@@ -105,16 +98,7 @@ class SipSignalingBridgeService
     /**
      * Process SIP BYE call termination event: rate CDR and reconcile reserved credit.
      *
-     * @param  array{
-     *     call_id: string,
-     *     caller_e164: string,
-     *     callee_e164: string,
-     *     started_at: string,
-     *     answered_at?: string,
-     *     ended_at: string,
-     *     disposition?: string,
-     *     trunk_id?: string
-     * }  $data
+     * @param  array<string, mixed>  $data
      * @return array{
      *     call_id: string,
      *     status: string,

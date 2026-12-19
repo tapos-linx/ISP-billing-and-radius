@@ -25,18 +25,7 @@ class FinancialAnomalyService
     /**
      * Create a financial anomaly detection rule.
      *
-     * @param  array{
-     *     name: string,
-     *     category: string,
-     *     description?: string|null,
-     *     detection_config?: array|null,
-     *     threshold_value: float|string,
-     *     threshold_operator?: string,
-     *     lookback_days?: int,
-     *     severity?: string,
-     *     is_active?: bool,
-     *     notification_channels?: array|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function createRule(int $tenantId, array $data): FinancialAnomalyRule
     {
@@ -102,21 +91,7 @@ class FinancialAnomalyService
     /**
      * Record a detected financial anomaly.
      *
-     * @param  array{
-     *     rule_id?: string|null,
-     *     entity_type: string,
-     *     entity_id: string,
-     *     anomaly_type: string,
-     *     expected_value: float|string,
-     *     actual_value: float|string,
-     *     deviation_pct: float|string,
-     *     financial_impact_bdt?: float|string|null,
-     *     severity?: string,
-     *     status?: string,
-     *     context?: array|null,
-     *     assigned_to?: string|null,
-     *     detected_at?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function recordAnomaly(int $tenantId, array $data): FinancialAnomaly
     {
@@ -170,17 +145,7 @@ class FinancialAnomalyService
     /**
      * Track a revenue leakage incident.
      *
-     * @param  array{
-     *     leakage_category: string,
-     *     description: string,
-     *     estimated_monthly_loss_bdt: float|string,
-     *     confirmed_loss_bdt?: float|string|null,
-     *     status?: string,
-     *     evidence?: array|null,
-     *     remediation_plan?: array|null,
-     *     detected_at?: string|null,
-     *     resolved_at?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function trackLeakage(int $tenantId, array $data): RevenueLeakageTracker
     {
@@ -204,21 +169,7 @@ class FinancialAnomalyService
     /**
      * Record a billing reconciliation gap between two systems.
      *
-     * @param  array{
-     *     source_system: string,
-     *     target_system: string,
-     *     reconciliation_type: string,
-     *     source_total_bdt: float|string,
-     *     target_total_bdt: float|string,
-     *     source_count: int,
-     *     target_count: int,
-     *     period_start: string,
-     *     period_end: string,
-     *     status?: string,
-     *     sample_discrepancies?: array|null,
-     *     detected_at?: string|null,
-     *     resolved_at?: string|null,
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function reconcileGap(int $tenantId, array $data): BillingReconciliationGap
     {
