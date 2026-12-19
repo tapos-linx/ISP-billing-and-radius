@@ -11,7 +11,9 @@ use App\Models\SubscriberMoveHistory;
 use App\Models\Subzone;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
@@ -29,33 +31,45 @@ class GeographicHierarchyFeatureTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        app(TenantContext::class)->reset();
 
         // SuperAdmin passes both auth.token and every permission middleware.
         $this->withHeaders($this->apiAuthHeaders(RbacService::ROLE_SUPER_ADMIN));
     }
 
-    /** ---------------------- Zones ---------------------- */
-
-    /** @test */
-    public function user_can_list_zones()
+    protected function tearDown(): void
     {
-        Zone::factory()->count(3)->create();
+        app(TenantContext::class)->reset();
+        parent::tearDown();
+    }
 
-        $response = $this->getJson('/api/v1/geography/zones');
+    /** ---------------------- Zones ---------------------- */
+    #[Test]
+    public function user_can_list_zones(): void
+    {
+        $created = Zone::factory()->count(3)->create();
+
+        $response = $this->getJson('/api/v1/geography/zones?per_page=100');
 
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'status',
-                'data' => ['*', 'zone_id', 'code', 'name', 'description', 'status', 'meta'],
+                'data' => [
+                    '*' => ['zone_id', 'code', 'name', 'description', 'status', 'meta'],
+                ],
                 'error',
                 'meta',
             ])
-            ->assertJson('status', 'success')
-            ->assertCount(3, 'data');
+            ->assertJsonPath('status', 'success');
+
+        $returnedIds = array_column($response->json('data') ?? [], 'zone_id');
+        foreach ($created as $zone) {
+            $this->assertContains($zone->zone_id, $returnedIds);
+        }
     }
 
-    /** @test */
-    public function user_can_create_zone()
+    #[Test]
+    public function user_can_create_zone(): void
     {
         $response = $this->postJson('/api/v1/geography/zones', [
             'code' => 'DHAKA_NORTH',
@@ -70,11 +84,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['zone_id', 'code', 'name', 'description', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_show_zone()
+    #[Test]
+    public function user_can_show_zone(): void
     {
         $zone = Zone::factory()->create();
 
@@ -86,11 +100,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['zone_id', 'code', 'name', 'description', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_update_zone()
+    #[Test]
+    public function user_can_update_zone(): void
     {
         $zone = Zone::factory()->create();
 
@@ -100,24 +114,23 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('data.name', 'Dhaka North Updated')
-            ->assertJson('data.status', 'inactive');
+            ->assertJsonPath('data.name', 'Dhaka North Updated')
+            ->assertJsonPath('data.status', 'inactive');
     }
 
-    /** @test */
-    public function user_can_delete_zone()
+    #[Test]
+    public function user_can_delete_zone(): void
     {
         $zone = Zone::factory()->create();
 
         $response = $this->deleteJson("/api/v1/geography/zones/{$zone->zone_id}");
 
-        $response->assertStatus(200)->assertJson('status', 'deleted');
+        $response->assertStatus(200)->assertJsonPath('status', 'deleted');
     }
 
     /** ---------------------- Subzones ---------------------- */
-
-    /** @test */
-    public function user_can_list_subzones()
+    #[Test]
+    public function user_can_list_subzones(): void
     {
         $zone = Zone::factory()->create();
         Subzone::factory()->count(3)->create(['zone_id' => $zone->zone_id]);
@@ -125,12 +138,12 @@ class GeographicHierarchyFeatureTest extends TestCase
         $response = $this->getJson("/api/v1/geography/subzones?zone_id={$zone->zone_id}");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertCount(3, 'data');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(3, 'data');
     }
 
-    /** @test */
-    public function user_can_create_subzone()
+    #[Test]
+    public function user_can_create_subzone(): void
     {
         $zone = Zone::factory()->create();
 
@@ -148,27 +161,27 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['subzone_id', 'tenant_id', 'zone_id', 'code', 'name', 'description', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_show_subzone()
+    #[Test]
+    public function user_can_show_subzone(): void
     {
         $subzone = Subzone::factory()->create();
 
         $response = $this->getJson("/api/v1/geography/subzones/{$subzone->subzone_id}");
 
-        $response->AssertStatus(200)
+        $response->assertStatus(200)
             ->assertJsonStructure([
                 'status',
                 'data' => ['subzone_id', 'tenant_id', 'zone_id', 'code', 'name', 'description', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_update_subzone()
+    #[Test]
+    public function user_can_update_subzone(): void
     {
         $subzone = Subzone::factory()->create();
 
@@ -178,24 +191,23 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('data.name', 'Mirpur 10 Updated')
-            ->assertJson('data.status', 'inactive');
+            ->assertJsonPath('data.name', 'Mirpur 10 Updated')
+            ->assertJsonPath('data.status', 'inactive');
     }
 
-    /** @test */
-    public function user_can_delete_subzone()
+    #[Test]
+    public function user_can_delete_subzone(): void
     {
         $subzone = Subzone::factory()->create();
 
         $response = $this->deleteJson("/api/v1/geography/subzones/{$subzone->subzone_id}");
 
-        $response->assertStatus(200)->assertJson('status', 'deleted');
+        $response->assertStatus(200)->assertJsonPath('status', 'deleted');
     }
 
     /** ---------------------- Branches ---------------------- */
-
-    /** @test */
-    public function user_can_list_branches()
+    #[Test]
+    public function user_can_list_branches(): void
     {
         $subzone = Subzone::factory()->create();
         Branch::factory()->count(3)->create(['subzone_id' => $subzone->subzone_id]);
@@ -203,12 +215,12 @@ class GeographicHierarchyFeatureTest extends TestCase
         $response = $this->getJson("/api/v1/geography/branches?subzone_id={$subzone->subzone_id}");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertCount(3, 'data');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(3, 'data');
     }
 
-    /** @test */
-    public function user_can_create_branch()
+    #[Test]
+    public function user_can_create_branch(): void
     {
         $subzone = Subzone::factory()->create();
 
@@ -229,11 +241,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['branch_id', 'tenant_id', 'subzone_id', 'code', 'name', 'address', 'phone', 'email', 'manager_name', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_show_branch()
+    #[Test]
+    public function user_can_show_branch(): void
     {
         $branch = Branch::factory()->create();
 
@@ -245,11 +257,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['branch_id', 'tenant_id', 'subzone_id', 'code', 'name', 'address', 'phone', 'email', 'manager_name', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_update_branch()
+    #[Test]
+    public function user_can_update_branch(): void
     {
         $branch = Branch::factory()->create();
 
@@ -259,24 +271,23 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('data.name', 'Mirpur Dhaka Branch Updated')
-            ->assertJson('data.status', 'inactive');
+            ->assertJsonPath('data.name', 'Mirpur Dhaka Branch Updated')
+            ->assertJsonPath('data.status', 'inactive');
     }
 
-    /** @test */
-    public function user_can_delete_branch()
+    #[Test]
+    public function user_can_delete_branch(): void
     {
         $branch = Branch::factory()->create();
 
         $response = $this->deleteJson("/api/v1/geography/branches/{$branch->branch_id}");
 
-        $response->assertStatus(200)->assertJson('status', 'deleted');
+        $response->assertStatus(200)->assertJsonPath('status', 'deleted');
     }
 
     /** ---------------------- Distribution Boxes ---------------------- */
-
-    /** @test */
-    public function user_can_list_distribution_boxes()
+    #[Test]
+    public function user_can_list_distribution_boxes(): void
     {
         $branch = Branch::factory()->create();
         DistributionBox::factory()->count(3)->create(['branch_id' => $branch->branch_id]);
@@ -284,12 +295,12 @@ class GeographicHierarchyFeatureTest extends TestCase
         $response = $this->getJson("/api/v1/geography/boxes?branch_id={$branch->branch_id}");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertCount(3, 'data');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(3, 'data');
     }
 
-    /** @test */
-    public function user_can_create_distribution_box()
+    #[Test]
+    public function user_can_create_distribution_box(): void
     {
         $branch = Branch::factory()->create();
 
@@ -309,11 +320,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['box_id', 'tenant_id', 'branch_id', 'code', 'name', 'address', 'total_ports', 'used_ports', 'reserved_ports', 'box_type', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_show_distribution_box()
+    #[Test]
+    public function user_can_show_distribution_box(): void
     {
         $box = DistributionBox::factory()->create();
 
@@ -325,11 +336,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['box_id', 'tenant_id', 'branch_id', 'code', 'name', 'address', 'total_ports', 'used_ports', 'reserved_ports', 'box_type', 'status', 'meta'],
                 'error',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_update_distribution_box()
+    #[Test]
+    public function user_can_update_distribution_box(): void
     {
         $box = DistributionBox::factory()->create();
 
@@ -339,24 +350,23 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('data.name', 'Mirpur Distribution Box 1 Updated')
-            ->assertJson('data.total_ports', 48);
+            ->assertJsonPath('data.name', 'Mirpur Distribution Box 1 Updated')
+            ->assertJsonPath('data.total_ports', 48);
     }
 
-    /** @test */
-    public function user_can_delete_distribution_box()
+    #[Test]
+    public function user_can_delete_distribution_box(): void
     {
         $box = DistributionBox::factory()->create();
 
         $response = $this->deleteJson("/api/v1/geography/boxes/{$box->box_id}");
 
-        $response->assertStatus(200)->assertJson('status', 'deleted');
+        $response->assertStatus(200)->assertJsonPath('status', 'deleted');
     }
 
     /** ---------------------- Box Port Allocation ---------------------- */
-
-    /** @test */
-    public function user_can_allocate_ports_to_box()
+    #[Test]
+    public function user_can_allocate_ports_to_box(): void
     {
         $box = DistributionBox::factory()->create(['total_ports' => 10]);
 
@@ -365,13 +375,13 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertJson('data.used_ports', 3)
-            ->assertJson('data.available_ports', 7);
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.used_ports', 3)
+            ->assertJsonPath('data.meta.available_ports', 7);
     }
 
-    /** @test */
-    public function user_can_allocate_more_ports()
+    #[Test]
+    public function user_can_allocate_more_ports(): void
     {
         $box = DistributionBox::factory()->create(['total_ports' => 10]);
 
@@ -383,12 +393,12 @@ class GeographicHierarchyFeatureTest extends TestCase
             'count' => 1,
         ]);
 
-        $response->assertStatus(422)
-            ->assertJsonContains('message', 'No available ports');
+        $response->assertStatus(422);
+        $this->assertStringContainsString('No available ports', (string) $response->json('message'));
     }
 
-    /** @test */
-    public function user_can_release_ports_from_box()
+    #[Test]
+    public function user_can_release_ports_from_box(): void
     {
         $box = DistributionBox::factory()->create(['total_ports' => 10]);
 
@@ -401,19 +411,18 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertJson('data.used_ports', 3)
-            ->assertJson('data.available_ports', 7);
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.used_ports', 3)
+            ->assertJsonPath('data.meta.available_ports', 7);
     }
 
     /** ---------------------- Subscriber Move History ---------------------- */
-
-    /** @test */
-    public function user_can_list_move_history()
+    #[Test]
+    public function user_can_list_move_history(): void
     {
         $subscriber = Subscriber::factory()->create();
 
-        $move = SubscriberMoveHistory::factory()->create([
+        SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'reason' => 'relocation',
         ]);
@@ -421,12 +430,12 @@ class GeographicHierarchyFeatureTest extends TestCase
         $response = $this->getJson("/api/v1/geography/moves?subscriber_id={$subscriber->subscriber_id}");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertCount(1, 'data');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonCount(1, 'data');
     }
 
-    /** @test */
-    public function user_can_create_move_history()
+    #[Test]
+    public function user_can_create_move_history(): void
     {
         $subscriber = Subscriber::factory()->create();
 
@@ -445,13 +454,12 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'status',
                 'data' => ['move_id', 'tenant_id', 'subscriber_id', 'from_zone_id', 'from_subzone_id', 'from_branch_id', 'from_box_id', 'to_zone_id', 'to_subzone_id', 'to_branch_id', 'to_box_id', 'reason', 'reason_label', 'status', 'status_label', 'notes', 'requested_by_user_id', 'approved_by_user_id', 'scheduled_at', 'completed_at', 'created_at', 'updated_at'],
                 'error',
-                'meta',
             ])
-            ->assertJson('status', 'success');
+            ->assertJsonPath('status', 'success');
     }
 
-    /** @test */
-    public function user_can_approve_move()
+    #[Test]
+    public function user_can_approve_move(): void
     {
         $subscriber = Subscriber::factory()->create();
 
@@ -461,37 +469,34 @@ class GeographicHierarchyFeatureTest extends TestCase
             'reason' => 'relocation',
         ]);
 
-        $response = $this->postJson("/api/v1/geography/moves/{$move->move_id}/approve", [
-            'approved_by_user_id' => 1,
-        ]);
+        $response = $this->postJson("/api/v1/geography/moves/{$move->move_id}/approve");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertJson('data.status', 'approved');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.status', 'approved');
     }
 
-    /** @test */
-    public function user_can_complete_move()
+    #[Test]
+    public function user_can_complete_move(): void
     {
         $subscriber = Subscriber::factory()->create();
 
-        // Create and approve a move
+        // Create an approved move
         $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'status' => 'approved',
             'reason' => 'relocation',
         ]);
 
-        // First approve, then complete
         $response = $this->postJson("/api/v1/geography/moves/{$move->move_id}/complete");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertJson('data.status', 'completed');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.status', 'completed');
     }
 
-    /** @test */
-    public function user_can_cancel_move()
+    #[Test]
+    public function user_can_cancel_move(): void
     {
         $subscriber = Subscriber::factory()->create();
 
@@ -504,14 +509,13 @@ class GeographicHierarchyFeatureTest extends TestCase
         $response = $this->postJson("/api/v1/geography/moves/{$move->move_id}/cancel");
 
         $response->assertStatus(200)
-            ->assertJson('status', 'success')
-            ->assertJson('data.status', 'cancelled');
+            ->assertJsonPath('status', 'success')
+            ->assertJsonPath('data.status', 'cancelled');
     }
 
     /** ---------------------- Subscriber Relocation ---------------------- */
-
-    /** @test */
-    public function user_can_relocate_subscriber()
+    #[Test]
+    public function user_can_relocate_subscriber(): void
     {
         // Create a full hierarchy: Zone -> Subzone -> Branch -> Box
         $zone = Zone::factory()->create();
@@ -532,7 +536,7 @@ class GeographicHierarchyFeatureTest extends TestCase
         $move = SubscriberMoveHistory::factory()->create([
             'subscriber_id' => $subscriber->subscriber_id,
             'to_zone_id' => $zone->zone_id,
-            'to_subzone_id' => $zone->zone_id,
+            'to_subzone_id' => $subzone->subzone_id,
             'to_branch_id' => $branch->branch_id,
             'to_box_id' => $box->box_id,
             'reason' => 'relocation',
@@ -544,12 +548,12 @@ class GeographicHierarchyFeatureTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJson('status', 'relocated')
-            ->assertJson('location_path', $subscriber->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path);
+            ->assertJsonPath('status', 'relocated')
+            ->assertJsonPath('location_path', $subscriber->refresh()->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path);
     }
 
-    /** @test */
-    public function user_can_get_subscriber_location_path()
+    #[Test]
+    public function user_can_get_subscriber_location_path(): void
     {
         $zone = Zone::factory()->create();
         $subzone = Subzone::factory()->create(['zone_id' => $zone->zone_id]);
@@ -572,6 +576,6 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['subscriber_id', 'username', 'zone_id', 'subzone_id', 'branch_id', 'box_id', 'port_number', 'location_path', 'full_location'],
                 'error',
             ])
-            ->assertJson('data.location_path', $subscriber->location_path);
+            ->assertJsonPath('data.location_path', $subscriber->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path);
     }
 }

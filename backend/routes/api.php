@@ -159,6 +159,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // P0-3: IPAM Endpoints — Tenant-isolated IP address management
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/ipam')->group(function (): void {
         Route::get('/pools', [IpamController::class, 'index'])->middleware('permission:ip_pools.view');
+        Route::get('/assignments', [IpamController::class, 'assignments'])->middleware('permission:ip_pools.view');
         Route::post('/allocate', [IpamController::class, 'allocate'])->middleware('permission:ip_pools.manage');
         Route::post('/assignment', [IpamController::class, 'createAssignment'])->middleware('permission:ip_pools.manage');
         Route::post('/release', [IpamController::class, 'release'])->middleware('permission:ip_pools.manage');

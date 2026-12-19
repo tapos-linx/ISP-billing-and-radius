@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Models\Subzone;
+use App\Models\Zone;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -23,6 +24,7 @@ class SubzoneFactory extends Factory
     {
         return [
             'tenant_id' => 1,
+            'zone_id' => Zone::factory(),
             'code' => fake()->unique()->lexify('SUBZONE_???'),
             'name' => fake()->city().' Subzone',
             'description' => fake()->sentence(),

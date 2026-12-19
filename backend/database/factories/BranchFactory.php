@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Models\Branch;
+use App\Models\Subzone;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -23,6 +24,7 @@ class BranchFactory extends Factory
     {
         return [
             'tenant_id' => 1,
+            'subzone_id' => Subzone::factory(),
             'code' => fake()->unique()->lexify('BR_???'),
             'name' => fake()->company().' Branch',
             'address' => fake()->address(),

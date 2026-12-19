@@ -55,7 +55,7 @@ class GeographicHierarchyController extends Controller
             ->orderBy('name')
             ->paginate((int) $request->query('per_page', 20));
 
-        $zoneIds = $zones->getCollection()->pluck('id')->all();
+        $zoneIds = $zones->getCollection()->pluck('zone_id')->filter()->all();
         $subscriberCounts = $zoneIds === []
             ? []
             : Subscriber::query()
@@ -65,7 +65,7 @@ class GeographicHierarchyController extends Controller
                 ->pluck('aggregate', 'zone_id')
                 ->all();
         $zones->getCollection()->each(function ($zone) use ($subscriberCounts): void {
-            $zone->setAttribute('subscribers_count', (int) ($subscriberCounts[$zone->id] ?? 0));
+            $zone->setAttribute('subscribers_count', (int) ($subscriberCounts[$zone->zone_id] ?? 0));
         });
 
         return response()->json([

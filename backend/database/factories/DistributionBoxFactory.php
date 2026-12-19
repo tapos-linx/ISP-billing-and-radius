@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Models\Branch;
 use App\Models\DistributionBox;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -23,6 +24,7 @@ class DistributionBoxFactory extends Factory
     {
         return [
             'tenant_id' => 1,
+            'branch_id' => Branch::factory(),
             'code' => fake()->unique()->lexify('DB_???'),
             'name' => fake()->company().' Distribution Box',
             'address' => fake()->address(),
