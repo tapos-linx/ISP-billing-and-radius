@@ -334,4 +334,17 @@
 4. **Implement BEFTN settlement logic + tests** (P0-7) — Unblock
 5. **Create `ReportVatMushakCommandTest.php`** (P0-8) — ~10 tests
 6. **Create `ResellerWalletServiceTest.php`** (P0-9) — ~15 tests
+
+---
+
+## Live `billing-t-d` Full-Suite Verification (P0-9 — `2026-12-19`, Checkpoint `ba5563df`)
+
+| Run | Runtime | Result | Log |
+|---|---|---|---|
+| **Full PHPUnit Suite (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`)** | `PHP 8.3.38` (`intl`, `zip`, `bcmath`, `pdo_pgsql`, `redis`) | **`[PASS]` `677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `0` timeouts, `62` PHPUnit deprecations** (`01:39.800`, `171.00 MB`, `EXIT=0`) | `/tmp/phpunit_full_php83_billing_td.log` |
+| **Full PHPUnit Suite (Host `PHP 8.5.4`, missing `ext-bcmath`)** | `PHP 8.5.4` | **`675 / 677` pass, `2` failures** (`bcsub()` undefined in `FundTransferService.php:109`; both pass `2/2` on `PHP 8.3.38`), `3,315` assertions, `0` errors, `0` skipped (`01:30.032`, `175.00 MB`) | `/tmp/phpunit_full_billing_td.log` |
+| **PHPStan Level 8** | `billing-t-d` (`phpstan.neon` `phpVersion: 80300`) | **`[PASS]` `[OK] No errors`** | live stdout |
+| **Laravel Pint (`--test`)** | `billing-t-d` | **`[PASS]` `{"tool":"pint","result":"passed"}`** (after formatting `2026_12_19_000003` & `2026_12_19_000004`) | live stdout |
+
+**Release Verdict:** **`NO-GO (BLOCKED)`** (pending `P0-11`, `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and Part 10 benchmarks).
 7. **Create `PromotionServiceTest.php`** (P0-10) — ~12 tests

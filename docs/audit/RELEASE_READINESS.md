@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `e8bd16b0` (+ AppServiceProvider/nginx fixes & this docs commit)  
+**Checkpoint SHA:** `ba5563df` (+ Pint migration formatting & P0-9 live docs commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -21,9 +21,9 @@
 | 6 | Frontend/mobile supply-chain audit clean (`Trivy`) | **`[BLOCKED]`** | `ai_agent/backend`: `0`, but `mobile/package-lock.json`: **`39` HIGH/CRITICAL** (down from `45`; needs Expo SDK 52+/53+ upgrade). |
 | 7 | SAST & Shell linting clean (`Semgrep`, `ShellCheck`, `bash -n`) | **`[IMPLEMENTED & TESTED]`** | `Semgrep (p/php)`: `0` findings; `ShellCheck -S error`: `0` errors (`25/25`); `bash -n`: `25/25 PASS`. |
 | 8 | Static analysis clean (PHPStan Level 8) | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d`: `[OK] No errors` (`phpVersion: 80300`, zero rules weakened). |
-| 9 | Code style clean (Laravel Pint) | **`[IMPLEMENTED & TESTED]`** | `b617c02d`: `900/900` files (`[NOT RUN]` again at `420aa87a`). |
+| 9 | Code style clean (Laravel Pint) | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d`: `{"tool":"pint","result":"passed"}` (after formatting `2026_12_19_000003` & `2026_12_19_000004`). |
 | 10 | Security PHPUnit suite green | **`[IMPLEMENTED & TESTED]`** | Live: `Security` `18/18` (`63` assertions), `WebhookSecurityTest` `10/10` (`16`), `PostgresRlsIsolationTest` `7/7` (`42`), `DunningLifecycleAndWalledGardenTest` `2/2` (`13`). |
-| 11 | Full 670-test suite green at current HEAD | **`[NOT RUN]`** | Prior checkpoint `b617c02d`: `670/670` (`3,824` assertions) passed; full sweep not yet re-run at `420aa87a`. |
+| 11 | Full 677-test suite green at current HEAD (`P0-9`) | **`[IMPLEMENTED & TESTED]`** | Live `PHP 8.3.38` (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations** (`01:39.800`, `171.00 MB`). Host `PHP 8.5.4` lacks `ext-bcmath` (`675/677`). |
 | 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | `olts`, `onus`, `tickets`, `dunning_events` all **`t\|t`** on `citus_master` (verified live after `2026_12_18..19` forward-only migrations). |
 | 13 | Engine-level RLS active on Citus distributed tables | **`[BLOCKED]`** | Citus 12.1 throws `unrecognized node type: 13` on `pg_dist_partition` tables (`docs/architecture/CITUS_RLS_CONSTRAINT.md`); compensating `TenantScope` active. |
 | 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up -> 200`, `/admin/login -> 200`, `dunning_unset=0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
@@ -40,9 +40,9 @@
 
 ## Summary Count
 
-- **`[IMPLEMENTED & TESTED]`:** `13` / `22` (`P0-6` closed!)
+- **`[IMPLEMENTED & TESTED]`:** `14` / `22` (`P0-6` & `P0-9` closed!)
 - **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#21`)
 - **`[BLOCKED]`:** `5` / `22` (`#3`, `#6`, `#13`, `#22` + `#20` offline window)
-- **`[NOT RUN]`:** `1` / `22` (`#11` full 670-test sweep + Part 10 benchmarks)
+- **`[NOT RUN]`:** `0` / `22` (Part 10 load benchmarks remain separate)
 
-**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, Part 10 benchmarks, and re-run the full 670-test sweep before re-evaluating release readiness.
+**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, and Part 10 benchmarks before re-evaluating release readiness.

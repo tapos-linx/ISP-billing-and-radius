@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-19
 
+- **P0-9 CLOSED (Full 677-Test Suite Green on `PHP 8.3.38`)** — Verified zero drift between repo and `/opt/isp-billing` (`AppServiceProvider.php`, `Dockerfile.laravel`, `nginx-local.conf`), formatted 2 RLS migrations (`2026_12_19_000003`/`000004`) to pass global `pint --test`, `PHPStan L8` `0` errors. Full PHPUnit suite on `PHP 8.3.38` (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations** (`01:39.800`, `171.00 MB`). *(Host `PHP 8.5.4` lacks `ext-bcmath`: `675/677`.)*
+- **`ba5563df`** — `docs(audit): close P0-6 after live laravel_bss_oss rebuild, migrations, and HTTP 200 verification`
+- **`d13b0b58`** — `fix(prod): use services.* config keys in AppServiceProvider and fix Alpine nginx path/upstream`
 - **P0-6 CLOSED (Live `laravel_bss_oss` Aligned & Verified)** — Patched `Dockerfile.laravel` & `Dockerfile.prod` (`ext-intl`/`ext-zip`, `e8bd16b0`), fixed `AppServiceProvider.php` prod config keys (`config('services.*')`), Alpine `/etc/nginx/http.d/`, and `nginx-local.conf` (`127.0.0.1:9000`). Rebuilt `infra-laravel_app:latest`, ran `composer install --no-dev --optimize-autoloader` (zero `--ignore-platform-req`), applied `5/7` `2026_12_18..19` migrations (`olts`/`onus`/`tickets`/`dunning_events` all `t|t` on `citus_master`; 2 skipped: missing `employees`/`journal_entries`), set `82:82` perms, cleared caches, recreated `laravel_bss_oss`. Verified SHA-256 `MATCH` on all 3 files, `isp_app | f | f`, `dunning_unset=0`, `GET /up -> 200`, `GET /admin/login -> 200`.
 - **`e8bd16b0`** — `fix(docker): install ext-intl and ext-zip in Laravel/prod PHP 8.3 images`
 - **`ee599bd3`** — `docs(audit): record P0-6 Option (a) rollback due to missing ext-intl/ext-zip`
