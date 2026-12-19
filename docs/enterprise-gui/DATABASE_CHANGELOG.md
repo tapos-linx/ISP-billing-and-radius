@@ -218,13 +218,13 @@ CREATE POLICY tenant_rls ON {table} USING (
 | Table | Citus Type | Dist Column | `relrowsecurity` | `relforcerowsecurity` | Policy |
 |---|---|---|---|---|---|
 | `dunning_events` | `local` | — | **`t`** | **`t`** | `tenant_rls` (fail-closed) |
-| `olts` | `local` | — | **`t`** | **`t`** | Enabled/forced (`policy` pending on `citus_master`) |
-| `onus` | `local` | — | **`t`** | **`t`** | Enabled/forced (`policy` pending on `citus_master`) |
-| `tickets` | `local` | — | **`t`** | **`t`** | Enabled/forced (`policy` pending on `citus_master`) |
+| `olts` | `local` | — | **`t`** | **`t`** | `tenant_rls` (fail-closed, verified `ROLLBACK` proof as `isp_app`) |
+| `onus` | `local` | — | **`t`** | **`t`** | `tenant_rls` (fail-closed, verified `ROLLBACK` proof as `isp_app`) |
+| `tickets` | `local` | — | **`t`** | **`t`** | `tenant_rls` (fail-closed, verified `ROLLBACK` proof as `isp_app`) |
 | `invoices` | `distributed` | `subscriber_id` (`coloc=2`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
 | `hotspot_vouchers` | `distributed` | `tenant_id` (`coloc=4`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
 | `payments` | `distributed` | `tenant_id` (`coloc=4`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
 | `radacct` | `distributed` | `tenant_id` (`coloc=4`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
 | `billing_audit_logs` | `reference` | `<none>` (`coloc=1`) | `f` | `f` | Append-only (`isp_app`: `INSERT, SELECT` only) |
 
-**Backup & Restore Drill (`scripts/backup/01_verify_restore_drill.sh`):** Read-only `pg_dump --schema-only` (`100823` bytes) restored into disposable `isp_test_citus/isp_restore_drill` -> **`tables=66, rls_policies=1, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`** (`isp_restore_drill` dropped).
+**Backup & Restore Drill (`scripts/backup/01_verify_restore_drill.sh`):** Read-only `pg_dump --schema-only` (`102233` bytes) restored into disposable `isp_test_citus/isp_restore_drill` -> **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`** (`isp_restore_drill` dropped).

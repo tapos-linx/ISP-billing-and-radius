@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `0a709408` (+ restore drill & Part 16 refresh commit)  
+**Checkpoint SHA:** `cb83512c` (+ `citus_master` 4/4/4 RLS policies & docs commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -24,12 +24,12 @@
 | 9 | Code style clean (Laravel Pint) | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d`: `{"tool":"pint","result":"passed"}` (after formatting `2026_12_19_000003` & `2026_12_19_000004`). |
 | 10 | Security PHPUnit suite green | **`[IMPLEMENTED & TESTED]`** | Live: `Security` `18/18` (`63` assertions), `WebhookSecurityTest` `10/10` (`16`), `PostgresRlsIsolationTest` `7/7` (`42`), `DunningLifecycleAndWalledGardenTest` `2/2` (`13`). |
 | 11 | Full 677-test suite green at current HEAD (`P0-9`) | **`[IMPLEMENTED & TESTED]`** | Live `PHP 8.3.38` (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations** (`01:39.800`, `171.00 MB`). Host `PHP 8.5.4` lacks `ext-bcmath` (`675/677`). |
-| 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | `olts`, `onus`, `tickets`, `dunning_events` all **`t\|t`** on `citus_master` (verified live after `2026_12_18..19` forward-only migrations). |
+| 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | All 4 (`dunning_events`, `olts`, `onus`, `tickets`) have **`relrowsecurity=t, relforcerowsecurity=t`** AND fail-closed **`tenant_rls`** policies on `citus_master` (`4/4/4`), verified via `ROLLBACK` proof under `isp_app` (`unset -> 0`, `tenant_1 -> 1 each, 0 leaks`). |
 | 13 | Engine-level RLS active on Citus distributed tables | **`[BLOCKED]`** | Citus 12.1 throws `unrecognized node type: 13` on `pg_dist_partition` tables (`docs/architecture/CITUS_RLS_CONSTRAINT.md`); compensating `TenantScope` active. |
 | 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up -> 200`, `/admin/login -> 200`, `dunning_unset=0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
 | 15 | Live `laravel_bss_oss` code matches verified HEAD (`P0-6`) | **`[IMPLEMENTED & TESTED]`** | `/opt/isp-billing` at `e8bd16b0` + `AppServiceProvider`/`nginx` fixes, `intl`/`zip` active, SHA-256 **`MATCH`** on `DunningStateMachine.php`, `AgentCommissionController.php`, `config/database.php`; `GET /up -> 200`, `GET /admin/login -> 200`. |
 | 16 | FreeRADIUS hardened, healthy, and config validated (`P0-2`) | **`[IMPLEMENTED & TESTED]`** | `isp-billing/freeradius:3.2.3-libpq` (`running \| healthy`), `pidof radiusd`, `radiusd -CX` OK, `nas` `id=3` removed (`id=1` duplicate minor item). |
-| 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) & isolated backup/restore drill | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` & `redis_cluster` (`healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `noeviction`. Isolated restore drill (`scripts/backup/01_verify_restore_drill.sh`, `citus_master` read-only -> `isp_test_citus/isp_restore_drill` -> dropped): **`tables=66, rls_policies=1, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**. |
+| 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) & isolated backup/restore drill | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` & `redis_cluster` (`healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `noeviction`. Re-verified restore drill (`scripts/backup/01_verify_restore_drill.sh`): **`tables=66, rls_policies=4, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**. |
 | 18 | Compose secrets fail closed (`REPLICATION_PASSWORD`, `RADIUS_STATUS_SECRET`) (`P0-7`) | **`[IMPLEMENTED & TESTED]`** | Verified `:?FATAL_REPLICATION_PASSWORD_REQUIRED` in `compose.demo.yml`, `compose.prod.yml`, `infra/docker-compose.yml` and `FATAL_RADIUS_STATUS_SECRET_REQUIRED` in monitoring compose. |
 | 19 | PHP runtime / CLI / CI version parity (`P0-5`) | **`[PARTIAL]`** | Docker/CI/`phpstan.neon`/`laravel_bss_oss` (`8.3.37`) and `php:8.3-cli` (`8.3.38`) align on **`8.3`**, but host CLI remains `PHP 8.5.4`. |
 | 20 | Citus 1–10M scale / sharding sign-off (`P0-14`) | **`[PARTIAL]`** / **`[BLOCKED]`** | `invoices` (`subscriber_id`), `hotspot_vouchers`, `payments`, `radacct` (`tenant_id`) already distributed; `billing_audit_logs` is `reference`; offline re-sharding window open. |
