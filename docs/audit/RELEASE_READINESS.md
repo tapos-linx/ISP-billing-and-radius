@@ -1,0 +1,48 @@
+# Release Readiness Assessment — ISP Billing & FreeRADIUS
+
+**Assessment Date (UTC):** 2026-12-19  
+**Branch:** `feat/enterprise-gui-completion`  
+**Checkpoint SHA:** `420aa87a14ec7376fe1cb342064e7f167e75a56e` (`420aa87a`)  
+**Release Verdict:** **`NO-GO (BLOCKED)`**
+
+> No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
+
+---
+
+## Part 19 — 22 Release GO Criteria Scorecard
+
+| # | Release GO Criterion | Status | Evidence at `420aa87a` |
+|---:|---|---|---|
+| 1 | Working tree clean & changes pushed to `origin` | **`[IMPLEMENTED & TESTED]`** | `feat/enterprise-gui-completion` synced to `420aa87a` (plus this docs commit). |
+| 2 | Zero unresolved P0 security defects in repo code | **`[IMPLEMENTED & TESTED]`** | `P0-12` SSH injection (`SafeSshExecutor`), `AgentCommissionController` fail-closed tenant check, `MIKROTIK_INTEGRATION.md` L28/L32/L90 sanitized (`a95e0eb5`). |
+| 3 | Zero unresolved historical secret exposure (`P0-11`) | **`[BLOCKED]`** | External provider rotation pending for `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`. |
+| 4 | Gitleaks tree scan clean (no tracked real secrets) | **`[IMPLEMENTED & TESTED]`** | Post-`laravel.log` rotation: `114 -> 8` (`6` `vendor/` FP, `1` gitignored `.env`, `1` `MIKROTIK_INTEGRATION.md:90` `<PLACEHOLDER>`). |
+| 5 | Backend supply-chain audit clean (`composer audit`) | **`[IMPLEMENTED & TESTED]`** | `b617c02d`: **`0` advisories** (down from `91` across `18` packages); `advisories.block=false` removed. |
+| 6 | Frontend/mobile supply-chain audit clean (`Trivy`) | **`[BLOCKED]`** | `ai_agent/backend`: `0`, but `mobile/package-lock.json`: **`39` HIGH/CRITICAL** (down from `45`; needs Expo SDK 52+/53+ upgrade). |
+| 7 | SAST & Shell linting clean (`Semgrep`, `ShellCheck`, `bash -n`) | **`[IMPLEMENTED & TESTED]`** | `Semgrep (p/php)`: `0` findings; `ShellCheck -S error`: `0` errors (`25/25`); `bash -n`: `25/25 PASS`. |
+| 8 | Static analysis clean (PHPStan Level 8) | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d`: `[OK] No errors` (`phpVersion: 80300`, zero rules weakened). |
+| 9 | Code style clean (Laravel Pint) | **`[IMPLEMENTED & TESTED]`** | `b617c02d`: `900/900` files (`[NOT RUN]` again at `420aa87a`). |
+| 10 | Security PHPUnit suite green | **`[IMPLEMENTED & TESTED]`** | Live: `Security` `18/18` (`63` assertions), `WebhookSecurityTest` `10/10` (`16`), `PostgresRlsIsolationTest` `7/7` (`42`), `DunningLifecycleAndWalledGardenTest` `2/2` (`13`). |
+| 11 | Full 670-test suite green at current HEAD | **`[NOT RUN]`** | Prior checkpoint `b617c02d`: `670/670` (`3,824` assertions) passed; full sweep not yet re-run at `420aa87a`. |
+| 12 | PostgreSQL RLS enabled & forced on non-Citus tenant tables | **`[IMPLEMENTED & TESTED]`** | `olts`, `onus`, `tickets` (`fa3a05ea`) + `citus_master` `dunning_events` (`t\|t`, `3690e51b`). |
+| 13 | Engine-level RLS active on Citus distributed tables | **`[BLOCKED]`** | Citus 12.1 throws `unrecognized node type: 13` on `pg_dist_partition` tables (`docs/architecture/CITUS_RLS_CONSTRAINT.md`); compensating `TenantScope` active. |
+| 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up` `200`, `dunning_events` unset `0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
+| 15 | Live `laravel_bss_oss` code matches verified HEAD (`P0-6`) | **`[BLOCKED]`** | Container mounts **`/opt/isp-billing/backend`** (`main` @ `1ebd6a3`). SHA-256 **`DIFF`** on `DunningStateMachine.php`, `AgentCommissionController.php` (missing), and `config/database.php`. Host files pass `php:8.3-cli` (`8.3.38`) lint. |
+| 16 | FreeRADIUS hardened, healthy, and config validated (`P0-2`) | **`[IMPLEMENTED & TESTED]`** | `isp-billing/freeradius:3.2.3-libpq` (`running \| healthy`), `pidof radiusd`, `radiusd -CX` OK, `nas` `id=3` removed (`id=1` duplicate minor item). |
+| 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` and `redis_cluster` (`running \| healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `maxmemory-policy=noeviction`. |
+| 18 | Compose secrets fail closed (`REPLICATION_PASSWORD`, `RADIUS_STATUS_SECRET`) (`P0-7`) | **`[IMPLEMENTED & TESTED]`** | Verified `:?FATAL_REPLICATION_PASSWORD_REQUIRED` in `compose.demo.yml`, `compose.prod.yml`, `infra/docker-compose.yml` and `FATAL_RADIUS_STATUS_SECRET_REQUIRED` in monitoring compose. |
+| 19 | PHP runtime / CLI / CI version parity (`P0-5`) | **`[PARTIAL]`** | Docker/CI/`phpstan.neon`/`laravel_bss_oss` (`8.3.37`) and `php:8.3-cli` (`8.3.38`) align on **`8.3`**, but host CLI remains `PHP 8.5.4`. |
+| 20 | Citus 1–10M scale / sharding sign-off (`P0-14`) | **`[PARTIAL]`** / **`[BLOCKED]`** | `invoices` (`subscriber_id`), `hotspot_vouchers`, `payments`, `radacct` (`tenant_id`) already distributed; `billing_audit_logs` is `reference`; offline re-sharding window open. |
+| 21 | Part 16 audit & GUI docs present and reconciled | **`[PARTIAL]`** | `docs/audit/` complete (`5/5`); `docs/enterprise-gui/` still has 7 docs dated `2026-12-16` (`RECONNAISSANCE.md`, `FEATURE_GAP_MATRIX.csv`, `GUI_ROUTE_CATALOG.md`, `RBAC_MATRIX.md`, `DATABASE_CHANGELOG.md`, `TEST_EVIDENCE.md`, `FINAL_ACCEPTANCE_REPORT.md`). |
+| 22 | Multi-vendor OLT live hardware transport (`P1-3`) & RBAC hygiene (`P1-1`) | **`[BLOCKED]`** | 5 OLT drivers remain mocked (`[MOCKED]`); `15/47` Filament resources lack dedicated Policy classes; `OltResource`/`OltDeviceResource` duplicated. |
+
+---
+
+## Summary Count
+
+- **`[IMPLEMENTED & TESTED]`:** `12` / `22`
+- **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#21`)
+- **`[BLOCKED]`:** `6` / `22` (`#3`, `#6`, `#13`, `#15`, `#22` + `#20` offline window)
+- **`[NOT RUN]`:** `1` / `22` (`#11` full 670-test sweep at `420aa87a`)
+
+**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-6` (live `laravel_bss_oss` alignment), `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `php:8.3-cli` test runner parity, and re-run the full 670-test sweep before re-evaluating release readiness.

@@ -1,0 +1,48 @@
+# Audit & Remediation Changelog (`24613789..420aa87a`)
+
+Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`**
+
+---
+
+## 2026-12-19
+
+- **`420aa87a`** — `docs(audit,gui): sync REMEDIATION_MATRIX and IMPLEMENTATION_PROGRESS to 85e822c5 (P0-1..P0-14)`
+- **`85e822c5`** — `fix(freeradius): parameterize DB_USERNAME and select app_db_password.txt for isp_app`
+- **`2f2eb3fe`** — `docs(audit): record live isp_app cutover on laravel_bss_oss and freeradius_aaa` (`isp_app | f | f`, `/up` `200`, `freeradius_aaa` `healthy`, `17` active `isp_app` sessions)
+- **`a95e0eb5`** — `docs(security): replace example RADIUS secrets with <RADIUS_SECRET> placeholder` (`docs/network/MIKROTIK_INTEGRATION.md` lines 28, 32)
+- **`d73faf18`** — `docs(audit): record 4/4 scanners verified, isp_app worker check, and MIKROTIK placeholder` (`ShellCheck` `0`, `Semgrep` `0`, `Gitleaks` `114 -> 8`, `Trivy` `ai_agent/backend: 0` / `mobile: 45 -> 39`)
+- **`c52adbff`** — `docs(audit): record dunning_events RLS, isp_admin bypass finding, and mobile Trivy drop` (`isp_app` shadow verified on `citus_master`)
+- **`57ee0e54`** — `fix(deps): non-breaking npm audit fix in mobile (Trivy HIGH/CRITICAL 45 -> 39)` (`cross-spawn` cleared)
+- **`3690e51b`** — `fix(security,rls,audit): sanitize MIKROTIK doc, add fail-closed dunning_events RLS migration, update audit docs` (applied `t|t` on `citus_master`; safe skip on `isp_test_citus` FK-promoted `pg_dist_partition`)
+- **`d2af084b`** — `fix(scripts,audit): fix vibe-deploy.sh loop syntax (25/25 bash -n), record radiusd -CX and PHP 8.3 target`
+- **`4ea0475f`** — `fix(freeradius,docs): use pidof healthcheck, sync libpq guard, update scripts README and audit docs` (`freeradius_aaa` `running | healthy`)
+- **`6cb09cc9`** — `fix(redis,audit): trim secret newlines properly and record A/B/C-2B/D live hardening` (`config/database.php` L160/L171 `str_replace` -> `trim`)
+- **`7cd60412`** — `docs(audit): update final code review and security audit for live billing-t-d run`
+- **`fa3a05ea`** — `fix(security,ledger): fail-closed tenant check, force RLS migration, remove phpunit REDIS_PASSWORD override` (`AgentCommissionController`, `2026_12_19_000003`, `phpunit.xml`; `Security` `18/18`)
+- **`9fae9ca5`** — `docs(audit): record P0-13 closure (0 composer advisories) and 670/670 pass on Laravel 12.77`
+- **`b617c02d`** — `security(deps): remediate 91 Composer advisories (P0-13) via Laravel 12.77/Filament 3.3.62/Symfony 7.4.27 upgrades`
+- **`ac230926`** — `docs(audit): record 36/36 top-level feature pass and Batches T1-T3 verification`
+- **`825c9f58`** — `fix(network): widen OLT encrypted columns, fix IPAM request handling/route, and fix geography factories and tests`
+- **`c3baa994`** — `fix(hrm): enforce TenantScope on HR/payroll models and fix HRM/agent API controllers and tests`
+- **`9350c677`** — `fix(accounting): resolve fund transfer, double-entry ledger, and accounting feature suite failures`
+- **`fb88e584`** — `docs(audit),test(citus): replace remaining RefreshDatabase traits and publish FINAL_CODE_REVIEW & FINAL_SECURITY_AUDIT`
+
+---
+
+## 2026-12-18
+
+- **`f416ea3d`** — `chore(hygiene,compose): pin phpVersion 80300, harden FreeRADIUS/monitoring compose, and pass global Pint (898/898)`
+- **`bfdd5e10`** — `fix(security,rls): fix PostgresRlsIsolationTest on Citus 12.1 and document CITUS_RLS_CONSTRAINT`
+- **`28c5d805`** — `fix(hrm,filament): add missing HRM tables/tenant_id scoping, guard TenantContext reset, and pass 21/21 Filament suites (186/186)`
+- **`d3cab0f8`** — `fix(filament,rbac): add deleteAny to 5 procurement/expense policies and fix Gate tests (18/21)`
+- **`802a582c`** — `fix(filament,rbac): add OnuPolicy and fix OLT/ONU/Customer360/PackageChange Filament tests (17/21)`
+- **`41147d36`** — `fix(filament): register IpamDashboard index page and replace 24 invalid Heroicons v2 SVGs`
+- **`83da6daf`** — `fix(phpstan,filament): resolve final 23 PHPStan L8 Filament bugs (23 -> 0)`
+- **`84dd9be6`** — `fix(phpstan,api): resolve 15 PHPStan L8 controller errors and add missing Subscriber::scopeByLocation (38 -> 23)`
+- **`947b07a1`** — `fix(phpstan): resolve 45 PHPStan L8 model relation and service type bugs (83 -> 38)`
+- **`fbeee85a`** — `fix(phpstan,security): resolve 40 PHPStan L8 and null-safety bugs across top 5 hotspots (123 -> 83)`
+- **`50d2a06a`** — `docs(constitution,audit): persist enterprise constitution, project context, P0 remediation matrix, scripts README, and Part 15 gate runner`
+- **`861cbf36`** — `fix(security): route AccelPppRouterDriver::testConnection through SafeSshExecutor for PHPStan L8 cleanliness`
+- **`c29eff69`** — `fix(security): eliminate SSH/accel-cmd shell injection and StrictHostKeyChecking=no across 5 router drivers`
+- **`5c88ae16`** — `fix(filament,rbac): fix Agent/AgentCommission tenant isolation tests, row DeleteAction, Pint, and PHPStan L8`
+- **`01739a3c`** — `docs(audit): add independent initial assessment and reusable recon/evidence scripts`
