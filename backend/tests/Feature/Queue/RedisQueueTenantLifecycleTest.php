@@ -9,7 +9,7 @@ use App\Jobs\TenantBindingNullTenantJob;
 use App\Jobs\TenantBindingSuccessJob;
 use App\Models\Tenant;
 use App\Services\Tenant\TenantContext;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
@@ -17,7 +17,7 @@ use Tests\TestCase;
 
 final class RedisQueueTenantLifecycleTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private TenantContext $tenantContext;
 

@@ -11,7 +11,7 @@ use App\Models\SubscriberMoveHistory;
 use App\Models\Subzone;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
@@ -20,13 +20,11 @@ use Tests\TestCase;
  *
  * Tests the Company -> Zone -> Subzone -> Branch -> Box -> Subscriber hierarchy
  * including port capacity/utilization and subscriber move history.
- *
- * @uses RefreshDatabase
  */
 class GeographicHierarchyFeatureTest extends TestCase
 {
     use AuthenticatesApiUsers;
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     protected function setUp(): void
     {
