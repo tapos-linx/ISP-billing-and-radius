@@ -25,11 +25,11 @@ The MikroTik Cloud Hosted Router (CHR) or CCR-series edge router functions as th
 /radius incoming set accept=yes port=3799
 
 # Configure Active-Active Carrier RADIUS Servers
-/radius add address=10.0.0.254 secret="CarrierRadiusSecret2026!" \
+/radius add address=10.0.0.254 secret="<RADIUS_SECRET>" \
     service=ppp,hotspot authentication-port=1812 accounting-port=1813 \
     timeout=3000ms protocol=udp comment="Anycast-Primary-AAA"
 
-/radius add address=10.0.0.2 secret="CarrierRadiusSecret2026!" \
+/radius add address=10.0.0.2 secret="<RADIUS_SECRET>" \
     service=ppp,hotspot authentication-port=1812 accounting-port=1813 \
     timeout=3000ms protocol=udp comment="Node2-Secondary-AAA"
 ```
