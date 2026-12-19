@@ -23,6 +23,7 @@ use App\Models\EmployeeDepartment;
 use App\Models\EmployeeLoan;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\FieldTechnician;
 use App\Models\HotspotVoucher;
 use App\Models\InventoryItem;
 use App\Models\InventoryMovement;
@@ -69,6 +70,7 @@ use App\Policies\EmployeeLoanPolicy;
 use App\Policies\EmployeePolicy;
 use App\Policies\ExpenseCategoryPolicy;
 use App\Policies\ExpensePolicy;
+use App\Policies\FieldTechnicianPolicy;
 use App\Policies\InventoryItemPolicy;
 use App\Policies\InventoryMovementPolicy;
 use App\Policies\InventoryWarehousePolicy;
@@ -243,5 +245,6 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(Package::class, PackagePolicy::class);
         Gate::policy(PackageChange::class, PackageChangePolicy::class);
         Gate::policy(WorkOrder::class, WorkOrderPolicy::class);
+        Gate::policy(FieldTechnician::class, FieldTechnicianPolicy::class);
     }
 }

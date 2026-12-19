@@ -264,3 +264,8 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Capabilities:** Tenant-scoped query (`getEloquentQuery()` fails closed on `null` tenant), filters (`status`, `priority`, `technician_id`), create/edit forms with tenant-scoped technician/subscriber/ticket selectors, and lifecycle actions (`assign`, `start`, `complete` with signature releasing technician back to `available`, `cancel`).
 - **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`923` files)**; PHPUnit (`WorkOrderResourceTest`, `PolicyCoverageTest` `48/48`, `FieldOpsAndCpeTest`) **`20/20` (`250` assertions, `00:02.151`, `60.50 MB`)**.
 - **Remaining gap on P0 #8:** `field-mobile/*` endpoints (QR scan, offline sync, nearest tech) remain `[MOCKED]`.
+
+### `FieldTechnicianResource` + `FieldTechnicianPolicy` Added (`2026-12-20`, `49/49` Policies)
+- **Added:** `FieldTechnicianResource` (`Operations`, sort `3`, `heroicon-o-identification`) + `ListFieldTechnicians`/`CreateFieldTechnician`/`EditFieldTechnician` + fail-closed `FieldTechnicianPolicy` (reusing existing `field_technicians` schema with `zone`/`status` filters, active work-order count, and safe availability actions blocking `set_available` while active jobs exist).
+- **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`929` files)**; PHPUnit (`FieldTechnicianResourceTest`, `WorkOrderResourceTest`, `PolicyCoverageTest` `49/49`, `FieldOpsAndCpeTest`) **`25/25` (`313` assertions, `00:02.513`, `62.50 MB`)**.
+

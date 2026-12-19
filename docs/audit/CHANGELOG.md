@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **Part 5 P0 #8 Admin GUI Complete — `FieldTechnicianResource` + `FieldTechnicianPolicy` (`49/49` Policy Coverage)** — Added Filament v3 `FieldTechnicianResource` (`Operations`, sort `3`, reusing existing `field_technicians` schema with `zone`/`status` filters, active job count, and safe availability actions), fail-closed `FieldTechnicianPolicy`, and `FieldTechnicianResourceTest`. Updated `PolicyCoverageTest` to **`49/49 (100%)`**. Verified on `PHP 8.3.38` (`infra-laravel_app:latest`): `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`929` files)**, PHPUnit **`25/25` (`313` assertions, `00:02.513`)**. Completed read-only `OltResource` vs `OltDeviceResource` recon (`olts` canonical; `olt_devices` standalone duplicate with `0` rows & `0` service/route refs).
+- **`a8d89a1c`** — `feat(fieldops,gui): add WorkOrderResource + WorkOrderPolicy (48/48 policies, Part 5 P0 #8)`
+
 - **Part 5 P0 #8 — `WorkOrderResource` + `WorkOrderPolicy` (`48/48` Policy Coverage)** — Added Filament v3 `WorkOrderResource` (`Operations`, sort `2`, backed by existing `work_orders`/`field_technicians` & `FieldWorkforceService`, zero schema changes) with tenant-scoped table/forms/filters and `assign`/`start`/`complete`/`cancel` actions, fail-closed `WorkOrderPolicy`, and `WorkOrderResourceTest`. Updated `PolicyCoverageTest` to **`48/48 (100%)`**. Verified on `PHP 8.3.38` (`infra-laravel_app:latest`): `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`923` files)**, PHPUnit **`20/20` (`250` assertions, `00:02.151`)**.
 - **`7bcfd5d0`** — `docs(arch): add Part 14 HARDWARE_AND_CAPACITY_PLAN anchored to 9305aa04`
 
