@@ -115,7 +115,9 @@ class AgentCommissionController extends Controller
             }
 
             $employee = $agent->employee;
-            $tenantId = $employee instanceof Employee ? (int) ($employee->tenant_id ?? 1) : 1;
+            $tenantId = $employee instanceof Employee && $employee->tenant_id !== null
+                ? (int) $employee->tenant_id
+                : throw new \RuntimeException('Missing tenant context for agent commission journal entry.');
 
             $this->ledgerService->recordJournalEntry(
                 tenantId: $tenantId,
