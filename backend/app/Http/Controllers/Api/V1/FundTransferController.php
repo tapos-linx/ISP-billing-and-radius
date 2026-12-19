@@ -45,15 +45,25 @@ final class FundTransferController extends Controller
         $user = Auth::user();
         $tenantId = (int) ($request->query('tenant_id', $user->tenant_id ?? 1));
 
-        $transfer = $this->service->initiate(
-            $validated['from_wallet_id'],
-            $validated['to_wallet_id'],
-            (float) $validated['amount_bdt'],
-            $tenantId,
-            (int) ($user->id ?? 0),
-            $validated['reference_id'],
-            $validated['description'] ?? 'Reseller fund transfer'
-        );
+        try {
+            $transfer = $this->service->initiate(
+                $validated['from_wallet_id'],
+                $validated['to_wallet_id'],
+                (float) $validated['amount_bdt'],
+                $tenantId,
+                (int) ($user->id ?? 0),
+                $validated['reference_id'],
+                $validated['description'] ?? 'Reseller fund transfer'
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => str_contains($e->getMessage(), 'Insufficient funds')
+                    ? 'Insufficient funds'
+                    : $e->getMessage(),
+                'error' => $e->getMessage(),
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -68,7 +78,7 @@ final class FundTransferController extends Controller
      */
     public function approve(Request $request, string $transferId): JsonResponse
     {
-        $transfer = FundTransfer::withoutGlobalScopes()->where('transfer_id', $transferId)->firstOrFail();
+        $transfer = FundTransfer::withoutGlobalScopes()->where('id', (int) $transferId)->firstOrFail();
 
         $this->service->approve($transfer, (int) Auth::id());
 
@@ -83,7 +93,7 @@ final class FundTransferController extends Controller
      */
     public function reject(Request $request, string $transferId): JsonResponse
     {
-        $transfer = FundTransfer::withoutGlobalScopes()->where('transfer_id', $transferId)->firstOrFail();
+        $transfer = FundTransfer::withoutGlobalScopes()->where('id', (int) $transferId)->firstOrFail();
 
         $this->service->reject($transfer);
 

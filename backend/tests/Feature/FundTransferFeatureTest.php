@@ -8,6 +8,7 @@ use App\Models\FundTransfer;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\ResellerWallet;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
@@ -20,6 +21,11 @@ use Tests\TestCase;
 class FundTransferFeatureTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use DatabaseTransactions;
+
+    protected ResellerWallet $wallet1;
+
+    protected ResellerWallet $wallet2;
 
     protected function setUp(): void
     {
@@ -37,28 +43,25 @@ class FundTransferFeatureTest extends TestCase
      */
     protected function setupTestData(): void
     {
-        // Create two reseller wallets
-        $wallet1 = ResellerWallet::withoutGlobalScopes()->firstOrCreate(
-            ['tenant_id' => 1, 'reseller_id' => 1],
-            [
-                'wallet_id' => (string) Str::uuid(),
-                'balance_bdt' => 10000.00,
-                'credit_limit_bdt' => 5000.00,
-                'commission_rate_pct' => 15.0,
-                'status' => 'active',
-            ]
-        );
+        $this->wallet1 = ResellerWallet::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'reseller_id' => random_int(100000, 999999),
+            'wallet_id' => (string) Str::uuid(),
+            'balance_bdt' => 10000.00,
+            'credit_limit_bdt' => 5000.00,
+            'commission_rate_pct' => 15.0,
+            'status' => 'active',
+        ]);
 
-        $wallet2 = ResellerWallet::withoutGlobalScopes()->firstOrCreate(
-            ['tenant_id' => 1, 'reseller_id' => 2],
-            [
-                'wallet_id' => (string) Str::uuid(),
-                'balance_bdt' => 5000.00,
-                'credit_limit_bdt' => 2000.00,
-                'commission_rate_pct' => 10.0,
-                'status' => 'active',
-            ]
-        );
+        $this->wallet2 = ResellerWallet::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'reseller_id' => random_int(100000, 999999),
+            'wallet_id' => (string) Str::uuid(),
+            'balance_bdt' => 5000.00,
+            'credit_limit_bdt' => 2000.00,
+            'commission_rate_pct' => 10.0,
+            'status' => 'active',
+        ]);
 
         // Ensure ledger accounts exist
         if (! LedgerAccount::where('code', '1010')->exists()) {
@@ -77,22 +80,24 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_maker_can_initiate_fund_transfer(): void
     {
+        $ref = 'FT-'.Str::random(10);
+
         $response = $this->postJson('/api/v1/reseller/fund-transfers', [
-            'from_wallet_id' => 'wallet_1',
-            'to_wallet_id' => 'wallet_2',
+            'from_wallet_id' => $this->wallet1->wallet_id,
+            'to_wallet_id' => $this->wallet2->wallet_id,
             'amount_bdt' => 2500.00,
-            'reference_id' => 'FT-'.time(),
+            'reference_id' => $ref,
             'description' => 'Test fund transfer',
         ]);
 
         $response->assertStatus(201)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.status', 'pending')
-            ->assertJsonPath('data.data.amount_bdt', 2500.00)
-            ->assertJsonPath('data.data.from_wallet_id', 'wallet_1')
-            ->assertJsonPath('data.data.to_wallet_id', 'wallet_2')
-            ->assertJsonPath('data.data.reference_id')
-            ->assertJsonPath('data.data.description', 'Test fund transfer');
+            ->assertJsonPath('data.amount_bdt', 2500)
+            ->assertJsonPath('data.from_wallet_id', $this->wallet1->wallet_id)
+            ->assertJsonPath('data.to_wallet_id', $this->wallet2->wallet_id)
+            ->assertJsonPath('data.reference_id', $ref)
+            ->assertJsonPath('data.description', 'Test fund transfer');
     }
 
     /**
@@ -100,17 +105,14 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_checker_can_approve_fund_transfer(): void
     {
-        // First, initiate a transfer
         $transfer = $this->createInitiatedTransfer();
 
-        // Approve the transfer
         $response = $this->postJson("/api/v1/reseller/fund-transfers/{$transfer->transfer_id}/approve");
 
         $response->assertStatus(200)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.status', 'approved');
 
-        // Refresh and verify
         $transfer->refresh();
         $this->assertEquals('approved', $transfer->status);
     }
@@ -120,17 +122,14 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_checker_can_reject_fund_transfer(): void
     {
-        // First, initiate a transfer
         $transfer = $this->createInitiatedTransfer();
 
-        // Reject the transfer
         $response = $this->postJson("/api/v1/reseller/fund-transfers/{$transfer->transfer_id}/reject");
 
         $response->assertStatus(200)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.status', 'rejected');
 
-        // Refresh and verify
         $transfer->refresh();
         $this->assertEquals('rejected', $transfer->status);
     }
@@ -140,26 +139,27 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_idempotency_duplicate_reference_rejected(): void
     {
-        // First initiation
-        $this->postJson('/api/v1/reseller/fund-transfers', [
-            'from_wallet_id' => 'wallet_1',
-            'to_wallet_id' => 'wallet_2',
+        $ref = 'FT-IDEMPOTENCY-'.Str::random(8);
+
+        $first = $this->postJson('/api/v1/reseller/fund-transfers', [
+            'from_wallet_id' => $this->wallet1->wallet_id,
+            'to_wallet_id' => $this->wallet2->wallet_id,
             'amount_bdt' => 1000.00,
-            'reference_id' => 'FT-IDEMPOTENCY-TEST',
+            'reference_id' => $ref,
             'description' => 'Idempotency test',
         ]);
+        $first->assertStatus(201);
 
-        // Second attempt with same reference_id should fail (unique constraint)
         $response = $this->postJson('/api/v1/reseller/fund-transfers', [
-            'from_wallet_id' => 'wallet_1',
-            'to_wallet_id' => 'wallet_2',
+            'from_wallet_id' => $this->wallet1->wallet_id,
+            'to_wallet_id' => $this->wallet2->wallet_id,
             'amount_bdt' => 1000.00,
-            'reference_id' => 'FT-IDEMPOTENCY-TEST',
+            'reference_id' => $ref,
             'description' => 'Idempotency test - duplicate',
         ]);
 
         $response->assertStatus(422)
-            ->assertJsonStructure(['error']);
+            ->assertJsonValidationErrors(['reference_id']);
     }
 
     /**
@@ -167,23 +167,17 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_fund_transfer_creates_ledger_entries(): void
     {
-        // Initiate a transfer
         $transfer = $this->createInitiatedTransfer();
 
-        // Approve the transfer
-        $this->postJson("/api/v1/reseller/fund-transfers/{$transfer->transfer_id}/approve");
+        $this->postJson("/api/v1/reseller/fund-transfers/{$transfer->transfer_id}/approve")
+            ->assertStatus(200);
 
-        // Check that ledger entries were created
-        $ledgerEntries = LedgerEntry::where('journal_entry_id', '!=', null)->get();
-
-        // At minimum, we should have entries for the transfer
+        $ledgerEntries = LedgerEntry::whereNotNull('journal_entry_id')->get();
         $this->assertGreaterThan(0, $ledgerEntries->count());
 
-        // Verify ledger entries have correct debit/credit amounts
         $debitEntries = $ledgerEntries->where('debit_bdt', '>', 0);
         $creditEntries = $ledgerEntries->where('credit_bdt', '>', 0);
 
-        // Should have at least one debit and one credit
         $this->assertGreaterThan(0, $debitEntries->count());
         $this->assertGreaterThan(0, $creditEntries->count());
     }
@@ -193,11 +187,9 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_get_fund_transfers_for_wallet(): void
     {
-        // Create some transfers
         $transfer1 = $this->createInitiatedTransfer();
 
-        // List transfers for the from wallet
-        $response = $this->getJson('/api/v1/reseller/fund-transfers/wallets/wallet_1?limit=10');
+        $response = $this->getJson("/api/v1/reseller/fund-transfers/wallets/{$this->wallet1->wallet_id}?limit=10");
 
         $response->assertStatus(200)
             ->assertJsonPath('status', 'success')
@@ -210,23 +202,21 @@ class FundTransferFeatureTest extends TestCase
      */
     public function test_insufficient_funds_rejected(): void
     {
-        // Create wallet with low balance
-        $wallet = ResellerWallet::withoutGlobalScopes()->firstOrCreate(
-            ['tenant_id' => 1, 'reseller_id' => 99],
-            [
-                'wallet_id' => (string) Str::uuid(),
-                'balance_bdt' => 10.00,
-                'credit_limit_bdt' => 0.00,
-                'commission_rate_pct' => 15.0,
-                'status' => 'active',
-            ]
-        );
+        $wallet = ResellerWallet::withoutGlobalScopes()->create([
+            'tenant_id' => 1,
+            'reseller_id' => random_int(100000, 999999),
+            'wallet_id' => (string) Str::uuid(),
+            'balance_bdt' => 10.00,
+            'credit_limit_bdt' => 0.00,
+            'commission_rate_pct' => 15.0,
+            'status' => 'active',
+        ]);
 
         $response = $this->postJson('/api/v1/reseller/fund-transfers', [
             'from_wallet_id' => $wallet->wallet_id,
-            'to_wallet_id' => 'wallet_2',
+            'to_wallet_id' => $this->wallet2->wallet_id,
             'amount_bdt' => 1000.00,
-            'reference_id' => 'FT-INSUFFICIENT-TEST',
+            'reference_id' => 'FT-INSUFFICIENT-'.Str::random(8),
             'description' => 'Insufficient funds test',
         ]);
 
@@ -236,41 +226,24 @@ class FundTransferFeatureTest extends TestCase
     }
 
     /**
-     * Helper: Create a initiated transfer for testing.
+     * Helper: Create an initiated transfer for testing.
      */
     protected function createInitiatedTransfer(): FundTransfer
     {
-        // Ensure wallets exist
-        $wallet1 = ResellerWallet::withoutGlobalScopes()->firstOrCreate(
-            ['tenant_id' => 1, 'reseller_id' => 1],
-            [
-                'wallet_id' => 'wallet_1',
-                'balance_bdt' => 10000.00,
-                'credit_limit_bdt' => 5000.00,
-                'commission_rate_pct' => 15.0,
-                'status' => 'active',
-            ]
-        );
+        $ref = 'FT-'.Str::random(10);
 
-        $wallet2 = ResellerWallet::withoutGlobalScopes()->firstOrCreate(
-            ['tenant_id' => 1, 'reseller_id' => 2],
-            [
-                'wallet_id' => 'wallet_2',
-                'balance_bdt' => 5000.00,
-                'credit_limit_bdt' => 2000.00,
-                'commission_rate_pct' => 10.0,
-                'status' => 'active',
-            ]
-        );
-
-        $transfer = $this->postJson('/api/v1/reseller/fund-transfers', [
-            'from_wallet_id' => $wallet1->wallet_id,
-            'to_wallet_id' => $wallet2->wallet_id,
+        $response = $this->postJson('/api/v1/reseller/fund-transfers', [
+            'from_wallet_id' => $this->wallet1->wallet_id,
+            'to_wallet_id' => $this->wallet2->wallet_id,
             'amount_bdt' => 2500.00,
-            'reference_id' => 'FT-'.time(),
+            'reference_id' => $ref,
             'description' => 'Test transfer',
-        ])->json('data');
+        ]);
+        $response->assertStatus(201);
 
-        return FundTransfer::withoutGlobalScopes()->where('reference_id', $transfer['reference_id'])->first();
+        /** @var FundTransfer $transfer */
+        $transfer = FundTransfer::withoutGlobalScopes()->where('reference_id', $ref)->firstOrFail();
+
+        return $transfer;
     }
 }

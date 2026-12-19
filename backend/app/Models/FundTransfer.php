@@ -25,16 +25,16 @@ class FundTransfer extends Model
 
     protected $table = 'fund_transfers';
 
-    protected $primaryKey = 'transfer_id';
+    protected $primaryKey = 'id';
 
-    public $incrementing = false;
+    public $incrementing = true;
 
-    protected $keyType = 'string';
+    protected $keyType = 'int';
 
-    public $timestamps = false;
+    public $timestamps = true;
 
     protected $fillable = [
-        'transfer_id',
+        'journal_entry_id',
         'tenant_id',
         'from_wallet_id',
         'to_wallet_id',
@@ -54,6 +54,11 @@ class FundTransfer extends Model
         'checker_id' => 'integer',
         'created_at' => 'datetime',
     ];
+
+    public function getTransferIdAttribute(): string
+    {
+        return (string) $this->getKey();
+    }
 
     protected static function booted(): void
     {

@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\FieldAndCpeController;
 use App\Http\Controllers\Api\V1\FinancialAnomalyController;
 use App\Http\Controllers\Api\V1\FinOpsAndBiController;
 use App\Http\Controllers\Api\V1\FraudDetectionController;
+use App\Http\Controllers\Api\V1\FundTransferController;
 use App\Http\Controllers\Api\V1\GeographicHierarchyController;
 use App\Http\Controllers\Api\V1\HaAndBankingController;
 use App\Http\Controllers\Api\V1\HelpdeskController;

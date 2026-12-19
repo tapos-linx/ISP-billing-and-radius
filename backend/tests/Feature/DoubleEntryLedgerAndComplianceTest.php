@@ -6,16 +6,21 @@ namespace Tests\Feature;
 
 use App\Models\Invoice;
 use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\Payment;
+use App\Models\Tenant;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Compliance\ComplianceReportingService;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class DoubleEntryLedgerAndComplianceTest extends TestCase
 {
+    use DatabaseTransactions;
+
     private DoubleEntryLedgerService $ledgerService;
 
     private BillingAuditService $auditService;
@@ -43,6 +48,59 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         foreach ($accounts as $account) {
             LedgerAccount::updateOrInsert(['code' => $account['code']], $account);
         }
+    }
+
+    private function createTenant(string $slugPrefix, string $name): Tenant
+    {
+        return Tenant::withoutGlobalScopes()->create([
+            'slug' => $slugPrefix.'-'.Str::lower(Str::random(6)),
+            'name' => $name,
+            'type' => 'enterprise',
+            'status' => 'active',
+        ]);
+    }
+
+    private function createInvoice(string $invId, string $subId, int $tenantId, float $amount): Invoice
+    {
+        return Invoice::create([
+            'invoice_id' => $invId,
+            'subscriber_id' => $subId,
+            'tenant_id' => $tenantId,
+            'amount_bdt' => $amount,
+            'subtotal_bdt' => round($amount / 1.05, 2),
+            'vat_amount_bdt' => round($amount - round($amount / 1.05, 2), 2),
+            'total_bdt' => $amount,
+            'status' => 'unpaid',
+            'due_date' => now()->addDays(7),
+        ]);
+    }
+
+    private function createPayment(string $payId, string $invId, string $subId, int $tenantId, float $amount): Payment
+    {
+        return Payment::create([
+            'payment_id' => $payId,
+            'invoice_id' => $invId,
+            'subscriber_id' => $subId,
+            'tenant_id' => $tenantId,
+            'amount_bdt' => $amount,
+            'gateway' => 'bkash',
+            'trx_id' => 'TRX_TEST_'.bin2hex(random_bytes(4)),
+            'status' => 'completed',
+            'paid_at' => now(),
+        ]);
+    }
+
+    private function recordBalancedJournal(int $tenantId, string $debitCode, string $creditCode, float $amount, string $desc): string
+    {
+        return $this->ledgerService->recordJournalEntry(
+            tenantId: $tenantId,
+            referenceType: 'manual_journal',
+            referenceId: (string) Str::uuid(),
+            debitAccountCode: $debitCode,
+            creditAccountCode: $creditCode,
+            amountBdt: $amount,
+            description: $desc,
+        );
     }
 
     public function test_invoice_issuance_creates_balanced_ledger_entries(): void
@@ -340,32 +398,32 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
     public function test_profit_and_loss_statement_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-pnl', 'Tenant P&L');
-        $this->createTenant(2, 'tenant-pnl-2', 'Tenant P&L 2');
+        $t1 = (int) $this->createTenant('tenant-pnl', 'Tenant P&L')->id;
+        $t2 = (int) $this->createTenant('tenant-pnl-2', 'Tenant P&L 2')->id;
 
         // Tenant 1: revenue 1000, expense 300 -> net profit 700
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
         $this->ledgerService->recordPaymentSettlement($inv1, $pay1);
 
         $this->recordBalancedJournal(
-            tenantId: 1,
+            tenantId: $t1,
             debitCode: '5100',
             creditCode: '1010',
             amount: 300.00,
             desc: 'Gateway expense'
         );
 
-        // Tenant 2: revenue 500, expense 100 -> net profit 400
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
-        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), 2, 525.00);
+        // Tenant 2: revenue 500
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
+        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
         $this->ledgerService->recordPaymentSettlement($inv2, $pay2);
 
         // Generate P&L per tenant using service
-        $pnlTenant1 = $this->ledgerService->getProfitAndLoss(1);
-        $pnlTenant2 = $this->ledgerService->getProfitAndLoss(2);
+        $pnlTenant1 = $this->ledgerService->getProfitAndLoss($t1);
+        $pnlTenant2 = $this->ledgerService->getProfitAndLoss($t2);
 
         $this->assertArrayHasKey('revenue', $pnlTenant1);
         $this->assertArrayHasKey('expenses', $pnlTenant1);
@@ -377,48 +435,38 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         // Tenant isolation: different tenants have different P&L figures
         $this->assertNotEquals($pnlTenant1['revenue'], $pnlTenant2['revenue']);
         $this->assertNotEquals($pnlTenant1['net_profit'], $pnlTenant2['net_profit']);
-
-        // Cleanup
-        $pay1->delete();
-        $inv1->delete();
-        $pay2->delete();
-        $inv2->delete();
     }
 
     public function test_balance_sheet_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-bs', 'Tenant Balance Sheet');
+        $t1 = (int) $this->createTenant('tenant-bs', 'Tenant Balance Sheet')->id;
 
-        $inv = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay = $this->createPayment((string) Str::uuid(), $inv->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay = $this->createPayment((string) Str::uuid(), $inv->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv);
         $this->ledgerService->recordPaymentSettlement($inv, $pay);
 
-        $bs = $this->ledgerService->getBalanceSheet(1);
+        $bs = $this->ledgerService->getBalanceSheet($t1);
 
         $this->assertArrayHasKey('assets', $bs);
         $this->assertArrayHasKey('liabilities', $bs);
         $this->assertArrayHasKey('equity', $bs);
         $this->assertArrayHasKey('is_balanced', $bs);
         $this->assertTrue($bs['is_balanced'], 'Balance sheet must balance: Assets = Liabilities + Equity');
-
-        // Cleanup
-        $pay->delete();
-        $inv->delete();
     }
 
     public function test_cash_flow_statement_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-cf', 'Tenant Cash Flow');
+        $t1 = (int) $this->createTenant('tenant-cf', 'Tenant Cash Flow')->id;
 
-        $inv = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay = $this->createPayment((string) Str::uuid(), $inv->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay = $this->createPayment((string) Str::uuid(), $inv->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv);
         $this->ledgerService->recordPaymentSettlement($inv, $pay);
 
-        $cf = $this->ledgerService->getCashFlow(1);
+        $cf = $this->ledgerService->getCashFlow($t1);
 
         $this->assertArrayHasKey('operating', $cf);
         $this->assertArrayHasKey('investing', $cf);
@@ -427,28 +475,24 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
 
         // Cash account (1010) should show movement from payment settlement
         $this->assertGreaterThan(0, $cf['operating'], 'Operating cash flow should be positive after payment settlement');
-
-        // Cleanup
-        $pay->delete();
-        $inv->delete();
     }
 
     public function test_ar_aging_report_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-ar', 'Tenant AR');
-        $this->createTenant(2, 'tenant-ar-2', 'Tenant AR 2');
+        $t1 = (int) $this->createTenant('tenant-ar', 'Tenant AR')->id;
+        $t2 = (int) $this->createTenant('tenant-ar-2', 'Tenant AR 2')->id;
 
         // Tenant 1: outstanding AR of 1050
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
 
         // Tenant 2: outstanding AR of 525
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
-        $arAgingTenant1 = $this->ledgerService->getArAging(1);
-        $arAgingTenant2 = $this->ledgerService->getArAging(2);
+        $arAgingTenant1 = $this->ledgerService->getArAging($t1);
+        $arAgingTenant2 = $this->ledgerService->getArAging($t2);
 
         $this->assertArrayHasKey('current', $arAgingTenant1);
         $this->assertArrayHasKey('days_1_30', $arAgingTenant1);
@@ -461,27 +505,23 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->assertNotEquals($arAgingTenant1['total_outstanding'], $arAgingTenant2['total_outstanding']);
         $this->assertEquals(1050.00, $arAgingTenant1['total_outstanding']);
         $this->assertEquals(525.00, $arAgingTenant2['total_outstanding']);
-
-        // Cleanup
-        $inv1->delete();
-        $inv2->delete();
     }
 
     public function test_ap_aging_report_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-ap', 'Tenant AP');
+        $t1 = (int) $this->createTenant('tenant-ap', 'Tenant AP')->id;
 
         // Create a payable (credit to liability account, debit to expense)
         $this->recordBalancedJournal(
-            tenantId: 1,
+            tenantId: $t1,
             debitCode: '5100',
             creditCode: '2200',
             amount: 250.00,
             desc: 'Vendor payable'
         );
 
-        $apAging = $this->ledgerService->getApAging(1);
+        $apAging = $this->ledgerService->getApAging($t1);
 
         $this->assertArrayHasKey('current', $apAging);
         $this->assertArrayHasKey('days_1_30', $apAging);
@@ -495,18 +535,18 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
     public function test_period_closing_with_tenant_isolation(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-close', 'Tenant Period Close');
-        $this->createTenant(2, 'tenant-close-2', 'Tenant Period Close 2');
+        $t1 = (int) $this->createTenant('tenant-close', 'Tenant Period Close')->id;
+        $t2 = (int) $this->createTenant('tenant-close-2', 'Tenant Period Close 2')->id;
 
         // Tenant 1 activity
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
         $this->ledgerService->recordPaymentSettlement($inv1, $pay1);
 
         // Tenant 2 activity
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
-        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), 2, 525.00);
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
+        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
         $this->ledgerService->recordPaymentSettlement($inv2, $pay2);
 
@@ -515,21 +555,17 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->assertTrue($report1['is_balanced']);
 
         // Verify tenant 1 entries only belong to tenant 1
-        $tenant1Entries = LedgerEntry::where('tenant_id', 1)->get();
+        $tenant1Entries = LedgerEntry::where('tenant_id', $t1)->get();
+        $this->assertNotEmpty($tenant1Entries);
         foreach ($tenant1Entries as $entry) {
-            $this->assertSame(1, $entry->tenant_id);
+            $this->assertSame($t1, $entry->tenant_id);
         }
 
         // Verify tenant 2 entries only belong to tenant 2
-        $tenant2Entries = LedgerEntry::where('tenant_id', 2)->get();
+        $tenant2Entries = LedgerEntry::where('tenant_id', $t2)->get();
+        $this->assertNotEmpty($tenant2Entries);
         foreach ($tenant2Entries as $entry) {
-            $this->assertSame(2, $entry->tenant_id);
+            $this->assertSame($t2, $entry->tenant_id);
         }
-
-        // Cleanup
-        $pay1->delete();
-        $inv1->delete();
-        $pay2->delete();
-        $inv2->delete();
     }
 }

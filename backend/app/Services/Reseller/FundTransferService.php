@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Reseller;
 
 use App\Models\FundTransfer;
+use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\ResellerWallet;
@@ -62,10 +63,7 @@ class FundTransferService
                 throw new RuntimeException("Insufficient funds in from wallet. Required: BDT {$amountBdt}, Available: BDT {$availableFunds}");
             }
 
-            $transferId = (string) Str::uuid();
-
             $transfer = FundTransfer::withoutGlobalScopes()->create([
-                'transfer_id' => $transferId,
                 'tenant_id' => $tenantId,
                 'from_wallet_id' => $fromWalletId,
                 'to_wallet_id' => $toWalletId,
@@ -156,26 +154,26 @@ class FundTransferService
      */
     private function createLedgerEntries(FundTransfer $transfer, ResellerWallet $fromWallet, ResellerWallet $toWallet, float $amountBdt): void
     {
-        // Find or create the from_wallet ledger account (asset type)
-        $fromAccount = LedgerAccount::withoutGlobalScopes()->where('code', '1010')->firstOrCreate(
+        $account = LedgerAccount::withoutGlobalScopes()->where('code', '1010')->firstOrCreate(
             ['code' => '1010'],
             ['name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit']
         );
 
-        // Find or create the to_wallet ledger account (asset type)
-        $toAccount = LedgerAccount::withoutGlobalScopes()->where('code', '1010')->firstOrCreate(
-            ['code' => '1010'],
-            ['name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit']
-        );
+        $journalId = (string) Str::uuid();
 
-        // Actually, for proper double-entry, we need separate accounts or sub-accounts.
-        // For simplicity, we'll use the Cash & MFS Clearing account for both sides
-        // but with different descriptions to distinguish debit vs credit.
+        JournalEntry::create([
+            'journal_entry_id' => $journalId,
+            'tenant_id' => $transfer->tenant_id,
+            'reference_type' => 'fund_transfer',
+            'reference_id' => (string) $transfer->getKey(),
+            'description' => "Reseller fund transfer #{$transfer->getKey()} ({$transfer->reference_id})",
+            'posted_at' => Carbon::now(),
+        ]);
 
-        // DEBIT entry: from wallet perspective (reducing balance)
-        $debitEntry = LedgerEntry::withoutGlobalScopes()->create([
-            'journal_entry_id' => (string) Str::uuid(),
-            'account_id' => $fromAccount->account_id,
+        // DEBIT entry: from wallet perspective
+        LedgerEntry::withoutGlobalScopes()->create([
+            'journal_entry_id' => $journalId,
+            'account_id' => $account->id,
             'tenant_id' => $transfer->tenant_id,
             'debit_bdt' => $amountBdt,
             'credit_bdt' => 0.00,
@@ -183,10 +181,10 @@ class FundTransferService
             'posted_at' => Carbon::now(),
         ]);
 
-        // CREDIT entry: to wallet perspective (increasing balance)
-        $creditEntry = LedgerEntry::withoutGlobalScopes()->create([
-            'journal_entry_id' => (string) Str::uuid(),
-            'account_id' => $toAccount->account_id,
+        // CREDIT entry: to wallet perspective (balanced under the same journal_entry_id)
+        LedgerEntry::withoutGlobalScopes()->create([
+            'journal_entry_id' => $journalId,
+            'account_id' => $account->id,
             'tenant_id' => $transfer->tenant_id,
             'debit_bdt' => 0.00,
             'credit_bdt' => $amountBdt,
@@ -194,10 +192,7 @@ class FundTransferService
             'posted_at' => Carbon::now(),
         ]);
 
-        // Link the transfer to both ledger entries
-        // We need to update the fund_transfers with the journal_entry_ids
-        // But FundTransfer has a single journal_entry_id - let's use the debit entry's ID
-        $transfer->journal_entry_id = (string) $debitEntry->entry_id;
+        $transfer->journal_entry_id = $journalId;
         $transfer->save();
     }
 

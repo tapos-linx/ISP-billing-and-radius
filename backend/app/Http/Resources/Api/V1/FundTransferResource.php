@@ -21,25 +21,21 @@ class FundTransferResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            'transfer_id' => $this->transfer_id,
+            'reference_id' => $this->reference_id,
+            'tenant_id' => $this->tenant_id,
+            'from_wallet_id' => $this->from_wallet_id,
+            'to_wallet_id' => $this->to_wallet_id,
+            'amount_bdt' => (float) $this->amount_bdt,
             'status' => $this->status,
-            'data' => $this->whenLoaded('fromWallet')
-                ->whenLoaded('toWallet')
-                ->whenLoaded('ledgerEntry'),
-            'error' => null,
-            'meta' => [
-                'transfer_id' => $this->transfer_id,
-                'reference_id' => $this->reference_id,
-                'tenant_id' => $this->tenant_id,
-                'from_wallet_id' => $this->from_wallet_id,
-                'to_wallet_id' => $this->to_wallet_id,
-                'amount_bdt' => $this->amount_bdt,
-                'status' => $this->status,
-                'maker_id' => $this->maker_id,
-                'checker_id' => $this->checker_id,
-                'description' => $this->description,
-                'created_at' => $this->created_at?->toIso8601String(),
-                'approved_at' => $this->approvedAt()?->toIso8601String(),
-            ],
+            'maker_id' => $this->maker_id,
+            'checker_id' => $this->checker_id,
+            'description' => $this->description,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'approved_at' => $this->approvedAt()?->toIso8601String(),
+            'from_wallet' => $this->whenLoaded('fromWallet'),
+            'to_wallet' => $this->whenLoaded('toWallet'),
+            'ledger_entry' => $this->whenLoaded('ledgerEntry'),
         ];
     }
 

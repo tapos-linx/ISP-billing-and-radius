@@ -10,6 +10,8 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\Payment;
 use App\Models\Tenant;
+use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -118,6 +120,14 @@ class DoubleEntryLedgerService
         ) {
             if ($amountBdt <= 0) {
                 throw new InvalidArgumentException('Journal entry amount must be greater than zero.');
+            }
+
+            $tenantContext = app(TenantContext::class);
+            if (! $tenantContext->isSuperAdmin() && $tenantContext->getTenantId() !== null && (int) $tenantContext->getTenantId() !== $tenantId) {
+                throw new InvalidArgumentException("tenant_id mismatch: active tenant {$tenantContext->getTenantId()} cannot post for tenant {$tenantId}.");
+            }
+            if (! Tenant::withoutGlobalScopes()->where('id', $tenantId)->exists()) {
+                throw new InvalidArgumentException("tenant_id mismatch: tenant {$tenantId} does not exist.");
             }
 
             $debitAccount = LedgerAccount::where('code', $debitAccountCode)->firstOrFail();
@@ -263,7 +273,14 @@ class DoubleEntryLedgerService
             ->orderBy('ledger_accounts.code')
             ->get();
 
-        return $trialBalance->toArray();
+        return $trialBalance->map(static fn (object $row): array => [
+            'code' => (string) $row->code,
+            'name' => (string) $row->name,
+            'type' => (string) $row->type,
+            'normal_balance' => (string) $row->normal_balance,
+            'total_debit' => (float) $row->total_debit,
+            'total_credit' => (float) $row->total_credit,
+        ])->values()->all();
     }
 
     /**
@@ -343,6 +360,10 @@ class DoubleEntryLedgerService
                 }
             }
         }
+
+        // Include current-period net profit (retained earnings) so Assets = Liabilities + Equity
+        $pnl = $this->getProfitAndLoss($tenantId);
+        $bs['equity'] += (float) $pnl['net_profit'];
 
         $bs['is_balanced'] = abs($bs['assets'] - ($bs['liabilities'] + $bs['equity'])) <= 0.01;
 
@@ -530,28 +551,34 @@ class DoubleEntryLedgerService
             ->get();
 
         foreach ($entries as $entry) {
+            $amount = (float) $entry->credit_bdt;
+            $referenceDate = null;
+
             if ($entry->invoice_id) {
                 $invoice = Invoice::where('invoice_id', $entry->invoice_id)->first();
                 if ($invoice) {
-                    $dueDate = $invoice->due_date ?? now();
-                    $daysOutstanding = now()->diffInDays($dueDate, false);
-
-                    $amount = (float) $entry->credit_bdt;
-
-                    if ($daysOutstanding <= 0) {
-                        $result['current'] += $amount;
-                    } elseif ($daysOutstanding <= 30) {
-                        $result['days_1_30'] += $amount;
-                    } elseif ($daysOutstanding <= 60) {
-                        $result['days_31_60'] += $amount;
-                    } elseif ($daysOutstanding <= 90) {
-                        $result['days_61_90'] += $amount;
-                    } else {
-                        $result['over_90'] += $amount;
-                    }
-
-                    $result['total_outstanding'] += $amount;
+                    $referenceDate = $invoice->due_date ?? now();
                 }
+            } else {
+                $referenceDate = $entry->posted_at ? Carbon::parse($entry->posted_at) : now();
+            }
+
+            if ($referenceDate !== null) {
+                $daysOutstanding = now()->diffInDays($referenceDate, false);
+
+                if ($daysOutstanding <= 0) {
+                    $result['current'] += $amount;
+                } elseif ($daysOutstanding <= 30) {
+                    $result['days_1_30'] += $amount;
+                } elseif ($daysOutstanding <= 60) {
+                    $result['days_31_60'] += $amount;
+                } elseif ($daysOutstanding <= 90) {
+                    $result['days_61_90'] += $amount;
+                } else {
+                    $result['over_90'] += $amount;
+                }
+
+                $result['total_outstanding'] += $amount;
             }
         }
 

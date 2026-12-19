@@ -11,11 +11,14 @@ use App\Models\Payment;
 use App\Models\Tenant;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AccountingGuiTest extends TestCase
 {
+    use DatabaseTransactions;
+
     private DoubleEntryLedgerService $ledgerService;
 
     private TenantContext $tenantContext;
@@ -55,6 +58,16 @@ class AccountingGuiTest extends TestCase
             ['id' => $id],
             ['slug' => $slug, 'name' => $name, 'type' => 'enterprise', 'status' => 'active']
         );
+    }
+
+    private function createIsolatedTenant(string $slugPrefix, string $name): Tenant
+    {
+        return Tenant::withoutGlobalScopes()->create([
+            'slug' => $slugPrefix.'-'.Str::lower(Str::random(6)),
+            'name' => $name,
+            'type' => 'enterprise',
+            'status' => 'active',
+        ]);
     }
 
     private function createInvoice(string $invId, string $subId, int $tenantId, float $amount): Invoice
@@ -102,7 +115,6 @@ class AccountingGuiTest extends TestCase
 
     public function test_ledger_accounts_can_be_created_and_listed(): void
     {
-        // Seed a few accounts first
         $accounts = [
             ['code' => '1010', 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true],
             ['code' => '1100', 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true],
@@ -116,20 +128,14 @@ class AccountingGuiTest extends TestCase
             );
         }
 
-        // Verify accounts exist
-        $this->assertCount(3, LedgerAccount::all());
+        $codes = array_column($accounts, 'code');
+        $this->assertCount(3, LedgerAccount::whereIn('code', $codes)->get());
 
-        // Test that we can retrieve accounts by type
-        $assetAccounts = LedgerAccount::where('type', 'asset')->get();
+        $assetAccounts = LedgerAccount::whereIn('code', $codes)->where('type', 'asset')->get();
         $this->assertCount(2, $assetAccounts);
 
-        $revenueAccounts = LedgerAccount::where('type', 'revenue')->get();
+        $revenueAccounts = LedgerAccount::whereIn('code', $codes)->where('type', 'revenue')->get();
         $this->assertCount(1, $revenueAccounts);
-
-        // Cleanup - remove test accounts (keep any pre-existing ones)
-        foreach ($accounts as $account) {
-            LedgerAccount::where('code', $account['code'])->delete();
-        }
     }
 
     public function test_journal_entry_creates_balanced_debit_credit(): void
@@ -232,15 +238,10 @@ class AccountingGuiTest extends TestCase
         $journalId2 = $this->ledgerService->recordPaymentSettlement($invoice, $payment);
 
         // Get trial balance
-        $trialBalance = \DB::table('ledger_entries')
-            ->join('ledger_accounts', 'ledger_entries.account_id', '=', 'ledger_accounts.id')
-            ->select('ledger_accounts.code', 'ledger_accounts.name', 'ledger_accounts.type', 'ledger_accounts.normal_balance')
-            ->selectRaw('SUM(ledger_entries.debit_bdt) as total_debit, SUM(ledger_entries.credit_bdt) as total_credit')
-            ->groupBy('ledger_accounts.code', 'ledger_accounts.name', 'ledger_accounts.type', 'ledger_accounts.normal_balance')
-            ->orderBy('ledger_accounts.code')
-            ->get();
+        $trialBalance = $this->ledgerService->getTrialBalance(1);
 
         $this->assertIsArray($trialBalance);
+        $this->assertNotEmpty($trialBalance);
 
         // Cleanup
         $payment->delete();
@@ -273,10 +274,10 @@ class AccountingGuiTest extends TestCase
 
         // Verify all amounts have 2 decimal places
         foreach ($entries as $entry) {
-            $debitStr = number_format((float) $entry->debit_bdt, 2);
-            $creditStr = number_format((float) $entry->credit_bdt, 2);
-            $this->assertStringMatchesFormat('###.##', $debitStr);
-            $this->assertStringMatchesFormat('###.##', $creditStr);
+            $debitStr = number_format((float) $entry->debit_bdt, 2, '.', '');
+            $creditStr = number_format((float) $entry->credit_bdt, 2, '.', '');
+            $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $debitStr);
+            $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $creditStr);
         }
 
         // Cleanup
@@ -426,10 +427,14 @@ class AccountingGuiTest extends TestCase
         $report = $this->ledgerService->reconcileLedger();
         $this->assertTrue($report['is_balanced'], 'Ledger must remain balanced after reversing entry');
 
-        // Net effect on each account should be zero
-        $arNet = LedgerEntry::where('account_id', LedgerAccount::where('code', '1100')->first()->id)
-            ->sum('debit_bdt') - LedgerEntry::where('account_id', LedgerAccount::where('code', '1100')->first()->id)
-            ->sum('credit_bdt');
+        // Net effect on AR across original + reversal journal should be zero
+        $arAccountId = LedgerAccount::where('code', '1100')->first()->id;
+        $arNet = LedgerEntry::where('account_id', $arAccountId)
+            ->whereIn('journal_entry_id', [$journalId, $reversalJournalId])
+            ->sum('debit_bdt')
+            - LedgerEntry::where('account_id', $arAccountId)
+                ->whereIn('journal_entry_id', [$journalId, $reversalJournalId])
+                ->sum('credit_bdt');
         $this->assertEquals(0.00, round($arNet, 2));
     }
 
@@ -532,19 +537,19 @@ class AccountingGuiTest extends TestCase
     public function test_ar_aging_report_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-ar', 'Tenant AR');
-        $this->createTenant(2, 'tenant-ar-2', 'Tenant AR 2');
+        $t1 = (int) $this->createIsolatedTenant('tenant-ar', 'Tenant AR')->id;
+        $t2 = (int) $this->createIsolatedTenant('tenant-ar-2', 'Tenant AR 2')->id;
 
         // Tenant 1: outstanding AR of 1050
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
 
         // Tenant 2: outstanding AR of 525
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
-        $arAgingTenant1 = $this->ledgerService->getArAging(1);
-        $arAgingTenant2 = $this->ledgerService->getArAging(2);
+        $arAgingTenant1 = $this->ledgerService->getArAging($t1);
+        $arAgingTenant2 = $this->ledgerService->getArAging($t2);
 
         $this->assertArrayHasKey('current', $arAgingTenant1);
         $this->assertArrayHasKey('days_1_30', $arAgingTenant1);
@@ -557,27 +562,23 @@ class AccountingGuiTest extends TestCase
         $this->assertNotEquals($arAgingTenant1['total_outstanding'], $arAgingTenant2['total_outstanding']);
         $this->assertEquals(1050.00, $arAgingTenant1['total_outstanding']);
         $this->assertEquals(525.00, $arAgingTenant2['total_outstanding']);
-
-        // Cleanup
-        $inv1->delete();
-        $inv2->delete();
     }
 
     public function test_ap_aging_report_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-ap', 'Tenant AP');
+        $t1 = (int) $this->createIsolatedTenant('tenant-ap', 'Tenant AP')->id;
 
         // Create a payable (credit to liability account, debit to expense)
         $this->recordBalancedJournal(
-            tenantId: 1,
+            tenantId: $t1,
             debitCode: '5100',
             creditCode: '2200',
             amount: 250.00,
             desc: 'Vendor payable'
         );
 
-        $apAging = $this->ledgerService->getApAging(1);
+        $apAging = $this->ledgerService->getApAging($t1);
 
         $this->assertArrayHasKey('current', $apAging);
         $this->assertArrayHasKey('days_1_30', $apAging);
@@ -591,18 +592,18 @@ class AccountingGuiTest extends TestCase
     public function test_period_closing_with_tenant_isolation(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-close', 'Tenant Period Close');
-        $this->createTenant(2, 'tenant-close-2', 'Tenant Period Close 2');
+        $t1 = (int) $this->createIsolatedTenant('tenant-close', 'Tenant Period Close')->id;
+        $t2 = (int) $this->createIsolatedTenant('tenant-close-2', 'Tenant Period Close 2')->id;
 
         // Tenant 1 activity
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
         $this->ledgerService->recordPaymentSettlement($inv1, $pay1);
 
         // Tenant 2 activity
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
-        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), 2, 525.00);
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
+        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
         $this->ledgerService->recordPaymentSettlement($inv2, $pay2);
 
@@ -611,32 +612,26 @@ class AccountingGuiTest extends TestCase
         $this->assertTrue($report1['is_balanced']);
 
         // Verify tenant 1 entries only belong to tenant 1
-        $tenant1Entries = LedgerEntry::where('tenant_id', 1)->get();
+        $tenant1Entries = LedgerEntry::where('tenant_id', $t1)->get();
         foreach ($tenant1Entries as $entry) {
-            $this->assertSame(1, $entry->tenant_id);
+            $this->assertSame($t1, $entry->tenant_id);
         }
 
         // Verify tenant 2 entries only belong to tenant 2
-        $tenant2Entries = LedgerEntry::where('tenant_id', 2)->get();
+        $tenant2Entries = LedgerEntry::where('tenant_id', $t2)->get();
         foreach ($tenant2Entries as $entry) {
-            $this->assertSame(2, $entry->tenant_id);
+            $this->assertSame($t2, $entry->tenant_id);
         }
-
-        // Cleanup
-        $pay1->delete();
-        $inv1->delete();
-        $pay2->delete();
-        $inv2->delete();
     }
 
     public function test_fixed_precision_decimals_are_preserved_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-precision', 'Tenant Precision');
+        $t1 = (int) $this->createIsolatedTenant('tenant-precision', 'Tenant Precision')->id;
 
         $amount = 1234.56;
         $journalId = $this->recordBalancedJournal(
-            tenantId: 1,
+            tenantId: $t1,
             debitCode: '1100',
             creditCode: '4000',
             amount: $amount,
@@ -645,77 +640,71 @@ class AccountingGuiTest extends TestCase
 
         $entries = LedgerEntry::where('journal_entry_id', $journalId)->get();
         foreach ($entries as $entry) {
-            $debitStr = number_format((float) $entry->debit_bdt, 2);
-            $creditStr = number_format((float) $entry->credit_bdt, 2);
-            $this->assertStringMatchesFormat('###.##', $debitStr);
-            $this->assertStringMatchesFormat('###.##', $creditStr);
+            $debitStr = number_format((float) $entry->debit_bdt, 2, '.', '');
+            $creditStr = number_format((float) $entry->credit_bdt, 2, '.', '');
+            $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $debitStr);
+            $this->assertMatchesRegularExpression('/^\d+\.\d{2}$/', $creditStr);
         }
     }
 
     public function test_trial_balance_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-tb', 'Tenant Trial Balance');
-        $this->createTenant(2, 'tenant-tb-2', 'Tenant Trial Balance 2');
+        $t1 = (int) $this->createIsolatedTenant('tenant-tb', 'Tenant Trial Balance')->id;
+        $t2 = (int) $this->createIsolatedTenant('tenant-tb-2', 'Tenant Trial Balance 2')->id;
 
         // Tenant 1 activity
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
         $this->ledgerService->recordPaymentSettlement($inv1, $pay1);
 
         // Tenant 2 activity
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
-        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), 2, 525.00);
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
+        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
         $this->ledgerService->recordPaymentSettlement($inv2, $pay2);
 
         // Get trial balance per tenant
-        $tb1 = $this->ledgerService->getTrialBalance(1);
-        $tb2 = $this->ledgerService->getTrialBalance(2);
+        $tb1 = $this->ledgerService->getTrialBalance($t1);
+        $tb2 = $this->ledgerService->getTrialBalance($t2);
 
         $this->assertIsArray($tb1);
         $this->assertIsArray($tb2);
 
         // Tenants should have different trial balance entries
         $this->assertNotEquals($tb1, $tb2);
-
-        // Cleanup
-        $pay1->delete();
-        $inv1->delete();
-        $pay2->delete();
-        $inv2->delete();
     }
 
     public function test_profit_and_loss_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-pnl', 'Tenant P&L');
-        $this->createTenant(2, 'tenant-pnl-2', 'Tenant P&L 2');
+        $t1 = (int) $this->createIsolatedTenant('tenant-pnl', 'Tenant P&L')->id;
+        $t2 = (int) $this->createIsolatedTenant('tenant-pnl-2', 'Tenant P&L 2')->id;
 
         // Tenant 1: revenue 1000, expense 300 -> net profit 700
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay1 = $this->createPayment((string) Str::uuid(), $inv1->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
         $this->ledgerService->recordPaymentSettlement($inv1, $pay1);
 
         $this->recordBalancedJournal(
-            tenantId: 1,
+            tenantId: $t1,
             debitCode: '5100',
             creditCode: '1010',
             amount: 300.00,
             desc: 'Gateway expense'
         );
 
-        // Tenant 2: revenue 500, expense 100 -> net profit 400
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
-        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), 2, 525.00);
+        // Tenant 2: revenue 500
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
+        $pay2 = $this->createPayment((string) Str::uuid(), $inv2->invoice_id, (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
         $this->ledgerService->recordPaymentSettlement($inv2, $pay2);
 
         // Generate P&L per tenant using service
-        $pnlTenant1 = $this->ledgerService->getProfitAndLoss(1);
-        $pnlTenant2 = $this->ledgerService->getProfitAndLoss(2);
+        $pnlTenant1 = $this->ledgerService->getProfitAndLoss($t1);
+        $pnlTenant2 = $this->ledgerService->getProfitAndLoss($t2);
 
         $this->assertArrayHasKey('revenue', $pnlTenant1);
         $this->assertArrayHasKey('expenses', $pnlTenant1);
@@ -727,25 +716,19 @@ class AccountingGuiTest extends TestCase
         // Tenant isolation: different tenants have different P&L figures
         $this->assertNotEquals($pnlTenant1['revenue'], $pnlTenant2['revenue']);
         $this->assertNotEquals($pnlTenant1['net_profit'], $pnlTenant2['net_profit']);
-
-        // Cleanup
-        $pay1->delete();
-        $inv1->delete();
-        $pay2->delete();
-        $inv2->delete();
     }
 
     public function test_cash_flow_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-cf', 'Tenant Cash Flow');
+        $t1 = (int) $this->createIsolatedTenant('tenant-cf', 'Tenant Cash Flow')->id;
 
-        $inv = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
-        $pay = $this->createPayment((string) Str::uuid(), $inv->invoice_id, (string) Str::uuid(), 1, 1050.00);
+        $inv = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
+        $pay = $this->createPayment((string) Str::uuid(), $inv->invoice_id, (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv);
         $this->ledgerService->recordPaymentSettlement($inv, $pay);
 
-        $cf = $this->ledgerService->getCashFlow(1);
+        $cf = $this->ledgerService->getCashFlow($t1);
 
         $this->assertArrayHasKey('operating', $cf);
         $this->assertArrayHasKey('investing', $cf);
@@ -754,28 +737,24 @@ class AccountingGuiTest extends TestCase
 
         // Cash account (1010) should show movement from payment settlement
         $this->assertGreaterThan(0, $cf['operating'], 'Operating cash flow should be positive after payment settlement');
-
-        // Cleanup
-        $pay->delete();
-        $inv->delete();
     }
 
     public function test_ar_aging_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-ar', 'Tenant AR');
-        $this->createTenant(2, 'tenant-ar-2', 'Tenant AR 2');
+        $t1 = (int) $this->createIsolatedTenant('tenant-ar-b', 'Tenant AR B')->id;
+        $t2 = (int) $this->createIsolatedTenant('tenant-ar-b2', 'Tenant AR B2')->id;
 
         // Tenant 1: outstanding AR of 1050
-        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 1, 1050.00);
+        $inv1 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t1, 1050.00);
         $this->ledgerService->recordInvoiceIssuance($inv1);
 
         // Tenant 2: outstanding AR of 525
-        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), 2, 525.00);
+        $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
-        $arAgingTenant1 = $this->ledgerService->getArAging(1);
-        $arAgingTenant2 = $this->ledgerService->getApAging(2);  // Note: using getApAging for tenant 2 as AP test
+        $arAgingTenant1 = $this->ledgerService->getArAging($t1);
+        $arAgingTenant2 = $this->ledgerService->getArAging($t2);
 
         $this->assertArrayHasKey('current', $arAgingTenant1);
         $this->assertArrayHasKey('days_1_30', $arAgingTenant1);
@@ -788,27 +767,23 @@ class AccountingGuiTest extends TestCase
         $this->assertNotEquals($arAgingTenant1['total_outstanding'], $arAgingTenant2['total_outstanding']);
         $this->assertEquals(1050.00, $arAgingTenant1['total_outstanding']);
         $this->assertEquals(525.00, $arAgingTenant2['total_outstanding']);
-
-        // Cleanup
-        $inv1->delete();
-        $inv2->delete();
     }
 
     public function test_ap_aging_per_tenant(): void
     {
         $this->seedCoa();
-        $this->createTenant(1, 'tenant-ap', 'Tenant AP');
+        $t1 = (int) $this->createIsolatedTenant('tenant-ap-b', 'Tenant AP B')->id;
 
         // Create a payable (credit to liability account, debit to expense)
         $this->recordBalancedJournal(
-            tenantId: 1,
+            tenantId: $t1,
             debitCode: '5100',
             creditCode: '2200',
             amount: 250.00,
             desc: 'Vendor payable'
         );
 
-        $apAging = $this->ledgerService->getApAging(1);
+        $apAging = $this->ledgerService->getApAging($t1);
 
         $this->assertArrayHasKey('current', $apAging);
         $this->assertArrayHasKey('days_1_30', $apAging);
