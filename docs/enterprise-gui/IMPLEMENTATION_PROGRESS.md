@@ -269,3 +269,9 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Added:** `FieldTechnicianResource` (`Operations`, sort `3`, `heroicon-o-identification`) + `ListFieldTechnicians`/`CreateFieldTechnician`/`EditFieldTechnician` + fail-closed `FieldTechnicianPolicy` (reusing existing `field_technicians` schema with `zone`/`status` filters, active work-order count, and safe availability actions blocking `set_available` while active jobs exist).
 - **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`929` files)**; PHPUnit (`FieldTechnicianResourceTest`, `WorkOrderResourceTest`, `PolicyCoverageTest` `49/49`, `FieldOpsAndCpeTest`) **`25/25` (`313` assertions, `00:02.513`, `62.50 MB`)**.
 
+### Duplicate `OltDeviceResource` Retired (`2026-12-20`, Canonical `/admin/{tenant}/olts`, `48/48` Policies)
+- **Retired (zero DDL):** Removed `OltDeviceResource.php`, `OltDeviceResource/Pages/*`, and `OltDeviceResourceTest.php`; marked `App\Models\OltDevice` `@deprecated` (kept `olt_devices` migration & `OltDevicePolicy` intact). Switched `TenStage5ResourcesIsolationTest` to canonical `OltResource`.
+- **Real bug fixed:** Added missing `Olt::tenant(): BelongsTo` relation (`backend/app/Models/Olt.php`) after `TenStage5ResourcesIsolationTest` caught a Filament multi-tenancy `500` on `/admin/{tenant}/olts`.
+- **Verification (`PHP 8.3.38`):** `PHPStan L8` **`[OK] No errors`**; `Pint --test` **`PASS` (`923` files)**; `TenStage5ResourcesIsolationTest` **`46/46` (`131` assertions)** + `OltResourceTest`, `OltManagerServiceTest`, `PolicyCoverageTest` (`48/48`), `GuiRoutesAndFinancialPoliciesTest`, `FiberPrismNocAndPortalTest` (**`76/76` combined**). Part 5 P0 #7 honestly remains **`[MOCKED]`** while all 5 GPON drivers have `real_transport=False`.
+
+

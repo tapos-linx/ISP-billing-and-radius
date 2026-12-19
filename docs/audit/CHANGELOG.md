@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **Part 5 P0 #7 — Duplicate `OltDeviceResource` Retired & `Olt::tenant()` Bug Fixed (`48/48` Active Policies)** — Removed `OltDeviceResource.php`, its 4 `Pages/`, and `OltDeviceResourceTest.php` (kept `olt_devices` migration, `@deprecated` `OltDevice`, and `OltDevicePolicy` — zero DDL risk). Sole canonical OLT route is `/admin/{tenant}/olts`. Switched `TenStage5ResourcesIsolationTest` to `OltResource`, which caught & fixed missing `Olt::tenant(): BelongsTo` (prevented `500` under Filament tenancy) and verified `olts` PostgreSQL `FORCE RLS` blocks cross-tenant reads even without `TenantScope`. Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`923` files)**, `76/76` combined targeted PHPUnit (`TenStage5ResourcesIsolationTest` `46/46`, `131` assertions). P0 #7 remains **`[MOCKED]`** while GPON drivers have `real_transport=False`.
+- **`2fd6c623`** — `feat(fieldops,gui): add FieldTechnicianResource + FieldTechnicianPolicy (49/49 policies, Part 5 P0 #8)`
+
 - **Part 5 P0 #8 Admin GUI Complete — `FieldTechnicianResource` + `FieldTechnicianPolicy` (`49/49` Policy Coverage)** — Added Filament v3 `FieldTechnicianResource` (`Operations`, sort `3`, reusing existing `field_technicians` schema with `zone`/`status` filters, active job count, and safe availability actions), fail-closed `FieldTechnicianPolicy`, and `FieldTechnicianResourceTest`. Updated `PolicyCoverageTest` to **`49/49 (100%)`**. Verified on `PHP 8.3.38` (`infra-laravel_app:latest`): `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`929` files)**, PHPUnit **`25/25` (`313` assertions, `00:02.513`)**. Completed read-only `OltResource` vs `OltDeviceResource` recon (`olts` canonical; `olt_devices` standalone duplicate with `0` rows & `0` service/route refs).
 - **`a8d89a1c`** — `feat(fieldops,gui): add WorkOrderResource + WorkOrderPolicy (48/48 policies, Part 5 P0 #8)`
 

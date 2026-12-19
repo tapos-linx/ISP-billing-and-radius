@@ -63,7 +63,7 @@ class PolicyCoverageTest extends TestCase
     public function test_all_filament_resources_have_registered_policies(): void
     {
         $files = glob(app_path('Filament/Resources/*Resource.php')) ?: [];
-        $this->assertCount(49, $files, 'Expected exactly 49 Filament resource files');
+        $this->assertCount(48, $files, 'Expected exactly 48 Filament resource files');
 
         // Model-less composite/virtual resources explicitly mapped to backing policies
         $virtualBackingModels = [

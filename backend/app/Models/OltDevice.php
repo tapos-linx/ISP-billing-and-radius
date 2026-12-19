@@ -14,6 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * P0-10: Optical Line Device (OltDevice) Model
  *
+ * @deprecated Use canonical {@see Olt} (`olts` table + `OltResource`
+ *             at `/admin/{tenant}/olts`). Kept temporarily for non-destructive
+ *             migration compatibility with `2026_12_13_000001_create_olt_devices_table`.
+ *
  * snmp_community and auth_secret are encrypted at rest via Casts.
  * They are never exposed in plain text in the UI.
  */
