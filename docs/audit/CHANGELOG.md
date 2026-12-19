@@ -6,6 +6,8 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-19
 
+- **P0-6 Option (a) Attempt & Clean Rollback** — Backed up `/opt/isp-billing/backend/{vendor,bootstrap/cache,.env}` to `/tmp/pre_p06_align_20261219_225938`, switched to `e88db63f`, detected missing `ext-intl` (`icu-dev`) and `ext-zip` (`libzip-dev`) in `php:8.3-cli`, `infra/Dockerfile.laravel`, and `infra/Dockerfile.prod` (required by `filament/support v3.3.62` / `openspout/openspout v4.33.0`), and rolled back `/opt/isp-billing` cleanly to `1ebd6a3` (`/up` `200`, `isp_app | f | f`, zero DB/vendor changes).
+- **`e88db63f`** — `docs(audit): record P0-6 drift, php:8.3-cli lint, RELEASE_READINESS and CHANGELOG`
 - **`420aa87a`** — `docs(audit,gui): sync REMEDIATION_MATRIX and IMPLEMENTATION_PROGRESS to 85e822c5 (P0-1..P0-14)`
 - **`85e822c5`** — `fix(freeradius): parameterize DB_USERNAME and select app_db_password.txt for isp_app`
 - **`2f2eb3fe`** — `docs(audit): record live isp_app cutover on laravel_bss_oss and freeradius_aaa` (`isp_app | f | f`, `/up` `200`, `freeradius_aaa` `healthy`, `17` active `isp_app` sessions)
