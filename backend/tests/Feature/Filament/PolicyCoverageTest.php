@@ -16,6 +16,7 @@ use App\Models\PackageChange;
 use App\Models\Subscriber;
 use App\Models\Subzone;
 use App\Models\User;
+use App\Models\WorkOrder;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
@@ -58,10 +59,10 @@ class PolicyCoverageTest extends TestCase
         return $user;
     }
 
-    public function test_all_47_filament_resources_have_registered_policies(): void
+    public function test_all_filament_resources_have_registered_policies(): void
     {
         $files = glob(app_path('Filament/Resources/*Resource.php')) ?: [];
-        $this->assertCount(47, $files, 'Expected exactly 47 Filament resource files');
+        $this->assertCount(48, $files, 'Expected exactly 48 Filament resource files');
 
         // Model-less composite/virtual resources explicitly mapped to backing policies
         $virtualBackingModels = [
@@ -97,6 +98,7 @@ class PolicyCoverageTest extends TestCase
             'Package' => [Package::class, false],
             'PackageChange (append-only)' => [PackageChange::class, true],
             'JournalEntry (append-only)' => [JournalEntry::class, true],
+            'WorkOrder' => [WorkOrder::class, false],
         ];
     }
 

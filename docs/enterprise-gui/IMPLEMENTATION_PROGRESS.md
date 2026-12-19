@@ -255,3 +255,12 @@ All tests pass with the following evidence:
 
 
 Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
+
+---
+
+## Checkpoint Sync (`2026-12-20`) — Part 5 P0 #8 `WorkOrderResource` Added (`48/48` Policies)
+
+- **Added:** `WorkOrderResource` (`Operations`, sort `2`, `heroicon-o-wrench-screwdriver`) + `ListWorkOrders`/`CreateWorkOrder`/`EditWorkOrder` + fail-closed tenant-scoped `WorkOrderPolicy` (registered in `AppServiceProvider.php`) backed by existing `work_orders`/`field_technicians` tables and `FieldWorkforceService` (zero schema changes).
+- **Capabilities:** Tenant-scoped query (`getEloquentQuery()` fails closed on `null` tenant), filters (`status`, `priority`, `technician_id`), create/edit forms with tenant-scoped technician/subscriber/ticket selectors, and lifecycle actions (`assign`, `start`, `complete` with signature releasing technician back to `available`, `cancel`).
+- **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`923` files)**; PHPUnit (`WorkOrderResourceTest`, `PolicyCoverageTest` `48/48`, `FieldOpsAndCpeTest`) **`20/20` (`250` assertions, `00:02.151`, `60.50 MB`)**.
+- **Remaining gap on P0 #8:** `field-mobile/*` endpoints (QR scan, offline sync, nearest tech) remain `[MOCKED]`.

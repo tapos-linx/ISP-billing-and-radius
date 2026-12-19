@@ -5,7 +5,7 @@
 **Branch / Verified SHA:** `feat/enterprise-gui-completion` @ `05b69c8d`  
 **Source of Truth:** Live `docker exec laravel_bss_oss php artisan route:list --json` + `backend/app/Filament/`  
 **Route Totals:** **`518` total routes** — **`157` Filament `/admin` routes**, **`339` `/api/` routes**, **`22` web/other routes**  
-**Filament Surface:** **`47` Resources** (+ `IpamDashboard` resource directory), **`3` custom Pages**, **`2` Widgets**, **`45` dedicated Policies** covering **`47/47 (100%)`** resources *(45 direct Eloquent models + `Customer360Resource` → `SubscriberPolicy` + `JournalEntryResource` → `JournalEntryPolicy`)*
+**Filament Surface:** **`48` Resources** (+ `IpamDashboard` resource directory), **`3` custom Pages**, **`2` Widgets**, **`46` dedicated Policies** covering **`48/48 (100%)`** resources *(46 direct Eloquent models + `Customer360Resource` → `SubscriberPolicy` + `JournalEntryResource` → `JournalEntryPolicy`)*
 
 > This document supersedes the stale `2026-12-16` catalog which referenced 22+ non-existent resource classes.
 
@@ -22,13 +22,13 @@
 | 5 | **Branch / Zone / Subzone** | **`[IMPLEMENTED & TESTED]`** | `BranchResource`, `ZoneResource`, `SubzoneResource`, `DistributionBoxResource` | 12 / 6 | `GeographicHierarchyFeatureTest`, `Api/GeographicHierarchyTest`, `TenStage5ResourcesIsolationTest`, `PolicyCoverageTest` | All 4 fail-closed tenant-scoped Policies registered (`BranchPolicy`, `ZonePolicy`, `SubzonePolicy`, `DistributionBoxPolicy`). |
 | 6 | **Customer 360** | **`[IMPLEMENTED & TESTED]`** | `Customer360Resource`, `SubscriberResource`, `SubscriptionResource`, `TicketResource`, `PackageChangeResource` | 4 / 11 | `Customer360ResourceTest`, `SubscriptionResourceTest`, `TicketResourceTest` | `Customer360Resource` has no `$model` / dedicated Policy (uses `Subscriber`/`TenantScope`). |
 | 7 | **OLT / ONU** | **`[MOCKED]`** | `OltResource`, `OltDeviceResource`, `OnuResource` (incl. `provision`, `replacement`), `NasResource`, `NocCommandCenter` | 14 / 2 | `OltResourceTest`, `OltDeviceResourceTest`, `OnuProvisioningResourceTest`, `GuiRoutesAndFinancialPoliciesTest` | UI/CRUD tested & `4/4` Policies present, **dead route ref fixed** (`NocCommandCenter.php:233` safe in-place `Notification` action), **but** all 5 GPON drivers (`Bdcom`, `Cdata`, `Huawei`, `Vsol`, `Zte`) have `real_transport=False`. `OltResource`/`OltDeviceResource` duplicated. |
-| 8 | **Employee / Technician (FieldOps)** | **`[PARTIAL]`** | `EmployeeResource`, `AttendanceResource` (no dedicated `WorkOrderResource`/`FieldTechnicianResource` GUI) | — | `FieldOpsAndCpeTest`, `NetworkAndFieldIntelligenceTest` | Employee GUI tested; no Filament WorkOrder UI; `field-mobile/*` (QR scan, offline sync, nearest tech) remain **`[MOCKED]`**. |
+| 8 | **Employee / Technician (FieldOps)** | **`[PARTIAL]`** | `EmployeeResource`, `AttendanceResource`, **`WorkOrderResource`** (`Operations`, sort `2`, `WorkOrderPolicy`) | — | `WorkOrderResourceTest`, `PolicyCoverageTest` (`48/48`), `FieldOpsAndCpeTest`, `NetworkAndFieldIntelligenceTest` | Employee + Work Order dispatch GUI (`assign`/`start`/`complete`/`cancel`) **`[IMPLEMENTED & TESTED]`**; `field-mobile/*` (QR scan, offline sync, nearest tech) remain **`[MOCKED]`**. |
 | 9 | **Payment Reconciliation** | **`[PARTIAL]`** | `BankStatementResource`, `BankStatementLineResource`, `PaymentResource`, `BankReconciliationPage`, `ImportBankStatementPage` | 11 / 13 | `P010/BankReconciliationTest`, `PaymentResourceTest`, `HaAndBankingTest`, `GuiRoutesAndFinancialPoliciesTest` | `BankStatementPolicy` & `BankStatementLinePolicy` added (fail-closed tenant-scoped); BEFTN clearing settlement remains **`[DESIGNED ONLY]`** / external bank dependency. |
 | 10 | **Customer / Reseller Mobile Workflows** | **`[PARTIAL]`** | `ResellerResource`, `AgentResource`, `AgentCommissionResource`, `mobile/` React Native app (`DashboardScreen.tsx`, 4 components) | 8 / 34 | `MobileSelfCareAndPushTest`, `ResellerResourceTest`, `AgentResourceTest`, `AgentCommissionResourceTest`, `TwoFactorTest` | Subscriber mobile self-care API + UI built; **no reseller mobile screen** (Filament web only); `mobile/package-lock.json` has `39` HIGH/CRITICAL `Trivy` findings (Expo SDK upgrade branch open). |
 
 ---
 
-## 2. Live Filament Resources (47 Total)
+## 2. Live Filament Resources (48 Total)
 
 | Resource | Model | Navigation Group (Sort) | Policy | Route (`/admin/{tenant}/...`) |
 |---|---|---|---|---|
@@ -78,6 +78,7 @@
 | `VendorResource` | `Vendor` | Administration (3) | Y | `vendors` |
 | `VoucherResource` | `HotspotVoucher` | Billing (3) | Y *(VoucherPolicy)* | `vouchers` |
 | `WebhookSubscriptionResource` | `WebhookSubscription` | Webhooks (5) | Y | `webhook-subscriptions` |
+| `WorkOrderResource` | `WorkOrder` | Operations (2) | Y | `work-orders` |
 | `ZoneResource` | `Zone` | Geographic Hierarchy (1) | Y | `zones` |
 
 ### Additional Live Admin Pages, Resource Folders & Widgets
@@ -106,8 +107,8 @@
 | `app/Filament/Resources/IpPoolResource/Pages/ListIpPools.php:24` | `filament.resources.ip-pools.create` | Replaced with `fn (): string => IpPoolResource::getUrl('create')` |
 | `app/Filament/Pages/NocCommandCenter.php:233` | `filament.admin.resources.network-alarms.edit` | Replaced with safe in-place Filament `Notification` action |
 
-### Policy Coverage — **`47/47 (100%)` Complete** (`PolicyCoverageTest`)
-`0` missing Policies. Nine final fail-closed tenant-scoped Policy classes were added & registered in `AppServiceProvider::registerPolicies()`: `BranchPolicy`, `ZonePolicy`, `SubzonePolicy`, `DistributionBoxPolicy`, `IpPoolPolicy`, `IpAssignmentHistoryPolicy` *(append-only)*, `PackagePolicy`, `PackageChangePolicy` *(append-only)*, and `JournalEntryPolicy` *(append-only)*. Model-less `Customer360Resource` is locked to `SuperAdmin` and backed by `SubscriberPolicy`; `JournalEntryResource` (`$model = null`) is backed by `JournalEntryPolicy`.
+### Policy Coverage — **`48/48 (100%)` Complete** (`PolicyCoverageTest`)
+`0` missing Policies. Nine fail-closed tenant-scoped Policy classes were added in `d6eb35db` (`BranchPolicy`, `ZonePolicy`, `SubzonePolicy`, `DistributionBoxPolicy`, `IpPoolPolicy`, `IpAssignmentHistoryPolicy`, `PackagePolicy`, `PackageChangePolicy`, `JournalEntryPolicy`), plus **`WorkOrderPolicy`** with `WorkOrderResource`. Model-less `Customer360Resource` is locked to `SuperAdmin` and backed by `SubscriberPolicy`; `JournalEntryResource` (`$model = null`) is backed by `JournalEntryPolicy`.
 
 ### Stray Backup Files in `backend/app/Filament/Resources/` — **Removed (`3/3`)**
 Deleted: `JournalEntryResource.php.bak`, `JournalEntryResource.php.fixed`, `WebhookSubscriptionResource.php.bak`.

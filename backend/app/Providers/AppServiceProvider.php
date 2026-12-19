@@ -52,6 +52,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\WebhookSubscription;
+use App\Models\WorkOrder;
 use App\Models\Zone;
 use App\Policies\AgentCommissionPolicy;
 use App\Policies\AgentPolicy;
@@ -97,6 +98,7 @@ use App\Policies\UserPolicy;
 use App\Policies\VendorPolicy;
 use App\Policies\VoucherPolicy;
 use App\Policies\WebhookSubscriptionPolicy;
+use App\Policies\WorkOrderPolicy;
 use App\Policies\ZonePolicy;
 use App\Services\Billing\DunningStateMachine;
 use App\Services\Billing\ProrataCalculator;
@@ -240,5 +242,6 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(IpAssignmentHistory::class, IpAssignmentHistoryPolicy::class);
         Gate::policy(Package::class, PackagePolicy::class);
         Gate::policy(PackageChange::class, PackageChangePolicy::class);
+        Gate::policy(WorkOrder::class, WorkOrderPolicy::class);
     }
 }

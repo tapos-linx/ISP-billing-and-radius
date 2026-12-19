@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **Part 5 P0 #8 — `WorkOrderResource` + `WorkOrderPolicy` (`48/48` Policy Coverage)** — Added Filament v3 `WorkOrderResource` (`Operations`, sort `2`, backed by existing `work_orders`/`field_technicians` & `FieldWorkforceService`, zero schema changes) with tenant-scoped table/forms/filters and `assign`/`start`/`complete`/`cancel` actions, fail-closed `WorkOrderPolicy`, and `WorkOrderResourceTest`. Updated `PolicyCoverageTest` to **`48/48 (100%)`**. Verified on `PHP 8.3.38` (`infra-laravel_app:latest`): `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`923` files)**, PHPUnit **`20/20` (`250` assertions, `00:02.151`)**.
+- **`7bcfd5d0`** — `docs(arch): add Part 14 HARDWARE_AND_CAPACITY_PLAN anchored to 9305aa04`
+
 - **Part 14 Hardware & Capacity Plan (`docs/architecture/HARDWARE_AND_CAPACITY_PLAN.md`)** — Anchored to `9305aa04`; grounded in verified `billing-t-d` baseline (`16` vCPU / `15 GiB` RAM / `62 GiB` disk, wire RADIUS `p50=3.88ms`/`avg=7.76ms`/`p95=47.40ms`/`p99=56.17ms`, Laravel `/up` `35.92–51.49ms`, `690/690` PHPUnit on `PHP 8.3.38`, Citus `12.1` `1+2`, Redis `noeviction`, Prometheus `4/4 UP`). Defines Tier 1 (Dev/Demo), Tier 2 (`100K–250K`), and Tier 3 (`1M–10M`) with explicit `[BENCHMARK-VERIFIED]` vs `[ESTIMATED / MODELED]` labeling.
 - **`9305aa04`** — `docs(audit,gui): record 690/690 PHPUnit, 47/47 Policies, Trivy 0 (431ab55e), and Demo CONDITIONAL GO / Prod NO-GO` *(+ `/opt/isp-billing` synced & live smoke `200/200`, `isp_app|f|f`, `6/6` SHA-256 `MATCH`)*
 
