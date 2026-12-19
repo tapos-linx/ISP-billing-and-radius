@@ -4,8 +4,10 @@
 # Part 10 Category A Non-Destructive Lab Benchmark Harness
 #
 # Measures:
-#   1. Local RADIUS Access-Accept P50/P95/P99 latency (read-only; never inserts
-#      or deletes rows in citus_master; never prints passwords or shared secrets).
+#   1. Local RADIUS Access-Accept P50/P95/P99 latency (read-only; uses host
+#      radclient when available or a pure-Python RFC 2865 UDP probe with zero
+#      per-sample docker exec overhead; never inserts/deletes citus_master rows
+#      or prints passwords/shared secrets).
 #   2. Local MFS webhook idempotency & reconnect/dunning timing via isolated
 #      PHPUnit (WebhookSecurityTest + DunningLifecycleAndWalledGardenTest against
 #      isp_test_citus / isp_test_redis).
@@ -51,7 +53,7 @@ Options:
       --dry-run             Print planned actions without sending traffic or running tests
       --host HOST           RADIUS host (default: 127.0.0.1)
       --port PORT           RADIUS auth UDP port (default: 1812; inside container uses 1812)
-      --radius-container N  Container hosting /opt/bin/radclient (default: freeradius_aaa)
+      --radius-container N  Unused when pure-Python UDP probe runs (default: freeradius_aaa)
       --samples N           Number of RADIUS Access-Request samples (default: 20)
       --username USER       Existing lab RADIUS username (optional; omitted => skipped)
       --password-file PATH  Path to 0600 file containing test user password (optional)
@@ -210,56 +212,36 @@ else
     USE_LOCAL_RADCLIENT=0
     if command -v radclient >/dev/null 2>&1; then
         USE_LOCAL_RADCLIENT=1
-    elif ! command -v docker >/dev/null 2>&1; then
-        echo "ERROR: Neither host radclient nor docker is available." >&2
-        exit 4
     fi
 
-    LAT_FILE="$(mktemp)"
-    trap 'rm -f "$LAT_FILE"' EXIT
-    ACCEPT_COUNT=0
-    FAIL_COUNT=0
+    if [[ "$USE_LOCAL_RADCLIENT" -eq 1 ]]; then
+        LAT_FILE="$(mktemp)"
+        trap 'rm -f "$LAT_FILE"' EXIT
+        ACCEPT_COUNT=0
+        FAIL_COUNT=0
 
-    log "[RADIUS] Running ${SAMPLES} read-only Access-Request samples..."
-    for ((i = 1; i <= SAMPLES; i++)); do
-        t0="$(date +%s%N)"
-        out=""
-        if [[ "$USE_LOCAL_RADCLIENT" -eq 1 ]]; then
+        log "[RADIUS] Probe mode: host-radclient (${RADIUS_HOST}:${RADIUS_PORT}, samples=${SAMPLES})"
+        for ((i = 1; i <= SAMPLES; i++)); do
+            t0="$(date +%s%N)"
             out="$(
                 {
                     printf 'User-Name = "%s"\nUser-Password = "%s"\nNAS-IP-Address = 127.0.0.1\n' \
                         "$USERNAME" "$(tr -d '\r\n' < "$PASSWORD_FILE")"
                 } | timeout 10 radclient -x -r 1 -t 2 "${RADIUS_HOST}:${RADIUS_PORT}" auth "$(tr -d '\r\n' < "$SECRET_FILE")" 2>&1 || true
             )"
-        else
-            # Pass secret & password over stdin into container so neither appears in ps argv.
-            out="$(
-                {
-                    tr -d '\r\n' < "$SECRET_FILE"
-                    printf '\n'
-                    tr -d '\r\n' < "$PASSWORD_FILE"
-                    printf '\n'
-                } | timeout 15 docker exec -i "$RADIUS_CONTAINER" sh -c '
-                    IFS= read -r sec
-                    IFS= read -r pw
-                    printf "User-Name = \"%s\"\nUser-Password = \"%s\"\nNAS-IP-Address = 127.0.0.1\n" "$1" "$pw" \
-                        | /opt/bin/radclient -r 1 -t 2 "127.0.0.1:1812" auth "$sec" 2>&1
-                ' _ "$USERNAME" || true
-            )"
-        fi
-        t1="$(date +%s%N)"
-        ms="$(python3 -c "print(f'{($t1 - $t0) / 1_000_000:.2f}')")"
-        if printf '%s\n' "$out" | grep -q "Access-Accept"; then
-            ACCEPT_COUNT=$((ACCEPT_COUNT + 1))
-            printf '%s\n' "$ms" >> "$LAT_FILE"
-        else
-            FAIL_COUNT=$((FAIL_COUNT + 1))
-        fi
-    done
+            t1="$(date +%s%N)"
+            ms="$(python3 -c "print(f'{($t1 - $t0) / 1_000_000:.2f}')")"
+            if printf '%s\n' "$out" | grep -q "Access-Accept"; then
+                ACCEPT_COUNT=$((ACCEPT_COUNT + 1))
+                printf '%s\n' "$ms" >> "$LAT_FILE"
+            else
+                FAIL_COUNT=$((FAIL_COUNT + 1))
+            fi
+        done
 
-    log "[RADIUS] Access-Accept: ${ACCEPT_COUNT}/${SAMPLES} (non-accept/error: ${FAIL_COUNT})"
-    if [[ "$ACCEPT_COUNT" -gt 0 ]]; then
-        SUMMARY="$(python3 - "$LAT_FILE" <<'PY'
+        log "[RADIUS] Access-Accept: ${ACCEPT_COUNT}/${SAMPLES} (non-accept/error: ${FAIL_COUNT})"
+        if [[ "$ACCEPT_COUNT" -gt 0 ]]; then
+            SUMMARY="$(python3 - "$LAT_FILE" <<'PY'
 import sys
 vals = sorted(float(line.strip()) for line in open(sys.argv[1]) if line.strip())
 def pct(p):
@@ -268,10 +250,113 @@ def pct(p):
 print(f"min={vals[0]:.2f}ms avg={sum(vals)/len(vals):.2f}ms p50={pct(50):.2f}ms p95={pct(95):.2f}ms p99={pct(99):.2f}ms max={vals[-1]:.2f}ms")
 PY
 )"
-        log "[RADIUS] Latency: ${SUMMARY}"
+            log "[RADIUS] Latency: ${SUMMARY}"
+        else
+            log "[RADIUS] WARN: 0 Access-Accept responses received."
+            OVERALL_RC=1
+        fi
     else
-        log "[RADIUS] WARN: 0 Access-Accept responses received."
-        OVERALL_RC=1
+        # Pure-Python RFC 2865 UDP Access-Request probe (zero docker exec overhead;
+        # reads password & shared secret directly from files, never via CLI argv).
+        log "[RADIUS] Probe mode: pure-python-rfc2865-udp (${RADIUS_HOST}:${RADIUS_PORT}, samples=${SAMPLES})"
+        set +e
+        PROBE_OUT="$(timeout "$CMD_TIMEOUT" python3 - "$RADIUS_HOST" "$RADIUS_PORT" "$USERNAME" "$PASSWORD_FILE" "$SECRET_FILE" "$SAMPLES" <<'PY'
+import hashlib
+import os
+import socket
+import struct
+import sys
+import time
+
+host = sys.argv[1]
+port = int(sys.argv[2])
+username = sys.argv[3].encode("utf-8")
+password = open(sys.argv[4], "rb").read().strip(b"\r\n")
+secret = open(sys.argv[5], "rb").read().strip(b"\r\n")
+samples = int(sys.argv[6])
+
+def encrypt_pap(pw: bytes, secret: bytes, auth: bytes) -> bytes:
+    padded = pw if (len(pw) > 0 and len(pw) % 16 == 0) else pw + b"\x00" * (16 - (len(pw) % 16))
+    out = bytearray()
+    prev = auth
+    for off in range(0, len(padded), 16):
+        b = hashlib.md5(secret + prev).digest()
+        c = bytes(x ^ y for x, y in zip(padded[off:off + 16], b))
+        out.extend(c)
+        prev = c
+    return bytes(out)
+
+def attr(attr_type: int, value: bytes) -> bytes:
+    return struct.pack("!BB", attr_type, len(value) + 2) + value
+
+def build_access_request(ident: int) -> tuple[bytes, bytes]:
+    req_auth = os.urandom(16)
+    attrs = (
+        attr(1, username)
+        + attr(2, encrypt_pap(password, secret, req_auth))
+        + attr(4, socket.inet_aton("127.0.0.1"))
+    )
+    length = 20 + len(attrs)
+    pkt = struct.pack("!BBH", 1, ident, length) + req_auth + attrs
+    return pkt, req_auth
+
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.settimeout(2.0)
+
+latencies = []
+accepts = 0
+fails = 0
+
+try:
+    for i in range(samples):
+        ident = (i + 1) & 0xFF
+        pkt, req_auth = build_access_request(ident)
+        t0 = time.perf_counter()
+        sock.sendto(pkt, (host, port))
+        try:
+            resp, _ = sock.recvfrom(4096)
+            t1 = time.perf_counter()
+            if len(resp) < 20:
+                fails += 1
+                continue
+            r_code, r_id, r_len = struct.unpack("!BBH", resp[:4])
+            r_auth = resp[4:20]
+            r_attrs = resp[20:r_len]
+            expected_auth = hashlib.md5(
+                struct.pack("!BBH", r_code, r_id, r_len) + req_auth + r_attrs + secret
+            ).digest()
+            if r_code == 2 and r_id == ident and r_auth == expected_auth:
+                accepts += 1
+                latencies.append((t1 - t0) * 1000.0)
+            else:
+                fails += 1
+        except socket.timeout:
+            fails += 1
+finally:
+    sock.close()
+
+print(f"[RADIUS] Access-Accept: {accepts}/{samples} (non-accept/error: {fails})")
+if latencies:
+    latencies.sort()
+    def pct(p: float) -> float:
+        idx = min(len(latencies) - 1, max(0, int(round((p / 100.0) * (len(latencies) - 1)))))
+        return latencies[idx]
+    print(
+        f"[RADIUS] Latency: min={latencies[0]:.2f}ms avg={sum(latencies)/len(latencies):.2f}ms "
+        f"p50={pct(50):.2f}ms p95={pct(95):.2f}ms p99={pct(99):.2f}ms max={latencies[-1]:.2f}ms"
+    )
+    sys.exit(0)
+else:
+    print("[RADIUS] WARN: 0 Access-Accept responses received.")
+    sys.exit(1)
+PY
+)"
+        PR_RC=$?
+        set -e
+        log "$PROBE_OUT"
+        if [[ "$PR_RC" -ne 0 ]]; then
+            OVERALL_RC=1
+        fi
     fi
 fi
 
