@@ -255,7 +255,7 @@ class LedgerEntryResource extends Resource
                                 ->success()
                                 ->send();
 
-                            return redirect()->route('filament.admin.resources.ledger-entry-resource.index');
+                            return redirect()->to(static::getUrl('index'));
                         } catch (\Exception $e) {
                             Notification::make()
                                 ->title('Error')
@@ -263,7 +263,7 @@ class LedgerEntryResource extends Resource
                                 ->danger()
                                 ->send();
 
-                            return redirect()->route('filament.admin.resources.ledger-entry-resource.index');
+                            return redirect()->to(static::getUrl('index'));
                         }
                     }),
 

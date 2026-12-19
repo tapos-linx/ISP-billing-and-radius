@@ -11,6 +11,8 @@ use App\Contracts\Payments\WebhookIdempotencyInterface;
 use App\Models\Agent;
 use App\Models\AgentCommission;
 use App\Models\Attendance;
+use App\Models\BankStatement;
+use App\Models\BankStatementLine;
 use App\Models\CgnatBinding;
 use App\Models\Designation;
 use App\Models\Employee;
@@ -25,6 +27,8 @@ use App\Models\InventoryMovement;
 use App\Models\InventoryWarehouse;
 use App\Models\Invoice;
 use App\Models\Leave;
+use App\Models\LedgerAccount;
+use App\Models\LedgerEntry;
 use App\Models\Nas;
 use App\Models\Olt;
 use App\Models\OltDevice;
@@ -43,6 +47,8 @@ use App\Models\WebhookSubscription;
 use App\Policies\AgentCommissionPolicy;
 use App\Policies\AgentPolicy;
 use App\Policies\AttendancePolicy;
+use App\Policies\BankStatementLinePolicy;
+use App\Policies\BankStatementPolicy;
 use App\Policies\CgnatBindingPolicy;
 use App\Policies\DesignationPolicy;
 use App\Policies\EmployeeAdvancePolicy;
@@ -56,6 +62,8 @@ use App\Policies\InventoryMovementPolicy;
 use App\Policies\InventoryWarehousePolicy;
 use App\Policies\InvoicePolicy;
 use App\Policies\LeavePolicy;
+use App\Policies\LedgerAccountPolicy;
+use App\Policies\LedgerEntryPolicy;
 use App\Policies\NasPolicy;
 use App\Policies\OltDevicePolicy;
 use App\Policies\OltPolicy;
@@ -197,5 +205,11 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(EmployeeAdvance::class, EmployeeAdvancePolicy::class);
         Gate::policy(Agent::class, AgentPolicy::class);
         Gate::policy(AgentCommission::class, AgentCommissionPolicy::class);
+
+        // Fail-closed financial & immutable ledger policies
+        Gate::policy(BankStatement::class, BankStatementPolicy::class);
+        Gate::policy(BankStatementLine::class, BankStatementLinePolicy::class);
+        Gate::policy(LedgerAccount::class, LedgerAccountPolicy::class);
+        Gate::policy(LedgerEntry::class, LedgerEntryPolicy::class);
     }
 }

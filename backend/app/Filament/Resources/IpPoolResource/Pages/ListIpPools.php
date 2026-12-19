@@ -21,7 +21,7 @@ class ListIpPools extends ListRecords
         return [
             Actions\CreateAction::make()
                 ->label('Create Pool')
-                ->url(route('filament.resources.ip-pools.create')),
+                ->url(fn (): string => IpPoolResource::getUrl('create')),
         ];
     }
 }

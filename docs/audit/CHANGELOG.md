@@ -6,6 +6,11 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **GUI Hygiene, Dead Routes & 4 Financial Policies (Category A)** — Fixed all `4/4` dead Filament `route()` calls (`LedgerEntryResource.php:258,266` -> `static::getUrl('index')`, `ListIpPools.php:24` -> `IpPoolResource::getUrl('create')`, `NocCommandCenter.php:233` -> safe in-place `Notification` action). Removed `3/3` stray backup files (`JournalEntryResource.php.{bak,fixed}`, `WebhookSubscriptionResource.php.bak`). Added & registered fail-closed tenant-scoped `BankStatementPolicy`, `BankStatementLinePolicy`, `LedgerAccountPolicy`, and append-only immutable `LedgerEntryPolicy` (`36` policy files / `37/47` resources covered). Added `GuiRoutesAndFinancialPoliciesTest.php`. Verified on `PHP 8.3.38` (`infra-laravel_app:latest`): `PHPStan L8` `0` errors, `Pint --test` `PASS` (`907` files), targeted PHPUnit **`41/41` (`346` assertions, `00:06.470`)**.
+- **`53fc6bb1`** — `docs(gui,audit): refresh GUI_ROUTE_CATALOG and FEATURE_GAP_MATRIX from live routes, record P0-11 0/9 hash check`
+- **`05b69c8d`** — `docs(gui): refresh ANTIGRAVITY_PROJECT_CONTEXT and FINAL_ACCEPTANCE_REPORT to 67481771`
+- **`67481771`** — `perf(aaa),feat(monitoring): colocate radpostauth on username (p50=3.88ms, avg=7.76ms) and reach Prometheus 4/4 UP`
+
 - **`radpostauth` Colocated Swap (`p50=3.88ms`, `avg=7.76ms`) + Prometheus `4/4 UP`** — Swapped `radpostauth` (`104` rows) to `username`-distributed colocated with `radcheck`/`radreply` (group `5`, `128` shards; `radpostauth_old` retained). Wire UDP (`50` samples, `/tmp/part10_benchmark_20261219_182245.log`): **`50/50` `Access-Accept`**, **`min=2.06ms, avg=7.76ms, p50=3.88ms` (`101×` faster), `p95=47.40ms, p99=56.17ms, max=56.17ms`**; PHPUnit **`12/12` (`00:02.392`, wall `2940ms`)**. Enabled internal-only `freeradius_aaa:18121` status server + built `isp-billing/freeradius-exporter:local` (RFC 2865/2869 pure-Python `Status-Server`, `18121` never published to host) -> **Prometheus `4/4 UP`** (`radius_probe_healthy=1`, `rtt=1.98ms`).
 - **`81125030`** — `perf(aaa),security(radius): redact radpostauth pass, tune pool, swap radcheck/radreply to username (p50 393ms -> 7.79ms)`
 

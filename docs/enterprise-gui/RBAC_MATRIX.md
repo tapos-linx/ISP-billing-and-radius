@@ -113,7 +113,8 @@ The confidentiality protection operates across **three layers**:
 - **Procurement/Expense `deleteAny()` (`d3cab0f8`):** Added missing `deleteAny()` and SuperAdmin cross-tenant support to `ExpensePolicy`, `VendorPolicy`, `PurchaseOrderPolicy`, `SupplierInvoicePolicy`, and `ExpenseCategoryPolicy`.
 - **HRM/Payroll `TenantScope` (`c3baa994`):** Added `TenantScope` to `SalaryStructure`, `Payroll`, `Attendance`, and `Leave` (closing cross-tenant API/model leakage).
 - **`AgentCommissionController::store()` Fail-Closed Tenant Check (`fa3a05ea`):** Throws `\RuntimeException` instead of falling back to `tenant_id = 1` when `$agent->employee` or `tenant_id` is missing.
-- *(Remaining P1-1 gap: `15/47` Filament resources still lack dedicated Policy classes.)*
+- **Financial & Immutable Ledger Policies (2026-12-20, `36` policy classes / `37` of `47` resources covered):** Added & registered fail-closed tenant-scoped `BankStatementPolicy`, `BankStatementLinePolicy`, `LedgerAccountPolicy`, and append-only `LedgerEntryPolicy` (`update`/`delete`/`deleteAny` unconditionally `false`, even for `SuperAdmin`). Verified by `GuiRoutesAndFinancialPoliciesTest` (`41/41` targeted suite, `346` assertions on `PHP 8.3.38`).
+- *(Remaining P1-1 gap: `10/47` Filament resources still lack dedicated Policy classes: `Branch`, `Customer360`, `DistributionBox`, `IpAssignment`, `IpPool`, `JournalEntry`, `PackageChange`, `Package`, `Subzone`, `Zone`.)*
 
 ### Database Role Least-Privilege (`isp_app`, `2f2eb3fe`, `85e822c5`, `ba5563df`)
 - **Runtime services (`laravel_bss_oss`, `freeradius_aaa`):** Authenticate to `citus_master` as **`isp_app`** (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`; `rolsuper=f, rolbypassrls=f` confirmed live and propagated to `citus_worker_1` & `citus_worker_2`).

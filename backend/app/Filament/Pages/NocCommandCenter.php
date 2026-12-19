@@ -230,7 +230,19 @@ class NocCommandCenter extends Page implements HasForms, HasTable
                 Action::make('view_details')
                     ->label('Details')
                     ->icon('heroicon-o-eye')
-                    ->url(fn (NetworkAlarm $record): string => route('filament.admin.resources.network-alarms.edit', $record)),
+                    ->action(function (NetworkAlarm $record): void {
+                        Notification::make()
+                            ->title("Alarm #{$record->alarm_id}: {$record->alarm_type}")
+                            ->body(sprintf(
+                                'Severity: %s | Status: %s | Root cause: %s | Detected: %s',
+                                $record->severity,
+                                $record->status,
+                                $record->is_root_cause ? 'Yes' : 'No',
+                                $record->detected_at ? (string) $record->detected_at : 'N/A',
+                            ))
+                            ->info()
+                            ->send();
+                    }),
                 Action::make('acknowledge')
                     ->label('Acknowledge')
                     ->icon('heroicon-o-check-circle')
