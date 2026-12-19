@@ -228,4 +228,30 @@ All tests pass with the following evidence:
 - Replacement history: movement types include assign + return
 - Tenant scoping: all operations respect `tenant_id` via `TenantScope` global scope and `BelongsToTenant` concern
 
+---
+
+## Checkpoint Sync (`85e822c5`, 2026-12-19) — Verified `P0-1..P0-14` Matrix
+
+**Branch:** `feat/enterprise-gui-completion` | **Checkpoint SHA:** `85e822c561cd8254d6d979da45ee0fbc8fee91e7`  
+**Release Verdict:** **NO-GO (BLOCKED)**  
+*(See [REMEDIATION_MATRIX.md](../audit/REMEDIATION_MATRIX.md), [FINAL_CODE_REVIEW.md](../audit/FINAL_CODE_REVIEW.md), and [FINAL_SECURITY_AUDIT.md](../audit/FINAL_SECURITY_AUDIT.md) for full evidence.)*
+
+| ID | Summary | Classification | Key Evidence (`85e822c5`) |
+|---|---|---|---|
+| **P0-1** | PostgreSQL RLS + `isp_app` runtime cutover | **`[IMPLEMENTED & TESTED]`** (non-Citus & `citus_master` `dunning_events`) / **`[BLOCKED]`** (Citus 12.1 distributed DDL) | `Security` `18/18`, `dunning_events` `t\|t` (`3690e51b`), `laravel_bss_oss` + `freeradius_aaa` live on `isp_app` (`f/f`, `2f2eb3fe`, `85e822c5`); `pg_dist_partition` hits `unrecognized node type: 13`. |
+| **P0-2** | FreeRADIUS `libpq`, healthcheck, `nas` `id=3`, `sql.conf` sync | **`[IMPLEMENTED & TESTED]`** | `isp-billing/freeradius:3.2.3-libpq` (`running \| healthy`), `pidof radiusd`, `radiusd -CX` OK, `nas` `id=3` removed (`id=1` duplicate open). |
+| **P0-3** | Redis `--requirepass` removed from argv (`0600` conf) | **`[IMPLEMENTED & TESTED]`** | `isp_test_redis` & `redis_cluster` verified with zero `--requirepass` in `ps`/`Config.Cmd`; `config/database.php` trim fixed (`6cb09cc9`). |
+| **P0-4** | Redis `maxmemory-policy noeviction` | **`[IMPLEMENTED & TESTED]`** | Verified live on both `isp_test_redis` and `redis_cluster` (`running \| healthy`). |
+| **P0-5** | PHP 8.5 host vs PHP 8.3 Docker/CI parity | **`[PARTIAL]`** | `phpstan.neon` (`80300`), Dockerfiles, CI workflows & `laravel_bss_oss` (`8.3.37`) target **`PHP 8.3`**; host CLI still `PHP 8.5.4`. |
+| **P0-6** | `laravel_bss_oss` source matches HEAD `85e822c5` | **`[BLOCKED]`** | Container mounts `/opt/isp-billing/backend` (`main` @ `1ebd6a3`); sha256 **`DRIFT`** on `DunningStateMachine.php`, `AgentCommissionController.php` (missing), and `config/database.php`. |
+| **P0-7** | `REPLICATION_PASSWORD` fail-closed wiring | **`[IMPLEMENTED & TESTED]`** | Verified `:?FATAL_REPLICATION_PASSWORD_REQUIRED` in `compose.demo.yml` (L25/L62), `compose.prod.yml` (L27/L64), `infra/docker-compose.yml` (L93/L125). |
+| **P0-8** | PHPStan Level 8 | **`[IMPLEMENTED & TESTED]`** | Live run: `[OK] No errors`. |
+| **P0-9** | Full Feature test suite | **`[IMPLEMENTED & TESTED]`** (`b617c02`) / **`[NOT RUN]`** (full sweep @ `85e822c5`) | `670/670` passed at `b617c02`; targeted `Security` (`18/18`), `WebhookSecurityTest` (`10/10`), `PostgresRlsIsolationTest` (`7/7`), `DunningLifecycleAndWalledGardenTest` (`2/2`) pass on `billing-t-d`. |
+| **P0-10** | Independent audits & `4/4` scanners | **`[IMPLEMENTED & TESTED]`** (scanners) / **`[PARTIAL]`** (docs) | `ShellCheck -S error`: `0` (`25/25`); `bash -n`: `25/25`; `Semgrep (p/php)`: `0`; `Gitleaks`: `114 -> 8`; `Trivy`: `ai_agent/backend: 0`, `mobile: 45 -> 39`. Missing `RELEASE_READINESS.md`, `CHANGELOG.md`. |
+| **P0-11** | Historical git secret rotation | **`[BLOCKED]`** | `MIKROTIK_INTEGRATION.md` L28/L32/L90 sanitized (`a95e0eb5`); external provider rotation still required for `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`. |
+| **P0-12** | Router driver SSH command injection | **`[IMPLEMENTED & TESTED]`** | `SafeSshExecutor` (`c29eff6`, `861cbf3`; `14/14`, `53` assertions). |
+| **P0-13** | Supply-chain advisories (`composer` & `mobile`) | **`[IMPLEMENTED & TESTED]`** (`backend`) / **`[BLOCKED]`** (`mobile` Expo SDK) | `backend` `composer audit`: `91 -> 0` (`b617c02`); `mobile/package-lock.json` `Trivy`: `45 -> 39` HIGH/CRITICAL (`57ee0e54`, needs Expo SDK upgrade). |
+| **P0-14** | Citus sharding & reference tables | **`[PARTIAL]`** / **`[BLOCKED]`** | Live `citus_master`: `invoices` (`subscriber_id`), `hotspot_vouchers`, `payments`, `radacct` (`tenant_id`) already distributed; `billing_audit_logs` `reference`; `dunning_events` local (`t\|t`). |
+
+
 Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
