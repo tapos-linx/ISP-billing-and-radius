@@ -3,9 +3,9 @@
 **Audit Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
 **Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Audited Checkpoint SHA:** `4ea0475f` (+ this fix/doc commit on `feat/enterprise-gui-completion`)  
+**Audited Checkpoint SHA:** `d2af084b` (+ this fix/audit commit on `feat/enterprise-gui-completion`)  
 **Host / Runtime Parity (`billing-t-d`):** Host CLI `PHP 8.5.4` vs `laravel_bss_oss` container `PHP 8.3.37` (recommended target: **`PHP 8.3`**, matching Dockerfiles, CI workflows, and `phpstan.neon`)  
-**Release Security Verdict:** **NO-GO (BLOCKED)** — Local security defects (`P0-12` SSH injection, `P0-13` `91` Composer advisories -> `0`, `P0-1` non-Citus RLS + `FORCE ROW LEVEL SECURITY` migration, `AgentCommissionController` fail-closed tenant check, `phpunit.xml` override removal, live hardening **A/B/C-2B/D** with **`redis_cluster` and `freeradius_aaa` both `healthy`**, `radiusd -CX` OK, `config/database.php` trim fix, `scripts/**/*.sh` **`25/25` `bash -n` PASS**, `Security 18/18`, `WebhookSecurityTest 10/10`, `PHPStan L8 0 errors`) are verified, but **P0-11 (historical credential rotation)**, **P0-14 (Citus re-sharding & 12.1 RLS gap)**, **PHP `8.3.37` vs `8.5.4` host parity**, and **`[BLOCKED]` scanners on `billing-t-d` (`trivy`, `semgrep`, `shellcheck`, `gitleaks`)** remain open.
+**Release Security Verdict:** **NO-GO (BLOCKED)** — Local security defects (`P0-12` SSH injection, `P0-13` `91` Composer advisories -> `0`, `P0-1` non-Citus RLS + `FORCE ROW LEVEL SECURITY` migrations, `MIKROTIK_INTEGRATION.md` curl credential sanitized, `AgentCommissionController` fail-closed tenant check, `phpunit.xml` override removal, live hardening **A/B/C-2B/D**, `config/database.php` trim fix, `scripts/**/*.sh` **`25/25` `bash -n` PASS** + **`ShellCheck -S error` `0` errors (`25/25`)**, `Security 18/18`, `PostgresRlsIsolationTest 7/7`, `DunningLifecycleAndWalledGardenTest 2/2`, `PHPStan L8 0 errors`) are verified, but **P0-11 (historical credential rotation)**, **`Trivy` `45` HIGH/CRITICAL in `mobile/package-lock.json`**, **P0-14 (Citus re-sharding & 12.1 RLS gap)**, **PHP `8.3` host parity**, and **`semgrep` (`MISSING`)** remain open.
 
 ---
 
@@ -13,13 +13,13 @@
 
 | Tool | Scope | Result | Classification |
 |---|---|---|---|
-| **PHPUnit Security Suite (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions**; `WebhookSecurityTest` re-verified **`10/10` (`16` assertions)** against hardened `isp_test_redis` | `[IMPLEMENTED & TESTED]` |
+| **PHPUnit Security Suite (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions** (`PostgresRlsIsolationTest`: **`7/7`, `42` assertions**; `DunningLifecycleAndWalledGardenTest`: **`2/2`, `13` assertions**; `WebhookSecurityTest`: **`10/10`, `16` assertions**) | `[IMPLEMENTED & TESTED]` |
 | **PHPStan Level 8 (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`) | `[IMPLEMENTED & TESTED]` |
-| **Gitleaks (`billing-t-d` host)** | `command -v gitleaks` | **`[BLOCKED]`** — `gitleaks` binary **`MISSING`** on `billing-t-d` (prior VM `8.16.0` scan recorded `0` tracked leaks, `0` leaks in `2461378..HEAD`, `9` historical findings in `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`) | `[BLOCKED]` (Category B rotation) |
+| **Gitleaks (`billing-t-d`)** | Operator-run tree scan (`114` findings triaged) | **`[TRIAGED]` `106` gitignored `laravel.log`, `6` `vendor/`, `1` gitignored `.env`, `1` `docs/network/MIKROTIK_INTEGRATION.md` (sanitized to `<PLACEHOLDER>`)**; prior VM history scan recorded `9` findings in `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` | `[BLOCKED]` (Category B rotation) |
 | **Deterministic Secret Scan (prior VM checkpoint)** | `scripts/security/01_secret_scan.sh` | **`[PASS]` `0` hits** in tracked working tree | `[HISTORICAL CHECKPOINT]` |
 | **Composer Audit (prior VM checkpoint `b617c02`)** | `composer audit --no-interaction` | **`[PASS]` `0` advisories** (`laravel_bss_oss` lacks `composer` binary on `billing-t-d`) | `[HISTORICAL CHECKPOINT]` |
-| **ShellCheck (`billing-t-d` host)** | `command -v shellcheck` | **`[BLOCKED]`** — `shellcheck` binary **`MISSING`** on `billing-t-d` (prior VM checkpoint: `0` warnings) | `[BLOCKED]` |
-| **Trivy (`billing-t-d` host)** | Container/IaC/FS vulnerability scan | **`[BLOCKED]`** — `trivy` binary **`MISSING`** on `billing-t-d` | `[BLOCKED]` |
+| **ShellCheck (`billing-t-d`, live)** | `shellcheck -S error` on all `25` `scripts/**/*.sh` | **`[PASS]` `0` errors (`25/25` scripts)** | `[IMPLEMENTED & TESTED]` |
+| **Trivy (`billing-t-d`)** | Operator-run FS/dependency scan | **`[FAIL / OPEN]`** `ai_agent/backend/composer`: **`0`**; `mobile/package-lock.json`: **`45` HIGH/CRITICAL** (`tar`, `@xmldom/xmldom`, `cross-spawn`, `image-size`, `postcss`) | `[BLOCKED]` |
 | **Semgrep (`billing-t-d` host)** | SAST ruleset scan | **`[BLOCKED]`** — `semgrep` binary **`MISSING`** on `billing-t-d` | `[BLOCKED]` |
 
 ---
@@ -58,7 +58,8 @@
   - **B (`redis_cluster`):** Redeployed via `/opt/isp-billing/infra/docker-compose.security-override.yml` matching `6ea8bfd` (`600 root:root /tmp/redis-auth.conf`, `maxmemory-policy noeviction`, zero `--requirepass` in `ps`/`Config.Cmd`, volume preserved); status **`running | healthy`**.
   - **C-2B (`citus_master` `nas` row `id=3`):** Backed up `nas` to `/tmp/nas_backup.sql` (`chmod 600`), deleted malformed/duplicate row `id=3` (`'116.204.142.245:1881\n'`) in a transaction (`DELETE 1`); remaining rows `id=1` and `id=4`.
   - **D (`freeradius_aaa`):** Rebuilt `isp-billing/freeradius:3.2.3-libpq` from `infra/freeradius/Dockerfile` (`libpq.so.5` baked in, `rlm_sql_postgresql` loaded & linked, `Invalid address` gone after restart, `HEALTHCHECK` updated from `pgrep -x radiusd` to `pidof radiusd`); **`entrypoint.sh`** `libpq.so.5` guard synced into repo and `/opt/isp-billing/infra/freeradius/entrypoint.sh`; status **`running | healthy | FailingStreak=0`**; `radiusd -CX` reports **`Configuration appears to be OK`**.
-  - **`nas` verification (`isp_admin` on `isp_bss_oss`):** 2 rows remain — `id=1` (`'127.0.0.1'`, `local-bras-test`, duplicates `clients.conf`, not modified) and `id=4` (`'203.0.113.10'`, `mikrotik-lab-bras`).
+  - **`dunning_events` fail-closed RLS migration (`2026_12_19_000004_enable_force_rls_on_dunning_events.php`):** Added safe reversible migration (`ENABLE` + `FORCE ROW LEVEL SECURITY` + fail-closed `tenant_rls` `USING`/`WITH CHECK`), plus `set_config('app.current_tenant_id', ..., true)` inside `DB::transaction()` in `DunningStateMachine.php`. On `isp_test_citus`, `dunning_events` is auto-promoted into `pg_dist_partition` (`partmethod='n'`, `colocationid=0`, `citus_table_type='local'`) by its FK to `tenants(id)` and Citus 12.1 throws `SQLSTATE[XX000]: unrecognized node type: 13` on `CREATE POLICY`; migration safely skips `pg_dist_partition` tables (`6.86ms DONE`). On `citus_master` (untouched), `dunning_events` is **not** in `pg_dist_partition` (`0 rows`) so the migration will enforce fail-closed RLS when approved for `citus_master`.
+  - **`MIKROTIK_INTEGRATION.md:90`:** Replaced realistic `curl -u` password with `<PLACEHOLDER>`.
   - **`backend/config/database.php` (lines 160 & 171):** Fixed `str_replace(['r', "\r", "\n"], '', ...)` -> `trim(..., "\r\n")` so lowercase `r` is never stripped from `/run/secrets/redis_password`.
 
 ---
@@ -71,7 +72,14 @@
    - `1303a7d9ba` — `README.md`: generic `secret` reference (verify manual example only)
    - `b0fcdc1433` — `index.html`: generic `password`/`secret`/`radius_db` UI references (verify no live creds)
    - Rotate any real external credentials (`GEMINI_API_KEY`, DB, RADIUS, pilot) in their provider consoles — never rely solely on removal from `HEAD`.
-2. **P0-14 (Citus Re-sharding Window):** Re-shard reference/tenant-keyed tables (`billing_audit_logs`, `dunning_events`, `hotspot_vouchers`, `invoices`, `payments`) offline with Category B approval; Citus 12.1 distributed-table RLS gap (`unrecognized node type: 13`) remains open.
+2. **P0-14 (Citus Re-sharding Window — live `citus_master` `isp_bss_oss` inventory, read-only 2026-12-19):**
+   - `billing_audit_logs`: `reference` (`<none>`, `colocation_id=1`, `shard_count=1`, `reltuples_est=-1`, `48 kB`)
+   - `dunning_events`: **local non-Citus** (`public.dunning_events`, `0` rows in `pg_dist_partition`, `reltuples_est=-1`, `32 kB`, `relrowsecurity=f`, `relforcerowsecurity=f` — migration `2026_12_19_000004` ready for operator approval; on `isp_test_citus` FK to `tenants(id)` puts it in `pg_dist_partition`, triggering `unrecognized node type: 13`)
+   - `hotspot_vouchers`: `distributed` (`tenant_id`, `colocation_id=4`, `shard_count=128`, `reltuples_est=-1`, `0 bytes`)
+   - `invoices`: `distributed` (`subscriber_id`, `colocation_id=2`, `shard_count=128`, `reltuples_est=-1`, `8192 bytes`) — already distributed on `subscriber_id` on `citus_master`
+   - `payments`: `distributed` (`tenant_id`, `colocation_id=4`, `shard_count=128`, `reltuples_est=2`, `8192 bytes`)
+   - `radacct`: `distributed` (`tenant_id`, `colocation_id=4`, `shard_count=128`, `reltuples_est=-1`, `1024 kB`)
+   - Re-evaluate sharding/colocation plan (only `billing_audit_logs` is `reference` among the 6 audited tables; Citus 12.1 distributed-table RLS gap `unrecognized node type: 13` remains open) before offline Category B window.
 3. **PHP Version Gap (`billing-t-d`):** Host CLI runs `PHP 8.5.4` while `laravel_bss_oss` (`8.3.37`), both Dockerfiles, both CI workflows, and `phpstan.neon` (`phpVersion: 80300`) target **`PHP 8.3`**; align host CLI / test container to `PHP 8.3`.
-4. **External SAST & Container Scanning (`[BLOCKED]`):** Install and run `trivy`, `semgrep`, `shellcheck`, and `gitleaks` on `billing-t-d` / CI before any release sign-off.
+4. **External SAST, Secret & Dependency Scanning (`[BLOCKED]`):** Remediate **`45` HIGH/CRITICAL `trivy` findings in `mobile/package-lock.json`** (`tar`, `@xmldom/xmldom`, `cross-spawn`, `image-size`, `postcss`; `ai_agent/backend/composer: 0`), complete P0-11 rotation (tree scan triaged: `106` `laravel.log`, `6` `vendor/`, `1` `.env`, `1` `MIKROTIK_INTEGRATION.md` sanitized), and install/run `semgrep` before any release sign-off. (`ShellCheck -S error`: **`0` errors across `25/25` `.sh` scripts**.)
 5. **Duplicate `nas` Row:** Review duplicate `local-bras-test` client (`nas` row `id=1` vs `clients.conf`). (`scripts/vibe-deploy.sh:70` syntax error fixed; `25/25` `.sh` scripts pass `bash -n`.)

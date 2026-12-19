@@ -93,15 +93,21 @@ class DunningStateMachine implements DunningStateMachineInterface
 
         $invoiceId = $activeInvoice ? (string) $activeInvoice->invoice_id : (string) Str::uuid();
 
-        DB::table('dunning_events')->insert([
-            'tenant_id' => (int) $subscriber->tenant_id,
-            'subscriber_id' => $subscriberId,
-            'invoice_id' => $invoiceId,
-            'stage' => $targetState,
-            'fee_assessed_bdt' => 0.00,
-            'notes' => $reason ?? "Transitioned to {$targetState}",
-            'created_at' => $now,
-        ]);
+        DB::transaction(function () use ($subscriber, $subscriberId, $invoiceId, $targetState, $reason, $now): void {
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) ((int) $subscriber->tenant_id)]);
+            }
+
+            DB::table('dunning_events')->insert([
+                'tenant_id' => (int) $subscriber->tenant_id,
+                'subscriber_id' => $subscriberId,
+                'invoice_id' => $invoiceId,
+                'stage' => $targetState,
+                'fee_assessed_bdt' => 0.00,
+                'notes' => $reason ?? "Transitioned to {$targetState}",
+                'created_at' => $now,
+            ]);
+        });
 
         return true;
     }
