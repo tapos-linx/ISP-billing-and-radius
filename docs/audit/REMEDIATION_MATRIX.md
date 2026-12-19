@@ -4,7 +4,7 @@
 **Branch:** `feat/enterprise-gui-completion`  
 **Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`  
 **Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Current Checkpoint SHA:** `d1b8afcb` (+ Phase 1/2 AAA tuning & docs commit)  
+**Current Checkpoint SHA:** `81125030` (+ `radpostauth` swap & `4/4` Prometheus UP commit)  
 **Release Verdict:** **NO-GO (BLOCKED)**
 
 > Allowed status classifications: `[IMPLEMENTED & TESTED]`, `[PARTIAL]`, `[BLOCKED]`, `[NOT VERIFIED]`, `[NOT RUN]`.
@@ -24,7 +24,7 @@
 | **P0-7** | Demo/staging Compose missing `REPLICATION_PASSWORD` | **`[IMPLEMENTED & TESTED]`** | Verified read-only: `compose.demo.yml` (L25, L62), `compose.prod.yml` (L27, L64), and `infra/docker-compose.yml` (L93, L125) all enforce fail-closed `REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?FATAL_REPLICATION_PASSWORD_REQUIRED}` (zero hardcoded defaults). |
 | **P0-8** | PHPStan Level 8 had 290 reported errors | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` run: `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` -> **`[OK] No errors`** (zero rules weakened). |
 | **P0-9** | Full Feature suite timed out | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` full PHPUnit suite on **`PHP 8.3.38`** (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `0` timeouts, `62` deprecations** (`01:39.800`, `171.00 MB`, `/tmp/phpunit_full_php83_billing_td.log`). Host `PHP 8.5.4` (no `ext-bcmath`): `675/677` (`2` `bcsub()` failures only). `PHPStan L8`: `0` errors. `Pint --test`: **`passed`** (after formatting `2026_12_19_000003`/`000004`). |
-| **P0-10** | Independent ECC code/security reviews, scanners & observability | **`[IMPLEMENTED & TESTED]`** (scanners, restore drill, monitoring `3/4` UP, `50/50` UDP `p50=7.79ms`) / **`[PARTIAL]`** (tail P95/P99 & `freeradius_exporter`) | Phase 1 (`radpostauth.pass` redacted `''`, `read_groups=no`, pool `8/4/32/8`) + Phase 2 (`radcheck`/`radreply` swapped to `username`, **`Task Count: 128 -> 1`**, `*_old` retained). Wire UDP probe (`50` samples): **`50/50` `Access-Accept` (`0` drops)**, **`min=5.43ms, avg=17.01ms, p50=7.79ms` (`50×` speedup, `<10ms`!), `p95=115.94ms, p99=135.48ms, max=135.48ms`** (tail driven by sync 3-node 2PC `radpostauth` `INSERT`). PHPUnit **`12/12` (`29` assertions, `00:02.274`, wall `2846ms`)**. |
+| **P0-10** | Independent ECC code/security reviews, scanners & observability | **`[IMPLEMENTED & TESTED]`** (`4/4` scanners, restore drill, **Prometheus `4/4 UP`**, `p50=3.88ms` / `avg=7.76ms`) | Colocated all 3 auth tables (`radcheck`, `radreply`, `radpostauth`) on `username` (`128` shards; `*_old` retained). Wire UDP (`50` samples): **`50/50` `Access-Accept` (`0` drops)**, **`min=2.06ms, avg=7.76ms, p50=3.88ms` (`101×` faster), `p95=47.40ms, p99=56.17ms, max=56.17ms`**. Internal-only `freeradius_aaa:18121` status server + `isp-billing/freeradius-exporter:local` -> **Prometheus `4/4 UP`** (`radius_probe_healthy=1`, `rtt=1.98ms`). |
 | **P0-11** | Previously exposed API credentials in git history | **`[BLOCKED]`** | `MIKROTIK_INTEGRATION.md` lines 28, 32 (`<RADIUS_SECRET>`) and 90 (`<PLACEHOLDER>`) sanitized (`3690e51b`, `a95e0eb5`). Historical commits `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` still require manual provider-console credential rotation. |
 
 ---

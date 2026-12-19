@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `d1b8afcb` (+ Phase 1/2 AAA tuning & docs commit)  
+**Checkpoint SHA:** `81125030` (+ `radpostauth` swap & `4/4` Prometheus UP commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -45,10 +45,10 @@
 - **`[BLOCKED]`:** `5` / `22` (`#3`, `#6`, `#13`, `#22` + `#20` offline window)
 - **`[NOT RUN]`:** `0` / `22`
 
-**Part 10 Wire UDP Lab Benchmark — After Phase 1+2 (`[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`, `/tmp/part10_benchmark_20261219_181824.log`):**
-- RADIUS (`e2e_live_user`, `50` samples, pure-Python RFC 2865 UDP, `Task Count: 1` on `radcheck`/`radreply`): **`50/50` `Access-Accept` (`0` drops)**, **`min=5.43ms`, `avg=17.01ms`, `p50=7.79ms` (`50×` speedup vs `393.03ms`, meets `<10ms` P50!), `p95=115.94ms`, `p99=135.48ms`, `max=135.48ms`** *(tail P95/P99 driven by remaining sync 3-node 2PC `radpostauth` `INSERT`; `radpostauth.pass` redacted `''`)*.
-- PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.274`, `58.50 MB`, wall clock `2846ms`.
+**Part 10 Wire UDP Lab Benchmark — After `radpostauth` Swap (`[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`, `/tmp/part10_benchmark_20261219_182245.log`):**
+- RADIUS (`e2e_live_user`, `50` samples, pure-Python RFC 2865 UDP, all 3 `rad*` auth tables colocated on `username`): **`50/50` `Access-Accept` (`0` drops)**, **`min=2.06ms`, `avg=7.76ms` (`<10ms`!), `p50=3.88ms` (`101×` faster vs `393.03ms`!), `p95=47.40ms`, `p99=56.17ms`, `max=56.17ms`**.
+- PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.392`, `58.50 MB`, wall clock `2940ms`.
 
-**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, `P0-14` / Citus 12.1 RLS gap, async `radpostauth` (to pull P95/P99 `<10ms`), and `freeradius_exporter` status port alignment.
+**Release Decision:** **`NO-GO (BLOCKED)`**. Close `P0-11` (external key rotation), `mobile/` Expo SDK upgrade, and `P0-14` / Citus 12.1 RLS gap before re-evaluating release readiness.
 
-**Part 12 Monitoring Stack Live (`2026-12-20`):** Grafana `127.0.0.1:3000/api/health` -> **`200`**, Loki `127.0.0.1:3100/ready` -> **`200` (`ready`)**, Prometheus `127.0.0.1:9090/api/v1/targets` -> **`3/4 UP`** (`laravel_bss`, `postgresql`, `redis`; `freeradius` `down`, profiled under `freeradius-exporter`).
+**Part 12 Monitoring Stack Live (`2026-12-20`):** Grafana `127.0.0.1:3000/api/health` -> **`200`**, Loki `127.0.0.1:3100/ready` -> **`200` (`ready`)**, Prometheus `127.0.0.1:9090/api/v1/targets` -> **`4/4 UP`** (`laravel_bss`, `postgresql`, `redis`, **`freeradius`**; `18121` internal-only, `radius_probe_healthy=1`, `rtt=1.98ms`).

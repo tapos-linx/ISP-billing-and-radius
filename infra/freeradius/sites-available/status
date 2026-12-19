@@ -1,0 +1,28 @@
+# Internal-only FreeRADIUS Status-Server virtual server (port 18121).
+# NEVER publish UDP 18121 to the host; reachable only inside infra_isp_internal_net.
+server status {
+	listen {
+		type = status
+		ipaddr = 0.0.0.0
+		port = 18121
+		clients = status_clients
+	}
+
+	authorize {
+		ok
+		Autz-Type Status-Server {
+			ok
+		}
+	}
+}
+
+clients status_clients {
+	client internal_monitoring {
+		ipaddr = 172.16.0.0/12
+		secret = "${ENV:RADIUS_STATUS_SECRET}"
+	}
+	client localhost_status {
+		ipaddr = 127.0.0.1
+		secret = "${ENV:RADIUS_STATUS_SECRET}"
+	}
+}

@@ -6,6 +6,7 @@ set -e
 # substitute the values directly into the config files at container startup.
 SECRETS_DIR="/run/secrets"
 RADIUS_SECRET=""
+RADIUS_STATUS_SECRET=""
 DB_USERNAME="${DB_USERNAME:-isp_admin}"
 DB_PASSWORD=""
 
@@ -13,6 +14,11 @@ if [ -f "${SECRETS_DIR}/radius_secret.txt" ]; then
     RADIUS_SECRET=$(cat "${SECRETS_DIR}/radius_secret.txt" | tr -d '\r\n')
 elif [ -f "${SECRETS_DIR}/radius_secret" ]; then
     RADIUS_SECRET=$(cat "${SECRETS_DIR}/radius_secret" | tr -d '\r\n')
+fi
+if [ -f "${SECRETS_DIR}/radius_status_secret.txt" ]; then
+    RADIUS_STATUS_SECRET=$(cat "${SECRETS_DIR}/radius_status_secret.txt" | tr -d '\r\n')
+elif [ -f "${SECRETS_DIR}/radius_status_secret" ]; then
+    RADIUS_STATUS_SECRET=$(cat "${SECRETS_DIR}/radius_status_secret" | tr -d '\r\n')
 fi
 if [ "${DB_USERNAME}" = "isp_app" ] && [ -f "${SECRETS_DIR}/app_db_password.txt" ]; then
     DB_PASSWORD=$(cat "${SECRETS_DIR}/app_db_password.txt" | tr -d '\r\n')
@@ -37,6 +43,11 @@ if [ -f "/tmp/custom_raddb/queries.conf" ]; then
 fi
 [ -f "${RADDB_DIR}/sites-available/default" ] && ln -sf "${RADDB_DIR}/sites-available/default" "${RADDB_DIR}/sites-enabled/default"
 [ -f "${RADDB_DIR}/sites-available/coa" ] && ln -sf "${RADDB_DIR}/sites-available/coa" "${RADDB_DIR}/sites-enabled/coa"
+if [ -n "${RADIUS_STATUS_SECRET}" ] && [ -f "/tmp/custom_raddb/sites-available/status" ]; then
+    sed "s|\${ENV:RADIUS_STATUS_SECRET}|${RADIUS_STATUS_SECRET}|g" /tmp/custom_raddb/sites-available/status > "${RADDB_DIR}/sites-available/status"
+    chmod 640 "${RADDB_DIR}/sites-available/status"
+    ln -sf "${RADDB_DIR}/sites-available/status" "${RADDB_DIR}/sites-enabled/status"
+fi
 [ -f "${RADDB_DIR}/mods-available/pap" ] && ln -sf "${RADDB_DIR}/mods-available/pap" "${RADDB_DIR}/mods-enabled/pap"
 
 chmod 640 "${RADDB_DIR}/radiusd.conf" "${RADDB_DIR}/clients.conf" "${RADDB_DIR}/mods-enabled/sql"

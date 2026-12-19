@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **`radpostauth` Colocated Swap (`p50=3.88ms`, `avg=7.76ms`) + Prometheus `4/4 UP`** — Swapped `radpostauth` (`104` rows) to `username`-distributed colocated with `radcheck`/`radreply` (group `5`, `128` shards; `radpostauth_old` retained). Wire UDP (`50` samples, `/tmp/part10_benchmark_20261219_182245.log`): **`50/50` `Access-Accept`**, **`min=2.06ms, avg=7.76ms, p50=3.88ms` (`101×` faster), `p95=47.40ms, p99=56.17ms, max=56.17ms`**; PHPUnit **`12/12` (`00:02.392`, wall `2940ms`)**. Enabled internal-only `freeradius_aaa:18121` status server + built `isp-billing/freeradius-exporter:local` (RFC 2865/2869 pure-Python `Status-Server`, `18121` never published to host) -> **Prometheus `4/4 UP`** (`radius_probe_healthy=1`, `rtt=1.98ms`).
+- **`81125030`** — `perf(aaa),security(radius): redact radpostauth pass, tune pool, swap radcheck/radreply to username (p50 393ms -> 7.79ms)`
+
 - **Phase 1 + Phase 2 AAA Performance Swap (`p50: 393.03ms -> 7.79ms`, `50×` Speedup!)** — Phase 1: redacted `infra/freeradius/queries.conf:742` (`radpostauth.pass` -> `''`, verified `pass_redacted=t`), set `read_groups = no` (`radusergroup=0`), tuned SQL pool (`start=8, min=4, max=32, spare=8`); `freeradius_aaa` `running | healthy`. Phase 2: swapped `radcheck` (`52` rows) & `radreply` (`102` rows) to `username`-distributed colocated tables (`128` shards, `Task Count: 128 -> 1`; `radcheck_old`/`radreply_old` retained for `<1s` rollback). Wire UDP benchmark (`50` samples, `/tmp/part10_benchmark_20261219_181824.log`): **`50/50` `Access-Accept` (`0` drops)**, **`min=5.43ms, avg=17.01ms, p50=7.79ms, p95=115.94ms, p99=135.48ms, max=135.48ms`**; PHPUnit **`12/12` (`29` assertions, `00:02.274`, wall `2846ms`)**.
 - **`d1b8afcb`** — `docs(audit,gui): record pg_dist_authinfo isp_app fix and pure-Python UDP wire benchmark (20/20 Accept, p50=393ms)`
 

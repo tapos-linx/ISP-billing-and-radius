@@ -124,13 +124,22 @@ services:
       - monitoring
 
   # ========================================================================
-  # 7. FreeRADIUS Status Exporter (profiled separately until status port
-  #    is bound on infra_isp_internal_net; freeradius_aaa stays untouched)
+  # 7. FreeRADIUS Status Exporter (internal-only UDP 18121 inside
+  #    infra_isp_internal_net; 18121 is NEVER published to host)
   # ========================================================================
   freeradius_exporter:
-    image: esutwo/freeradius-exporter:v1.2.0
+    build:
+      context: ./freeradius-exporter
+      dockerfile: Dockerfile
+    image: isp-billing/freeradius-exporter:local
     container_name: isp_freeradius_exporter
-    command: ["--radius.address=freeradius_aaa:18120", "--radius.secret=${RADIUS_STATUS_SECRET:?FATAL_RADIUS_STATUS_SECRET_REQUIRED}"]
+    environment:
+      RADIUS_STATUS_HOST: freeradius_aaa
+      RADIUS_STATUS_PORT: "18121"
+      RADIUS_STATUS_SECRET_FILE: /run/secrets/radius_status_secret.txt
+      LISTEN_PORT: "9812"
+    volumes:
+      - /opt/isp-billing/infra/secrets/radius_status_secret.txt:/run/secrets/radius_status_secret.txt:ro
     ports:
       - "${RADIUS_EXPORTER_BIND_IP:-127.0.0.1}:9812:9812"
     restart: always
@@ -138,7 +147,7 @@ services:
       - monitoring_net
       - infra_isp_internal_net
     profiles:
-      - freeradius-exporter
+      - monitoring
 
 networks:
   monitoring_net:
