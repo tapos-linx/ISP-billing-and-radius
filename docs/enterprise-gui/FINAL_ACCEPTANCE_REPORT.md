@@ -3,7 +3,7 @@
 **Project:** ISP Billing & FreeRADIUS — Carrier-Grade BSS/OSS Platform  
 **Assessment Date (UTC):** 2026-12-20  
 **Branch:** `feat/enterprise-gui-completion`  
-**Verified Checkpoint SHA:** `67481771b26d684d4c8a10aa0fb4b005fabf446a` (`67481771`)  
+**Verified Checkpoint SHA:** `431ab55e` (merged `feat/mobile-expo-sdk-upgrade`)  
 **Production Release Verdict:** **`NO-GO (BLOCKED)`**  
 **Isolated Demo / Staging Verdict:** **`CONDITIONAL GO`** *(isolated lab credentials only; no live ISP hardware, no real customer PII, no external payment keys)*
 
@@ -13,24 +13,25 @@
 
 ## 1. Executive Summary
 
-Since the superseded `2026-12-16` snapshot (which predated the `P0-1..P0-14` remediation waves, `P0-6` runtime alignment, `P0-9` full suite pass, `isp_app` least-privilege cutover, AAA `username` colocation, and Part 12 monitoring bring-up), **14 of 22** Part 19 release criteria are now **`[IMPLEMENTED & TESTED]`**, with **0 `[NOT RUN]`**.
+Since the superseded `2026-12-16` snapshot, **16 of 22** Part 19 release criteria are now **`[IMPLEMENTED & TESTED]`**, with **0 `[NOT RUN]`**. Both the `47/47 (100%)` Filament Policy coverage batch (`d6eb35db`) and the Expo SDK 57 mobile upgrade clearing **`39 → 0` `Trivy` HIGH/CRITICAL findings** (`431ab55e`) are merged and verified.
 
 ### Clean Verdict Separation (Part 19)
 
 | Target Environment | Verdict | Rationale |
 |---|---|---|
-| **Isolated Demo / Staging** | **`CONDITIONAL GO`** | Core billing, dunning, ledger, MFS webhook HMAC/idempotency, CoA, Filament UI, and RADIUS auth are green (`677/677` PHPUnit on `PHP 8.3.38`, `PHPStan L8: 0`, `Pint: passed`, `isp_app` `f\|f`, `4/4/4` non-Citus RLS, `4/4 UP` loopback monitoring, `66/4/4/4` restore drill, `50/50` wire UDP `Access-Accept` at `p50=3.88ms` / `avg=7.76ms`). Safe only with isolated non-production credentials and no live subscriber PII. |
-| **Production** | **`NO-GO (BLOCKED)`** | Strictly blocked by the **3 remaining release blockers** listed in Section 2. |
+| **Isolated Demo / Staging** | **`CONDITIONAL GO`** | Core billing, dunning, ledger, MFS webhook HMAC/idempotency, CoA, Filament UI (`47/47` Policies, `4/4` dead routes fixed), and RADIUS auth are green (`690/690` PHPUnit / `3,582` assertions on `PHP 8.3.38`, `PHPStan L8: 0`, `Pint: 917/917 PASS`, repo-wide `Trivy: 0` HIGH/CRITICAL, `isp_app` `f\|f`, `4/4/4` non-Citus RLS, `4/4 UP` loopback monitoring, `66/4/4/4` restore drill, `50/50` wire UDP `Access-Accept` at `p50=3.88ms` / `avg=7.76ms`). Safe only with isolated non-production credentials and no live subscriber PII. |
+| **Production** | **`NO-GO (BLOCKED)`** | Strictly blocked by the **2 remaining release blockers** listed in Section 2. |
 
 ---
 
-## 2. The 3 Remaining Production Release Blockers
+## 2. The 2 Remaining Production Release Blockers
 
 | # | Blocker | Current Verified State | Required Closure Action |
 |---:|---|---|---|
-| **1** | **`P0-11` — Historical Credential Rotation** | Redacted metadata scan of `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, and `b0fcdc1433` confirmed **`0` external provider key prefixes** (`AIza`, `sk-`, `ghp_`, `AKIA`, `xox`, `SG.`, `*_live_`, `PRIVATE KEY`) and `.env.example` `GEMINI_API_KEY` is a placeholder word. However, historical commits contain hardcoded local/lab defaults (`POSTGRES_PASSWORD`, `PGPASSWORD`, `RADIUS_SECRET`, Android `storePassword`/`keyPassword`, `radiusSecretInput`). Current tracked `MIKROTIK_INTEGRATION.md` lines 28/32/90 are sanitized (`<RADIUS_SECRET>` / `<PLACEHOLDER>`). | Operator confirms none of the historical lab/default values are reused in staging/production, rotates any reused value (especially DB/RADIUS/keystore passwords), and optionally strips legacy defaults from tracked scaffold files. |
-| **2** | **`mobile/` Expo SDK Upgrade Branch (`Trivy`)** | `ai_agent/backend` has **`0`** findings and `composer audit` has **`0`** advisories (`91 -> 0`). Non-breaking `npm audit fix` reduced `mobile/package-lock.json` from **`45 -> 39` HIGH/CRITICAL** (`cross-spawn` cleared). Remaining findings (`tar`, `@xmldom/xmldom`, `image-size`, `postcss`) are transitive build/CLI dependencies of `expo ~51.0.0` / `react-native 0.74.1`. | Execute a dedicated Expo SDK 52+/53+ upgrade branch with mobile build/test verification (do **NOT** run `npm audit fix --force`). |
-| **3** | **`P0-14` / Citus 12.1 Distributed-Table RLS Gap** | All 4 non-Citus tenant tables (`dunning_events`, `olts`, `onus`, `tickets`) have **`4/4/4` fail-closed RLS** on `citus_master` and pass `isp_app` `ROLLBACK` isolation proofs. However, Citus 12.1 rejects `CREATE POLICY` on `pg_dist_partition` tables (`unrecognized node type: 13`; documented in `docs/architecture/CITUS_RLS_CONSTRAINT.md`), `billing_audit_logs` remains a `reference` table, and offline sharding/colocation sign-off remains open. | Plan Citus upgrade / distributed-table RLS strategy (compensating `TenantScope` + `isp_app` `NOBYPASSRLS` currently active) and complete offline `P0-14` colocation sign-off for 1–10M subscribers. |
+| **1** | **`P0-11` — Historical Credential Rotation Sign-Off** | Redacted metadata scan of `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, and `b0fcdc1433` confirmed **`0` external provider key prefixes** (`AIza`, `sk-`, `ghp_`, `AKIA`, `xox`, `SG.`, `*_live_`, `PRIVATE KEY`), and in-memory SHA-256 check (`793` candidates vs `9/9` live `/opt/isp-billing/infra/secrets/*.txt`) returned **`0/9 MATCH`**. | Formal operator sign-off confirming none of the historical lab defaults or Android keystore passwords (`storePassword`/`keyPassword`) were reused externally. |
+| **2** | **`P0-14` / Citus 12.1 Distributed-Table RLS Gap** | All 4 non-Citus tenant tables (`dunning_events`, `olts`, `onus`, `tickets`) have **`4/4/4` fail-closed RLS** on `citus_master` and pass `isp_app` `ROLLBACK` isolation proofs. However, Citus 12.1 rejects `CREATE POLICY` on `pg_dist_partition` tables (`unrecognized node type: 13`; documented in `docs/architecture/CITUS_RLS_CONSTRAINT.md`), `billing_audit_logs` remains a `reference` table, and offline sharding/colocation sign-off remains open. | Plan Citus upgrade / distributed-table RLS strategy (compensating `TenantScope` + `isp_app` `NOBYPASSRLS` currently active) and complete offline `P0-14` colocation sign-off for 1–10M subscribers. |
+
+*(Closed blocker: `mobile/` Expo SDK 51 → 57 upgrade merged at `431ab55e`; `Trivy` `mobile/package-lock.json`: **`39 → 0` HIGH/CRITICAL**, `tsc --noEmit` **`PASS`**, `expo export --platform android` **`PASS`**.)*
 
 ---
 
@@ -38,10 +39,11 @@ Since the superseded `2026-12-16` snapshot (which predated the `P0-1..P0-14` rem
 
 | Gate / Subsystem | Result | Key Evidence |
 |---|---|---|
-| **Full PHPUnit (`PHP 8.3.38`)** | **`[IMPLEMENTED & TESTED]`** | **`677/677 (100%)`**, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations (`01:39.800`, `171.00 MB`, `/tmp/phpunit_full_php83_billing_td.log`). |
+| **Full PHPUnit (`PHP 8.3.38`)** | **`[IMPLEMENTED & TESTED]`** | **`690/690 (100%)`**, **`3,582` assertions**, `0` failures, `0` errors, `0` skipped, `62` deprecations (`01:35.022`, `171.00 MB`, `/tmp/phpunit_post_policy47.log`). |
+| **Filament Policy Coverage** | **`[IMPLEMENTED & TESTED]`** | **`47/47 (100%)`** (`45` policy classes, `4/4` dead routes fixed, `3/3` stray backups deleted). |
 | **Security Suite** | **`[IMPLEMENTED & TESTED]`** | `Security`: `18/18` (`63`); `WebhookSecurityTest`: `10/10` (`16`); `PostgresRlsIsolationTest`: `7/7` (`42`); `DunningLifecycleAndWalledGardenTest`: `2/2` (`13`). |
-| **PHPStan Level 8 & Pint** | **`[IMPLEMENTED & TESTED]`** | PHPStan L8 (`phpVersion: 80300`): **`[OK] No errors`**; Pint `--test`: **`passed`**. |
-| **SAST, Shell & Secret Scans** | **`[IMPLEMENTED & TESTED]`** | `Semgrep (p/php)`: **`0`**; `ShellCheck -S error` & `bash -n`: **`0` errors (`27/27`)**; `Gitleaks`: `114 -> 8` (`6` `vendor/` FP, `1` local `.env`, `1` sanitized `<PLACEHOLDER>`); `composer audit`: **`0`** (`91 -> 0`). |
+| **PHPStan Level 8 & Pint** | **`[IMPLEMENTED & TESTED]`** | PHPStan L8 (`phpVersion: 80300`): **`[OK] No errors`**; Pint `--test`: **`PASS` (`917` files)**. |
+| **SAST, Shell, Trivy & Secret Scans** | **`[IMPLEMENTED & TESTED]`** | `Semgrep (p/php)`: **`0`**; `ShellCheck -S error` & `bash -n`: **`0` errors (`27/27`)**; `Gitleaks`: `114 -> 8` (`6` `vendor/` FP, `1` local `.env`, `1` sanitized `<PLACEHOLDER>`); `composer audit`: **`0`** (`91 -> 0`); **`Trivy` repo-wide: `0` HIGH/CRITICAL** (`mobile/` `39 -> 0`). |
 | **Live Runtime Alignment (`P0-6`)** | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`infra-laravel_app:latest`, PHP `8.3.37`, `intl`/`zip`/`bcmath`), SHA-256 **`MATCH`** vs repo, `GET /up -> 200`, `GET /admin/login -> 200`, `GET /api/v1/metrics -> 200`. |
 | **Least-Privilege DB (`isp_app`)** | **`[IMPLEMENTED & TESTED]`** | `isp_app` (`f \| f`) on `laravel_bss_oss` & `freeradius_aaa`, propagated `f/f/t` on workers, `pg_dist_authinfo` `(nodeid=0, rolename='isp_app')` active (zero `fe_sendauth` errors). |
 | **Non-Citus RLS (`citus_master`)** | **`[IMPLEMENTED & TESTED]`** | `4/4/4` (`dunning_events`, `olts`, `onus`, `tickets`), verified via `ROLLBACK` proof under `isp_app` (`unset -> 0`, `tenant_1 -> 1 each, 0 leaks`). |

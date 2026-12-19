@@ -373,4 +373,16 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
 - **Loki (`http://127.0.0.1:3100/ready`):** **`200`** (`ready`)
 - **Prometheus (`http://127.0.0.1:9090/api/v1/targets`):** **`4/4 UP`** — `laravel_bss` **`up`**, `postgresql` **`up`**, `redis` **`up`**, **`freeradius` `up`** (`isp-billing/freeradius-exporter:local` polling internal-only `freeradius_aaa:18121`, `radius_probe_healthy 1`, `radius_status_rtt_seconds 0.001984`, `freeradius_access_accepts_total 50`, `freeradius_access_rejects_total 0`; `18121` NOT published to host).
 - All 10 core containers untouched (`laravel_bss_oss`, `freeradius_aaa` `healthy`, `redis_cluster` `healthy`, `citus_*` `healthy`).
-7. **Create `PromotionServiceTest.php`** (P0-10) — ~12 tests
+
+---
+
+## Final Verified Checkpoint (`431ab55e`, `2026-12-20`)
+
+- **Full PHPUnit (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`, `/tmp/phpunit_post_policy47.log`):** **`690 / 690 (100%)`**, **`3,582` assertions**, `0` failures, `0` errors, `0` skipped, `62` PHPUnit deprecations (`01:35.022`, `171.00 MB`, `EXIT=0`).
+- **47/47 (100%) Filament Policy Coverage (`d6eb35db`):** `PolicyCoverageTest` + `GuiRoutesAndFinancialPoliciesTest` + `FilamentResourceAuthorizationTest` + `PackageResourceTest` + `PackageChangeResourceTest` + `TenStage5ResourcesIsolationTest` -> **`77 / 77 (100%)`**, `397` assertions; `PHPStan L8` `0` errors; `Pint --test` `PASS` (`917` files).
+- **Mobile Supply Chain & Build (`431ab55e`, Expo SDK 51 → 57, RN `0.86.3`, React `19.2.3`):**
+  - `Trivy` `HIGH,CRITICAL` (`mobile/package-lock.json`): **`45 → 39 → 0`** (repo-wide **`0`**).
+  - `npm run typecheck` (`tsc --noEmit`): **`PASS` (`0` errors)**.
+  - `npx expo export --platform android --clear`: **`PASS`** (`691` modules, `8838ms`, Hermes HBC `1.6MB`).
+- **P0-11 In-Memory SHA-256 Live-vs-Historical Check:** **`0 / 9`** live `/opt/isp-billing/infra/secrets/*.txt` matched `793` candidates from `ae59565f27`/`1303a7d9ba`/`2162ab93f8`/`b0fcdc1433` (`0` external provider key prefixes).
+- **Part 19 Verdict:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** *(pending only `P0-11` operator sign-off & `P0-14` Citus 12.1 RLS/re-sharding).*

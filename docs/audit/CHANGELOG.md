@@ -6,6 +6,10 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **`431ab55e`** — `chore(mobile): upgrade Expo SDK 51 -> 57 (RN 0.86.3 / React 19.2.3), clear 39/39 Trivy HIGH/CRITICAL` (fast-forward merged into `feat/enterprise-gui-completion` & pushed; `tsc --noEmit` **`PASS`**, `expo export --platform android --clear` **`PASS`** `691` modules / `1.6MB` HBC, repo-wide **`Trivy` `0` HIGH/CRITICAL**).
+- **Full Suite Post-47/47 Policy Coverage (`PHP 8.3.38`, `/tmp/phpunit_post_policy47.log`)** — **`690 / 690 (100%)`**, `3,582` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations (`01:35.022`, `171.00 MB`, `EXIT=0`).
+- **`d6eb35db`** — `feat(rbac): add 9 fail-closed policies for 47/47 (100%) Filament resource coverage`
+
 - **100% Filament Resource Policy Coverage (`47/47`, `45` Policy Classes)** — Added & registered 9 fail-closed tenant-scoped Policies in `AppServiceProvider.php`: `BranchPolicy`, `ZonePolicy`, `SubzonePolicy`, `DistributionBoxPolicy`, `IpPoolPolicy`, `PackagePolicy`, and append-only `IpAssignmentHistoryPolicy`, `PackageChangePolicy`, `JournalEntryPolicy` (`update`/`delete`/`deleteAny` unconditionally `false`, even for `SuperAdmin`). Added `PolicyCoverageTest.php` asserting all `47/47` resources resolve to a registered Policy (explicitly mapping model-less `Customer360Resource` → `SubscriberPolicy` and `JournalEntryResource` → `JournalEntryPolicy`). Verified on `PHP 8.3.38` (`infra-laravel_app:latest`): `PHPStan L8` `0` errors, `Pint --test` `PASS` (`917` files), targeted PHPUnit **`77/77` (`397` assertions, `5` deprecations, `00:14.610`)**.
 - **`577fc830`** — `fix(gui,rbac): fix 4 dead Filament routes, remove 3 stray backups, add 4 fail-closed financial policies`
 
