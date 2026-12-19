@@ -2,7 +2,7 @@
 
 **Assessment Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `ba5563df` (+ Pint migration formatting & P0-9 live docs commit)  
+**Checkpoint SHA:** `0a709408` (+ restore drill & Part 16 refresh commit)  
 **Release Verdict:** **`NO-GO (BLOCKED)`**
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -29,11 +29,11 @@
 | 14 | Live app & RADIUS run as non-superuser `NOBYPASSRLS` role | **`[IMPLEMENTED & TESTED]`** | `laravel_bss_oss` (`isp_app \| f \| f`, `/up -> 200`, `/admin/login -> 200`, `dunning_unset=0`) and `freeradius_aaa` (`healthy`, `login = "isp_app"`, `17` active sessions). |
 | 15 | Live `laravel_bss_oss` code matches verified HEAD (`P0-6`) | **`[IMPLEMENTED & TESTED]`** | `/opt/isp-billing` at `e8bd16b0` + `AppServiceProvider`/`nginx` fixes, `intl`/`zip` active, SHA-256 **`MATCH`** on `DunningStateMachine.php`, `AgentCommissionController.php`, `config/database.php`; `GET /up -> 200`, `GET /admin/login -> 200`. |
 | 16 | FreeRADIUS hardened, healthy, and config validated (`P0-2`) | **`[IMPLEMENTED & TESTED]`** | `isp-billing/freeradius:3.2.3-libpq` (`running \| healthy`), `pidof radiusd`, `radiusd -CX` OK, `nas` `id=3` removed (`id=1` duplicate minor item). |
-| 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` and `redis_cluster` (`running \| healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `maxmemory-policy=noeviction`. |
+| 17 | Redis hardened (`0600` conf, no argv secret, `noeviction`) (`P0-3`/`P0-4`) & isolated backup/restore drill | **`[IMPLEMENTED & TESTED]`** | Both `isp_test_redis` & `redis_cluster` (`healthy`) verified with zero `--requirepass` in `ps`/`Config.Cmd` and `noeviction`. Isolated restore drill (`scripts/backup/01_verify_restore_drill.sh`, `citus_master` read-only -> `isp_test_citus/isp_restore_drill` -> dropped): **`tables=66, rls_policies=1, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**. |
 | 18 | Compose secrets fail closed (`REPLICATION_PASSWORD`, `RADIUS_STATUS_SECRET`) (`P0-7`) | **`[IMPLEMENTED & TESTED]`** | Verified `:?FATAL_REPLICATION_PASSWORD_REQUIRED` in `compose.demo.yml`, `compose.prod.yml`, `infra/docker-compose.yml` and `FATAL_RADIUS_STATUS_SECRET_REQUIRED` in monitoring compose. |
 | 19 | PHP runtime / CLI / CI version parity (`P0-5`) | **`[PARTIAL]`** | Docker/CI/`phpstan.neon`/`laravel_bss_oss` (`8.3.37`) and `php:8.3-cli` (`8.3.38`) align on **`8.3`**, but host CLI remains `PHP 8.5.4`. |
 | 20 | Citus 1–10M scale / sharding sign-off (`P0-14`) | **`[PARTIAL]`** / **`[BLOCKED]`** | `invoices` (`subscriber_id`), `hotspot_vouchers`, `payments`, `radacct` (`tenant_id`) already distributed; `billing_audit_logs` is `reference`; offline re-sharding window open. |
-| 21 | Part 16 audit & GUI docs present and reconciled | **`[PARTIAL]`** | `docs/audit/` complete (`5/5`); `docs/enterprise-gui/` still has 7 docs dated `2026-12-16` (`RECONNAISSANCE.md`, `FEATURE_GAP_MATRIX.csv`, `GUI_ROUTE_CATALOG.md`, `RBAC_MATRIX.md`, `DATABASE_CHANGELOG.md`, `TEST_EVIDENCE.md`, `FINAL_ACCEPTANCE_REPORT.md`). |
+| 21 | Part 16 audit & GUI docs present and reconciled | **`[PARTIAL]`** | `docs/audit/` complete (`5/5`); `DATABASE_CHANGELOG.md`, `RBAC_MATRIX.md`, `IMPLEMENTATION_PROGRESS.md`, `TEST_EVIDENCE.md` refreshed (`2026-12-19`). 5 GUI docs still dated `2026-12-16` (`RECONNAISSANCE.md`, `FEATURE_GAP_MATRIX.csv`, `GUI_ROUTE_CATALOG.md`, `FINAL_ACCEPTANCE_REPORT.md`, plus `ANTIGRAVITY_PROJECT_CONTEXT.md` at `9fae9ca5`). |
 | 22 | Multi-vendor OLT live hardware transport (`P1-3`) & RBAC hygiene (`P1-1`) | **`[BLOCKED]`** | 5 OLT drivers remain mocked (`[MOCKED]`); `15/47` Filament resources lack dedicated Policy classes; `OltResource`/`OltDeviceResource` duplicated. |
 
 ---

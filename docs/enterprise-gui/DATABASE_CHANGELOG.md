@@ -196,3 +196,35 @@ CREATE POLICY tenant_rls ON {table} USING (
 | `payments` | Local | N/A | `tenant_rls` | ✅ |
 
 **Verification:** `PostgresRlsIsolationTest.php` — 7 test methods covering superuser/BYPASSRLS, role-switch enforcement, Citus parity, and cross-table isolation.
+
+---
+
+## Verified Checkpoint Sync (`0a709408`, 2026-12-19) — `2026_12_18..19` Migrations & Live `citus_master` State
+
+> **Correction vs. `2026-12-16` table above:** Citus 12.1 rejects `CREATE POLICY` / `ENABLE ROW LEVEL SECURITY` with `SQLSTATE[XX000]: unrecognized node type: 13` on all `pg_dist_partition` tables (`docs/architecture/CITUS_RLS_CONSTRAINT.md`). Distributed/reference tables rely on compensating `TenantScope` + `TenantContext` + Policies.
+
+### `2026_12_18..19` Migrations Status on `citus_master`
+| Migration | Applied on `citus_master`? | Effect / Notes |
+|---|---|---|
+| `2026_12_18_000001_enable_rls_on_non_citus_tenant_tables.php` | **YES (`DONE`)** | `ENABLE ROW LEVEL SECURITY` on `tickets`, `olts`, `onus`. |
+| `2026_12_18_000002_change_journal_entries_reference_id_to_varchar.php` | Skipped | Prerequisite table `journal_entries` absent on `citus_master`. |
+| `2026_12_18_000002_complete_hrm_tables_and_tenant_scoping.php` | Skipped | Prerequisite table `employees` absent on `citus_master`. |
+| `2026_12_19_000001_align_agent_commissions_invoice_id_uuid.php` | **YES (`DONE`)** | No-op via `Schema::hasTable('agent_commissions')`. |
+| `2026_12_19_000002_widen_olts_encrypted_columns.php` | **YES (`DONE`)** | Widened encrypted `olts.snmp_community` / `auth_secret` to `TEXT`. |
+| `2026_12_19_000003_force_rls_on_non_citus_tenant_tables.php` | **YES (`DONE`)** | `FORCE ROW LEVEL SECURITY` on `olts`, `onus`, `tickets`. |
+| `2026_12_19_000004_enable_force_rls_on_dunning_events.php` | **YES (`DONE`)** | Fail-closed `tenant_rls` (`USING` + `WITH CHECK`) + `ENABLE`/`FORCE ROW LEVEL SECURITY` on local `dunning_events` (`isp_test_citus` safely skips FK-promoted `pg_dist_partition` row). |
+
+### Live `citus_master` (`isp_bss_oss`) Verified Table & RLS State (`66` public tables)
+| Table | Citus Type | Dist Column | `relrowsecurity` | `relforcerowsecurity` | Policy |
+|---|---|---|---|---|---|
+| `dunning_events` | `local` | — | **`t`** | **`t`** | `tenant_rls` (fail-closed) |
+| `olts` | `local` | — | **`t`** | **`t`** | Enabled/forced (`policy` pending on `citus_master`) |
+| `onus` | `local` | — | **`t`** | **`t`** | Enabled/forced (`policy` pending on `citus_master`) |
+| `tickets` | `local` | — | **`t`** | **`t`** | Enabled/forced (`policy` pending on `citus_master`) |
+| `invoices` | `distributed` | `subscriber_id` (`coloc=2`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
+| `hotspot_vouchers` | `distributed` | `tenant_id` (`coloc=4`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
+| `payments` | `distributed` | `tenant_id` (`coloc=4`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
+| `radacct` | `distributed` | `tenant_id` (`coloc=4`) | `f` | `f` | Blocked by Citus 12.1 (`TenantScope` active) |
+| `billing_audit_logs` | `reference` | `<none>` (`coloc=1`) | `f` | `f` | Append-only (`isp_app`: `INSERT, SELECT` only) |
+
+**Backup & Restore Drill (`scripts/backup/01_verify_restore_drill.sh`):** Read-only `pg_dump --schema-only` (`100823` bytes) restored into disposable `isp_test_citus/isp_restore_drill` -> **`tables=66, rls_policies=1, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`** (`isp_restore_drill` dropped).

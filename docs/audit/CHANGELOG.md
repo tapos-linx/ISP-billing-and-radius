@@ -6,6 +6,8 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-19
 
+- **Part 19 #17 Isolated Backup & Restore Drill (`PASS`) + Part 16 Refresh** — Added `scripts/backup/01_verify_restore_drill.sh` (`bash -n` + `shellcheck -S error` `0` errors; added to `scripts/README.md`). Verified read-only `pg_dump --schema-only` from `citus_master` (`100823` bytes) restored cleanly into disposable `isp_test_citus/isp_restore_drill` (**`tables=66, rls_policies=1, rls_enabled=4, rls_forced=4, elapsed=2s, EXIT=0`**; `isp_restore_drill` dropped). Refreshed `DATABASE_CHANGELOG.md` and `RBAC_MATRIX.md`.
+- **`0a709408`** — `style(migrations),docs(audit): format 2 RLS migrations with Pint and close P0-9 (677/677 on PHP 8.3.38)`
 - **P0-9 CLOSED (Full 677-Test Suite Green on `PHP 8.3.38`)** — Verified zero drift between repo and `/opt/isp-billing` (`AppServiceProvider.php`, `Dockerfile.laravel`, `nginx-local.conf`), formatted 2 RLS migrations (`2026_12_19_000003`/`000004`) to pass global `pint --test`, `PHPStan L8` `0` errors. Full PHPUnit suite on `PHP 8.3.38` (`infra-laravel_app:latest`, `-d memory_limit=1G`): **`677 / 677 (100%)`, `3,360` assertions, `0` failures, `0` errors, `0` skipped, `62` deprecations** (`01:39.800`, `171.00 MB`). *(Host `PHP 8.5.4` lacks `ext-bcmath`: `675/677`.)*
 - **`ba5563df`** — `docs(audit): close P0-6 after live laravel_bss_oss rebuild, migrations, and HTTP 200 verification`
 - **`d13b0b58`** — `fix(prod): use services.* config keys in AppServiceProvider and fix Alpine nginx path/upstream`

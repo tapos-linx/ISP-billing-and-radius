@@ -1,8 +1,8 @@
 # Operational & Audit Scripts Inventory (`scripts/`)
 
 **Last Verified (`billing-t-d`):** 2026-12-19  
-**Total Scripts:** `55` (`25` `.sh`, `15` `.py`, `15` `.ps1`)  
-**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`25/25 PASS`, `0 FAIL`** (`scripts/vibe-deploy.sh:70` fixed).
+**Total Scripts:** `56` (`26` `.sh`, `15` `.py`, `15` `.ps1`)  
+**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`26/26 PASS`, `0 FAIL`** (`scripts/vibe-deploy.sh:70` fixed; `scripts/backup/01_verify_restore_drill.sh` added & verified with `bash -n` + `shellcheck -S error`).
 
 All Bash scripts maintained under this repository should follow `AGENTS.md`:
 `#!/usr/bin/env bash`, `set -Eeuo pipefail`, dependency checks, zero hardcoded secrets, non-destructive defaults, `--help`, `--dry-run`, timeouts, `bash -n`, and `shellcheck` (note: `shellcheck` is currently `[BLOCKED]` / missing on `billing-t-d`).
@@ -37,6 +37,11 @@ All Bash scripts maintained under this repository should follow `AGENTS.md`:
 | `scripts/security/02_redis_secret_hardening.sh` | Prepares/audits Redis secret file hardening | `docker`, `redis-cli`, `openssl` | **Category B** | `PASS` |
 | `scripts/security/03_check_ai_providers.sh` | Checks AI provider env var presence without printing keys | `bash` | **Category A** | `PASS` |
 | `scripts/security/04_harden_redis_configs.sh` | Updates Compose Redis configs to move `requirepass` to `0600` runtime conf & `noeviction` | `docker`, `python3` | **Category B** | `PASS` |
+
+### `scripts/backup/`
+| Script | Purpose | Dependencies | Safety Class | `bash -n` |
+|---|---|---|---|---|
+| `scripts/backup/01_verify_restore_drill.sh` | Non-destructive schema-only `pg_dump` from `citus_master` -> disposable `isp_restore_drill` on `isp_test_citus` ONLY, verifies table/RLS/policy parity, drops only `isp_restore_drill` (`--help`, `--dry-run`) | `docker`, `pg_dump`, `psql`, `timeout` | **Category A** | `PASS` (`shellcheck -S error` `0`) |
 
 ### `scripts/radius/`
 | Script | Purpose | Dependencies | Safety Class | `bash -n` |

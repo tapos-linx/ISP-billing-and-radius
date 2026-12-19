@@ -103,3 +103,19 @@ The confidentiality protection operates across **three layers**:
 
 - Added `employees.view` to `NocEngineer` and `ResellerAgent` role permissions so `Gate::allows('viewAny', Employee::class)` resolves correctly.
 - Safe because the `Employee` model carries **no salary/compensation fields** — salary data lives exclusively on `SalaryStructure` and `Payroll` models, which are strictly gated to `[SuperAdmin, BillingAuditor, BillingClerk]`.
+
+---
+
+## Checkpoint Sync (`0a709408`, 2026-12-19) — Additional Verified Controls
+
+### Policies & API Authorization
+- **`OnuPolicy` (`802a582c`):** Registered in `AppServiceProvider::registerPolicies()` — SuperAdmin full management; same-tenant TenantAdmin read-only; cross-tenant denied.
+- **Procurement/Expense `deleteAny()` (`d3cab0f8`):** Added missing `deleteAny()` and SuperAdmin cross-tenant support to `ExpensePolicy`, `VendorPolicy`, `PurchaseOrderPolicy`, `SupplierInvoicePolicy`, and `ExpenseCategoryPolicy`.
+- **HRM/Payroll `TenantScope` (`c3baa994`):** Added `TenantScope` to `SalaryStructure`, `Payroll`, `Attendance`, and `Leave` (closing cross-tenant API/model leakage).
+- **`AgentCommissionController::store()` Fail-Closed Tenant Check (`fa3a05ea`):** Throws `\RuntimeException` instead of falling back to `tenant_id = 1` when `$agent->employee` or `tenant_id` is missing.
+- *(Remaining P1-1 gap: `15/47` Filament resources still lack dedicated Policy classes.)*
+
+### Database Role Least-Privilege (`isp_app`, `2f2eb3fe`, `85e822c5`, `ba5563df`)
+- **Runtime services (`laravel_bss_oss`, `freeradius_aaa`):** Authenticate to `citus_master` as **`isp_app`** (`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS`; `rolsuper=f, rolbypassrls=f` confirmed live and propagated to `citus_worker_1` & `citus_worker_2`).
+- **Table grants:** `DELETE, INSERT, SELECT, UPDATE` on `public` tables (`INSERT, SELECT` only on append-only `billing_audit_logs`); `USAGE, SELECT` on sequences; no `CREATE` on `public`.
+- **Admin/DDL role (`isp_admin`):** Reserved strictly for cluster bootstrap, migrations, and backup/admin tooling — never runtime app/RADIUS traffic.
