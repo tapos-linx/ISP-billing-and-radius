@@ -1,315 +1,115 @@
-# GUI Route Catalog — Enterprise GUI (P0-1 through P0-16)
+# GUI Route Catalog — Live Enterprise GUI Inventory
 
 **Project:** ISP Billing & RADIUS — Carrier-Grade BSS/OSS Platform  
-**Date:** 2026-12-16  
-**Scope:** All Filament admin panel routes and API endpoints for P0-1 through P0-16  
-**Navigation Groups:** Defined per module; all tenant-scoped via `BelongsToTenant` + `TenantScope`
+**Last Audited (UTC):** 2026-12-20  
+**Branch / Verified SHA:** `feat/enterprise-gui-completion` @ `05b69c8d`  
+**Source of Truth:** Live `docker exec laravel_bss_oss php artisan route:list --json` + `backend/app/Filament/`  
+**Route Totals:** **`518` total routes** — **`157` Filament `/admin` routes**, **`339` `/api/` routes**, **`22` web/other routes**  
+**Filament Surface:** **`47` Resources** (+ `IpamDashboard` resource directory), **`3` custom Pages**, **`2` Widgets**, **`32/47` dedicated Policies** (`15/47` missing)
+
+> This document supersedes the stale `2026-12-16` catalog which referenced 22+ non-existent resource classes.
 
 ---
 
-## Navigation Structure
+## 1. Part 5 — 10 P0 Core GUI Modules Reconciliation
 
-| Group | Sort | Resources | P0 Criteria |
-|-------|------|-----------|-------------|
-| **Billing & Invoicing** | 10 | InvoiceResource, CreditNoteResource, VoidResource, RefundResource | P0-1 |
-| **Dunning & Collections** | 20 | DunningEventResource, DunningPipelineResource, WalledGardenPoolResource | P0-2 |
-| **Plan Management** | 30 | PlanChangeResource, ProrataCalculationResource | P0-3 |
-| **Enterprise Billing** | 40 | EnterpriseCircuitResource, PercentileBillingResource, SLAReporterResource | P0-4, P0-11 |
-| **Cash Operations** | 50 | CashShiftResource, CashCollectionResource | P0-5 |
-| **Banking & Reconciliation** | 60 | BankStatementResource, ReconciliationMatchResource, BeftnBatchResource | P0-6, P0-7 |
-| **Compliance & Reporting** | 70 | VatMushakReportResource, ECaFSubmissionResource | P0-8 |
-| **Reseller Management** | 80 | ResellerWalletResource, ResellerTransactionResource, CommissionResource | P0-9 |
-| **Promotions** | 90 | PromotionResource, CouponResource | P0-10 |
-| **Accounting & Ledger** | 100 | JournalEntryResource, LedgerLineResource, AccountingPeriodResource | P0-13 |
-| **Payment Gateways** | 110 | PaymentWebhookResource, PaymentTokenResource | P0-14 |
-| **RADIUS & Network** | 120 | CoAJobResource, RadAcctResource, NasResource | P0-15 |
-| **Subscriber Management** | 130 | SubscriberResource, SubscriberStatusLogResource | P0-16 |
-| **Inventory & Procurement** | 140 | InventoryWarehouseResource, InventoryItemResource, InventoryMovementResource | P0-1 (Inventory GUI) |
-| **HRM & Payroll** | 150 | EmployeeResource, EmployeeDepartmentResource, DesignationResource, AttendanceResource, LeaveResource, SalaryStructureResource, PayrollResource | P0-11 (HRM) |
+| # | Part 5 P0 Module | Status | Filament Resources / Pages | Admin / API Routes | Key Tests | Verified Gaps / Caveats |
+|---:|---|---|---|---:|---|---|
+| 1 | **Inventory** | **`[IMPLEMENTED & TESTED]`** | `InventoryWarehouseResource`, `InventoryResource`, `InventoryMovementResource`, `PurchaseOrderResource`, `VendorResource`, `SupplierInvoiceResource` | 16 / 19 | `InventoryGuiFeatureTest`, `ExpenseVendorPurchaseManagementTest`, `FieldOpsAndCpeTest` | All 6 resources have dedicated Policies (`6/6`). |
+| 2 | **Accounting** | **`[PARTIAL]`** | `LedgerAccountResource`, `LedgerEntryResource`, `JournalEntryResource`, `ExpenseCategoryResource`, `ExpenseResource`, `SupplierInvoiceResource` | 13 / 5 | `AccountingGuiTest`, `DoubleEntryLedgerAndComplianceTest` | `LedgerAccountResource`, `LedgerEntryResource`, `JournalEntryResource` lack Policies; `JournalEntryResource` has `$model = null`; **2 dead route refs** in `LedgerEntryResource.php:258,266`. |
+| 3 | **IPAM** | **`[PARTIAL]`** | `IpPoolResource`, `IpAssignmentResource`, `CgnatLogResource`, `IpamDashboard` | 11 / 11 | `IpamTenantIsolationTest`, `NetworkOperationsAndIpamTest`, `CgnatLogResourceTest` | `IpPoolResource` & `IpAssignmentResource` lack Policies; **dead route ref** in `ListIpPools.php:24`; `IpamDashboard` mounts at `/admin/{tenant}/ipam-dashboard/ipam-dashboards`. |
+| 4 | **HRM / Payroll** | **`[IMPLEMENTED & TESTED]`** | `EmployeeResource`, `EmployeeDepartmentResource`, `DesignationResource`, `AttendanceResource`, `LeaveResource`, `SalaryStructureResource`, `PayrollResource`, `EmployeeLoanResource`, `EmployeeAdvanceResource` | 27 / 18 | `HrmResourceRbacTest`, `HrmFeatureTest`, `EmployeeAdvanceResourceTest`, `EmployeeLoanResourceTest` | All 9 resources have dedicated Policies (`9/9`). |
+| 5 | **Branch / Zone / Subzone** | **`[PARTIAL]`** | `BranchResource`, `ZoneResource`, `SubzoneResource`, `DistributionBoxResource` | 12 / 6 | `GeographicHierarchyFeatureTest`, `Api/GeographicHierarchyTest`, `TenStage5ResourcesIsolationTest` | **All 4 lack dedicated Policy classes** (`0/4`). |
+| 6 | **Customer 360** | **`[IMPLEMENTED & TESTED]`** | `Customer360Resource`, `SubscriberResource`, `SubscriptionResource`, `TicketResource`, `PackageChangeResource` | 4 / 11 | `Customer360ResourceTest`, `SubscriptionResourceTest`, `TicketResourceTest` | `Customer360Resource` has no `$model` / dedicated Policy (uses `Subscriber`/`TenantScope`). |
+| 7 | **OLT / ONU** | **`[MOCKED]`** | `OltResource`, `OltDeviceResource`, `OnuResource` (incl. `provision`, `replacement`), `NasResource`, `NocCommandCenter` | 14 / 2 | `OltResourceTest`, `OltDeviceResourceTest`, `OnuProvisioningResourceTest` | UI/CRUD tested & `4/4` Policies present, **but** all 5 GPON drivers (`Bdcom`, `Cdata`, `Huawei`, `Vsol`, `Zte`) have `real_transport=False` (synthetic/mocked). `OltResource`/`OltDeviceResource` duplicated; **dead route ref** in `NocCommandCenter.php:233`. |
+| 8 | **Employee / Technician (FieldOps)** | **`[PARTIAL]`** | `EmployeeResource`, `AttendanceResource` (no dedicated `WorkOrderResource`/`FieldTechnicianResource` GUI) | — | `FieldOpsAndCpeTest`, `NetworkAndFieldIntelligenceTest` | Employee GUI tested; no Filament WorkOrder UI; `field-mobile/*` (QR scan, offline sync, nearest tech) remain **`[MOCKED]`**. |
+| 9 | **Payment Reconciliation** | **`[PARTIAL]`** | `BankStatementResource`, `BankStatementLineResource`, `PaymentResource`, `BankReconciliationPage`, `ImportBankStatementPage` | 11 / 13 | `P010/BankReconciliationTest`, `PaymentResourceTest`, `HaAndBankingTest` | `BankStatementResource` & `BankStatementLineResource` lack Policies; BEFTN clearing settlement remains **`[DESIGNED ONLY]`** / external bank dependency. |
+| 10 | **Customer / Reseller Mobile Workflows** | **`[PARTIAL]`** | `ResellerResource`, `AgentResource`, `AgentCommissionResource`, `mobile/` React Native app (`DashboardScreen.tsx`, 4 components) | 8 / 34 | `MobileSelfCareAndPushTest`, `ResellerResourceTest`, `AgentResourceTest`, `AgentCommissionResourceTest`, `TwoFactorTest` | Subscriber mobile self-care API + UI built; **no reseller mobile screen** (Filament web only); `mobile/package-lock.json` has `39` HIGH/CRITICAL `Trivy` findings (Expo SDK upgrade branch open). |
 
 ---
 
-## Filament Resources by P0 Criterion
+## 2. Live Filament Resources (47 Total)
 
-### P0-1: Invoice Lifecycle (Credit Notes, Voids, Refunds)
+| Resource | Model | Navigation Group (Sort) | Policy | Route (`/admin/{tenant}/...`) |
+|---|---|---|---|---|
+| `AgentCommissionResource` | `AgentCommission` | Human Resources (1) | Y | `agent-commissions` |
+| `AgentResource` | `Agent` | Human Resources (0) | Y | `agents` |
+| `AttendanceResource` | `Attendance` | Operations (1) | Y | `attendances` |
+| `BankStatementLineResource` | `BankStatementLine` | Financial Accounting (2) | **N** | `bank-statement-lines` |
+| `BankStatementResource` | `BankStatement` | Financial Accounting (1) | **N** | `bank-statements` |
+| `BranchResource` | `Branch` | Geographic Hierarchy (3) | **N** | `branches` |
+| `CgnatLogResource` | `CgnatBinding` | Configuration (3) | Y | `cgnat-logs` |
+| `Customer360Resource` | *(composite / none)* | Customer (1) | **N** | `customer360s` |
+| `DesignationResource` | `Designation` | Human Resources (6) | Y | `designations` |
+| `DistributionBoxResource` | `DistributionBox` | Geographic Hierarchy (4) | **N** | `distribution-boxes` |
+| `EmployeeAdvanceResource` | `EmployeeAdvance` | Human Resources (10) | Y | `employee-advances` |
+| `EmployeeDepartmentResource` | `EmployeeDepartment` | Human Resources (7) | Y | `employee-departments` |
+| `EmployeeLoanResource` | `EmployeeLoan` | Human Resources (9) | Y | `employee-loans` |
+| `EmployeeResource` | `Employee` | Human Resources (8) | Y | `employees` |
+| `ExpenseCategoryResource` | `ExpenseCategory` | Financial Accounting (1) | Y | `expense-categories` |
+| `ExpenseResource` | `Expense` | Financial Accounting (2) | Y | `expenses` |
+| `InventoryMovementResource` | `InventoryMovement` | Inventory & Procurement (3) | Y | `inventory-movements` |
+| `InventoryResource` | `InventoryItem` | Inventory & Procurement (2) | Y | `inventories` |
+| `InventoryWarehouseResource` | `InventoryWarehouse` | Inventory & Procurement (1) | Y | `inventory-warehouses` |
+| `InvoiceResource` | `Invoice` | Billing (2) | Y | `invoices` |
+| `IpAssignmentResource` | `IpAssignmentHistory` | Network & IPAM (2) | **N** | `ip-assignments` |
+| `IpPoolResource` | `IpPool` | Network & IPAM (1) | **N** | `ip-pools` |
+| `JournalEntryResource` | `null` | Financial Accounting (3) | **N** | `journal-entries` |
+| `LeaveResource` | `Leave` | Human Resources (4) | Y | `leaves` |
+| `LedgerAccountResource` | `LedgerAccount` | Financial Accounting (1) | **N** | `ledger-accounts` |
+| `LedgerEntryResource` | `LedgerEntry` | Financial Accounting (2) | **N** | `ledger-entries` |
+| `NasResource` | `Nas` | Network (1) | Y | `nas` |
+| `OltDeviceResource` | `OltDevice` | Network (1) | Y | `olt-devices` *(dup of `OltResource`)* |
+| `OltResource` | `Olt` | Network (1) | Y | `olts` |
+| `OnuResource` | `Onu` | Network (3) | Y | `onus` *(+ `/provision`, `/replacement`)* |
+| `PackageChangeResource` | `PackageChange` | Configuration (9) | **N** | `package-changes` |
+| `PackageResource` | `Package` | Configuration (2) | **N** | `packages` |
+| `PaymentResource` | `Payment` | Billing (3) | Y | `payments` |
+| `PayrollResource` | `Payroll` | Human Resources (2) | Y | `payrolls` |
+| `PurchaseOrderResource` | `PurchaseOrder` | Inventory & Procurement (1) | Y | `purchase-orders` |
+| `ResellerResource` | `User` | Administration (2) | Y | `resellers` |
+| `SalaryStructureResource` | `SalaryStructure` | Human Resources (3) | Y | `salary-structures` |
+| `SubscriberResource` | `Subscriber` | Billing (1) | Y | `subscribers` |
+| `SubscriptionResource` | `Subscriber` | Billing (1) | Y | `subscriptions` |
+| `SubzoneResource` | `Subzone` | Geographic Hierarchy (2) | **N** | `subzones` |
+| `SupplierInvoiceResource` | `SupplierInvoice` | Financial Accounting (3) | Y | `supplier-invoices` |
+| `TenantResource` | `Tenant` | Administration (1) | Y | `tenants` |
+| `TicketResource` | `Ticket` | Billing (3) | Y | `tickets` |
+| `VendorResource` | `Vendor` | Administration (3) | Y | `vendors` |
+| `VoucherResource` | `HotspotVoucher` | Billing (3) | **N** | `vouchers` |
+| `WebhookSubscriptionResource` | `WebhookSubscription` | Webhooks (5) | Y | `webhook-subscriptions` |
+| `ZoneResource` | `Zone` | Geographic Hierarchy (1) | **N** | `zones` |
 
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `InvoiceResource` | `Invoice` | `invoices` | Billing & Invoicing | view, create, edit, delete, pdf, void, credit-note |
-| `CreditNoteResource` | `CreditNote` | `credit-notes` | Billing & Invoicing | view, create, edit, pdf |
-| `VoidResource` | `Void` | `voids` | Billing & Invoicing | view, create |
-| `RefundResource` | `Refund` | `refunds` | Billing & Invoicing | view, create, process |
+### Additional Live Admin Pages, Resource Folders & Widgets
 
-**API Endpoints:** `GET/POST /api/v1/invoices`, `POST /api/v1/invoices/{id}/void`, `POST /api/v1/invoices/{id}/credit-note`, `POST /api/v1/invoices/{id}/refund`
-
----
-
-### P0-2: Dunning & Collections State Machine
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `DunningEventResource` | `DunningEvent` | `dunning-events` | Dunning & Collections | view, create, transition |
-| `DunningPipelineResource` | `DunningPipelineState` | `dunning-pipeline` | Dunning & Collections | view, manual-override |
-| `WalledGardenPoolResource` | `WalledGardenPool` | `walled-garden-pools` | Dunning & Collections | view, create, edit, assign |
-
-**API Endpoints:** `GET/POST /api/v1/dunning/events`, `POST /api/v1/dunning/pipeline/{id}/transition`, `GET /api/v1/walled-garden/pools`
-
----
-
-### P0-3: Pro-Rata Calculator & Plan Changes
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `PlanChangeResource` | `PlanChange` | `plan-changes` | Plan Management | view, create, calculate, apply |
-| `ProrataCalculationResource` | `ProrataCalculation` | `prorata-calculations` | Plan Management | view |
-
-**API Endpoints:** `POST /api/v1/billing/plan-change/calculate`, `POST /api/v1/billing/plan-change/apply`
-
----
-
-### P0-4: Percentile Billing (95th)
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `PercentileBillingResource` | `BandwidthSample95th` | `percentile-billing` | Enterprise Billing | view, calculate, run |
-| `SLAReporterResource` | `EnterpriseSlaAudit` | `sla-reports` | Enterprise Billing | view, generate |
-
-**API Endpoints:** `POST /api/v1/enterprise/circuits/95th-percentile`, `GET /api/v1/enterprise/sla/report`
-
----
-
-### P0-5: Cashdesk POS (Shifts, Collections)
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `CashShiftResource` | `CashShift` | `cash-shifts` | Cash Operations | view, open, collect, close |
-| `CashCollectionResource` | `CashCollection` | `cash-collections` | Cash Operations | view, create |
-
-**API Endpoints:** `POST /api/v1/cashdesk/shifts/open`, `POST /api/v1/cashdesk/collections`, `POST /api/v1/cashdesk/shifts/close`
-
----
-
-### P0-6: Bank Reconciliation (Auto-Match)
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `BankStatementResource` | `BankStatement` | `bank-statements` | Banking & Reconciliation | view, upload, reconcile |
-| `ReconciliationMatchResource` | `ReconciliationMatch` | `reconciliation-matches` | Banking & Reconciliation | view, match, unmatch |
-
-**API Endpoints:** `POST /api/v1/banking/statements`, `POST /api/v1/banking/reconcile/auto`, `POST /api/v1/banking/reconcile/manual`
+| Type | Class | Live Route / Mount |
+|---|---|---|
+| Page | `App\Filament\Pages\NocCommandCenter` | `GET /admin/{tenant}/noc` (`filament.admin.pages.noc`) |
+| Page | `App\Filament\BankReconciliation\BankReconciliationPage` | `GET /admin/{tenant}/bank-reconciliation-page` |
+| Page | `App\Filament\BankReconciliation\Pages\ImportBankStatementPage` | `GET /admin/{tenant}/import-bank-statement-page` |
+| Resource Folder | `App\Filament\Resources\IpamDashboard` | `GET /admin/{tenant}/ipam-dashboard/ipam-dashboards` |
+| Widget | `App\Filament\Widgets\AiCopilotDrawerWidget` | Embedded widget |
+| Widget | `App\Filament\Widgets\NocTelemetryStripWidget` | Embedded widget |
+| Auth / Dashboard | Filament Core | `GET /admin/login`, `POST /admin/logout`, `GET /admin/{tenant}` |
+| Web NOC | Blade/Controller | `GET /noc/carrier`, `GET /noc/dashboard`, `GET /noc/resources/{resource}` |
 
 ---
 
-### P0-7: BEFTN Clearing Batches
+## 3. Verified Dead Route References & Hygiene Findings
 
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `BeftnBatchResource` | `BeftnBatch` | `beftn-batches` | Banking & Reconciliation | view, generate, export, process |
-| `BeftnTransactionResource` | `BeftnTransaction` | `beftn-transactions` | Banking & Reconciliation | view |
-| `BeftnReturnResource` | `BeftnReturn` | `beftn-returns` | Banking & Reconciliation | view, process |
+### Dead `route()` Calls in `backend/app/Filament/` (`4` Hits)
 
-**API Endpoints:** `POST /api/v1/banking/beftn/generate`, `POST /api/v1/banking/beftn/export`, `POST /api/v1/banking/beftn/returns`
+| File & Line | Referenced (Dead) Route Name | Expected / Issue |
+|---|---|---|
+| `app/Filament/Resources/LedgerEntryResource.php:258` | `filament.admin.resources.ledger-entry-resource.index` | Should be `filament.admin.resources.ledger-entries.index` |
+| `app/Filament/Resources/LedgerEntryResource.php:266` | `filament.admin.resources.ledger-entry-resource.index` | Should be `filament.admin.resources.ledger-entries.index` |
+| `app/Filament/Resources/IpPoolResource/Pages/ListIpPools.php:24` | `filament.resources.ip-pools.create` | Missing `admin.` prefix (`filament.admin.resources.ip-pools.create`) |
+| `app/Filament/Pages/NocCommandCenter.php:233` | `filament.admin.resources.network-alarms.edit` | No `NetworkAlarmResource` exists |
 
----
+### Missing Dedicated Policy Classes (`15/47`)
+`BankStatementLineResource`, `BankStatementResource`, `BranchResource`, `Customer360Resource`, `DistributionBoxResource`, `IpAssignmentResource`, `IpPoolResource`, `JournalEntryResource`, `LedgerAccountResource`, `LedgerEntryResource`, `PackageChangeResource`, `PackageResource`, `SubzoneResource`, `VoucherResource`, `ZoneResource`.
 
-### P0-8: VAT & Mushak 6.3 Reporting
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `VatMushakReportResource` | `VatMushakReport` | `vat-mushak-reports` | Compliance & Reporting | view, generate, export |
-| `ECaFSubmissionResource` | `ECaFSubmission` | `ecaf-submissions` | Compliance & Reporting | view, submit, audit |
-
-**API Endpoints:** `POST /api/v1/compliance/vat-mushak/generate`, `POST /api/v1/compliance/ecaf/submit`
-
----
-
-### P0-9: Reseller Wallet & Commission
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `ResellerWalletResource` | `ResellerWallet` | `reseller-wallets` | Reseller Management | view, topup, debit |
-| `ResellerTransactionResource` | `ResellerTransaction` | `reseller-transactions` | Reseller Management | view |
-| `CommissionResource` | `ResellerCommission` | `commissions` | Reseller Management | view, calculate |
-
-**API Endpoints:** `GET/POST /api/v1/reseller/wallet`, `POST /api/v1/reseller/wallet/topup`, `POST /api/v1/reseller/wallet/debit`
-
----
-
-### P0-10: Promotions & Coupons
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `PromotionResource` | `Promotion` | `promotions` | Promotions | view, create, edit, delete |
-| `CouponResource` | `Coupon` | `coupons` | Promotions | view, create, validate |
-
-**API Endpoints:** `POST /api/v1/promotions/apply`, `POST /api/v1/coupons/validate`
-
----
-
-### P0-11: Enterprise Circuit Provisioning
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `EnterpriseCircuitResource` | `EnterpriseCircuit` | `enterprise-circuits` | Enterprise Billing | view, create, edit, sla-audit |
-| `EnterpriseSlaResource` | `EnterpriseSlaAudit` | `enterprise-sla-audits` | Enterprise Billing | view, generate |
-
-**API Endpoints:** `GET/POST /api/v1/enterprise/circuits`, `GET /api/v1/enterprise/circuits/{id}/sla-audit`
-
----
-
-### P0-12: Multi-Tenancy RLS Enforcement
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| *No dedicated resource* | — | — | — | RLS is transparent; verified via `PostgresRlsIsolationTest.php` |
-
-**API Endpoints:** None — RLS enforced at PostgreSQL engine level via `app.current_tenant_id` GUC
-
----
-
-### P0-13: Double-Entry Ledger (Immutable)
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `JournalEntryResource` | `JournalEntry` | `journal-entries` | Accounting & Ledger | view, create (immutable), reverse |
-| `LedgerLineResource` | `LedgerLine` | `ledger-lines` | Accounting & Ledger | view (immutable) |
-| `AccountingPeriodResource` | `AccountingPeriod` | `accounting-periods` | Accounting & Ledger | view, close, reopen |
-
-**API Endpoints:** `POST /api/v1/accounting/journal-entries`, `POST /api/v1/accounting/journal-entries/{id}/reverse`, `POST /api/v1/accounting/periods/{id}/close`
-
----
-
-### P0-14: Payment Gateway Integration
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `PaymentWebhookResource` | `PaymentWebhook` | `payment-webhooks` | Payment Gateways | view, retry |
-| `PaymentTokenResource` | `PaymentToken` | `payment-tokens` | Payment Gateways | view, revoke |
-
-**API Endpoints:** `POST /api/v1/payments/mfs/webhook`, `POST /api/v1/payments/sslcommerz/ipn`, `POST /api/v1/payments/card/intent`
-
----
-
-### P0-15: RADIUS Accounting & CoA
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `CoAJobResource` | `CoAJob` | `coa-jobs` | RADIUS & Network | view, retry, trigger |
-| `RadAcctResource` | `RadAcct` | `radacct` | RADIUS & Network | view |
-| `NasResource` | `Nas` | `nas` | RADIUS & Network | view, create, edit, test |
-
-**API Endpoints:** `POST /api/v1/radius/coa/disconnect`, `POST /api/v1/radius/coa/change-speed`, `POST /api/v1/radius/coa/walled-garden`
-
----
-
-### P0-16: Subscriber Lifecycle
-
-| Resource | Model | Route Prefix | Navigation Group | Key Actions |
-|----------|-------|--------------|------------------|-------------|
-| `SubscriberResource` | `Subscriber` | `subscribers` | Subscriber Management | view, create, edit, provision, suspend, terminate, reactivate |
-| `SubscriberStatusLogResource` | `SubscriberStatusLog` | `subscriber-status-logs` | Subscriber Management | view |
-
-**API Endpoints:** `POST /api/v1/subscribers/{id}/provision`, `POST /api/v1/subscribers/{id}/suspend`, `POST /api/v1/subscribers/{id}/terminate`, `POST /api/v1/subscribers/{id}/reactivate`
-
----
-
-## P0-1 Inventory GUI (Detailed)
-
-| Resource | Model | Route Prefix | Navigation Group | Sort | Key Features |
-|----------|-------|--------------|------------------|------|--------------|
-| `InventoryWarehouseResource` | `InventoryWarehouse` | `inventory/warehouses` | Inventory & Procurement | 1 | CRUD, View Items action |
-| `InventoryItemResource` | `InventoryItem` | `inventory/items` | Inventory & Procurement | 2 | CRUD, Assign/Return actions, Serial tracking |
-| `InventoryMovementResource` | `InventoryMovement` | `inventory/movements` | Inventory & Procurement | 3 | Immutable (read-only), Replacement history |
-
-**API Endpoints:**
-- `GET/POST /api/v1/inventory/warehouses`
-- `GET/POST /api/v1/inventory/items`
-- `POST /api/v1/inventory/items/{id}/assign`
-- `POST /api/v1/inventory/items/{id}/return`
-- `GET /api/v1/inventory/movements`
-
-**Test Coverage:** `backend/tests/Feature/InventoryGuiFeatureTest.php` — 5 tests, 69 assertions
-
----
-
-## RBAC Enforcement (All Resources)
-
-All resources implement three-layer RBAC:
-
-1. **Filament Navigation** (`canViewAny()`): Hides resource from sidebar for unauthorized roles
-2. **Policy Layer** (`*Policy.php`): Gate checks on view, create, edit, delete
-3. **API Layer** (`Gate::allows()`): Controller actions gated by permissions
-
-**Role Matrix (Billing Roles):**
-
-| Role | Billing Resources | Accounting | Banking | Reseller | Compliance |
-|------|-------------------|------------|---------|----------|------------|
-| SuperAdmin | ✅ Full | ✅ Full | ✅ Full | ✅ Full | ✅ Full |
-| TenantAdmin | ✅ Own tenant | ✅ Own tenant | ✅ Own tenant | ❌ | ✅ Own tenant |
-| BillingAuditor | ✅ View only | ✅ View only | ✅ View only | ✅ View only | ✅ View only |
-| BillingClerk | ✅ Create/Edit | ✅ Create/Edit | ✅ Create/Edit | ❌ | ❌ |
-| NocEngineer | ❌ | ❌ | ❌ | ❌ | ❌ |
-| ResellerAgent | ❌ | ❌ | ❌ | ✅ Wallet | ❌ |
-
-**Strict Confidentiality:** Salary/payroll resources (P0-11 HRM) visible ONLY to SuperAdmin, BillingAuditor, BillingClerk — hidden from all technicians via `canViewAny()` and policy gates.
-
----
-
-## Tenant Scoping Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Filament Admin Panel                     │
-├─────────────────────────────────────────────────────────────┤
-│  Resource::canViewAny()  →  Sidebar visibility per role    │
-│  Resource::authorize()   →  Gate::allows() per action      │
-├─────────────────────────────────────────────────────────────┤
-│                    Policy Layer                             │
-│  *Policy::view()    →  Tenant scope + role check           │
-│  *Policy::create()  →  Permission + tenant boundary        │
-│  *Policy::update()  →  Permission + tenant boundary        │
-│  *Policy::delete()  →  SuperAdmin or permission + tenant   │
-├─────────────────────────────────────────────────────────────┤
-│                    Model Layer                              │
-│  BelongsToTenant      →  tenant_id column + relationship   │
-│  TenantScope          →  Global WHERE tenant_id = :active  │
-├─────────────────────────────────────────────────────────────┤
-│                    PostgreSQL Engine                        │
-│  RLS Policy (tenant_rls) → current_setting('app.current_tenant_id') │
-│  Citus Sharding       →  tenant_id distribution key        │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Route Registration
-
-All API routes registered in `backend/routes/api.php` under `/api/v1/` prefix with:
-- `auth:sanctum` middleware
-- `permission:{resource}.{action}` middleware
-- `tenant.bind` middleware (binds `app.current_tenant_id` GUC)
-
-Filament resources auto-register admin routes under `/admin/` prefix with:
-- `auth` middleware
-- `EnsureUserRole/Permission` middleware
-- `TenantScope` global scope applied automatically
-
----
-
-## Verification Commands
-
-```bash
-# List all Filament resources
-cd backend && php artisan filament:resources
-
-# Check route catalog
-php artisan route:list --path=api/v1 --columns=Method,URI,Action,Middleware
-
-# Verify tenant scoping on all models
-php artisan tinker --execute="
-    \$models = ['App\\Models\\Invoice', 'App\\Models\\Subscriber', 'App\\Models\\Ticket'];
-    foreach (\$models as \$m) {
-        echo \$m . ' scopes: ' . implode(', ', array_keys((new \$m)->getGlobalScopes())) . PHP_EOL;
-    }
-"
-```
+### Stray Backup Files in `backend/app/Filament/Resources/` (`3` Files)
+- `JournalEntryResource.php.bak`
+- `JournalEntryResource.php.fixed`
+- `WebhookSubscriptionResource.php.bak`
