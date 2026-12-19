@@ -40,8 +40,10 @@ chmod 640 "${RADDB_DIR}/radiusd.conf" "${RADDB_DIR}/clients.conf" "${RADDB_DIR}/
 # Ensure the freerad user can read all config files and traverse directories.
 chmod -R o+rX "${RADDB_DIR}" 2>/dev/null || true
 
-# rlm_sql_postgresql.so needs libpq.so.5 which is not in the base image.
-apk add --no-cache libpq 2>/dev/null || true
+# rlm_sql_postgresql.so needs libpq.so.5 (baked into isp-billing/freeradius:3.2.3-libpq).
+if [ ! -e /usr/lib/libpq.so.5 ]; then
+    apk add --no-cache libpq 2>/dev/null || true
+fi
 
 # The image ships no freerad user/group; create them so radiusd can drop
 # privileges (security { user = freerad; group = freerad; } in radiusd.conf).

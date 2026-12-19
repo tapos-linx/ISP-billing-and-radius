@@ -12,4 +12,4 @@ RUN apk add --no-cache libpq \
     && chown -R freerad:freerad /var/log/freeradius /var/run/freeradius
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD pgrep -x radiusd >/dev/null 2>&1 || exit 1
+    CMD pidof radiusd >/dev/null 2>&1 || exit 1
