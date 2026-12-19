@@ -3,9 +3,9 @@
 **Review Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
 **Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Reviewed Checkpoint SHA:** `b617c02df92d9657f88d52bc48e1bfb41ee91215` (+ this doc commit)  
-**Environment:** Isolated Antigravity Linux VM (PHP `8.3.6`, Composer `2.11.2`, Laravel `12.77.0`, Filament `3.3.62`, Citus `12.1`, Redis `7-alpine`, ClickHouse `24.3-alpine`)  
-**Release Verdict:** **NO-GO (BLOCKED)** — All local static-analysis, formatting, supply-chain (`composer audit`: `0`), unit, Filament, Security, and top-level Feature test suites (**`670/670` tests, `3,824` assertions**) are **100% green**, but remote/external P0 blockers remain open (`P0-14`, `P0-11` external key rotation, `P0-2`/`P0-3`/`P0-4`/`P0-6` remote Ubuntu server runtime, plus `trivy`/`semgrep`).
+**Reviewed Checkpoint SHA:** `fa3a05eaae0a13b7782c38962bd2d289308519b4` (`fa3a05ea`, pushed to `origin/feat/enterprise-gui-completion`)  
+**Environment (`billing-t-d` live + prior VM checkpoint):** Host CLI `PHP 8.5.4` vs `laravel_bss_oss` container `PHP 8.3.37` (gap open; container lacks `composer`, `phpstan`, `pint`), Composer `2.11.2`, Laravel `12.77.0`, Filament `3.3.62`, Citus `12.1` (`12.1.3-alpine` runtime / `12.1` test), Redis `7-alpine` (`isp_test_redis`) / `7.2-alpine` (`redis_cluster`), ClickHouse `24.3-alpine`, FreeRADIUS `3.2.3-alpine`  
+**Release Verdict:** **NO-GO (BLOCKED)** — Live `billing-t-d` checks confirm **PHPStan Level 8 `0` errors** and **Security Suite `18/18` (`63` assertions)** after `fa3a05ea`, alongside prior checkpoint `670/670` suite pass (`9fae9ca5`/`b617c02`), but P0 blockers remain open: **P0-11** (historical credential rotation), **P0-14** (Citus reference/sharding), **Citus 12.1 distributed-table RLS constraint**, **PHP `8.3.37` vs `8.5.4` gap**, **live container redeploys (`isp_test_redis`, `redis_cluster`, `freeradius_aaa`) & `nas` row `id=3` cleanup (awaiting approval)**, and **`[BLOCKED]` scanners on `billing-t-d` (`trivy`, `semgrep`, `shellcheck`, `gitleaks`)**.
 
 ---
 
@@ -13,19 +13,20 @@
 
 | Gate | Command | Result | Classification |
 |---|---|---|---|
-| **PHPStan Level 8 (`2.4.0`, `phpVersion: 80300`)** | `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `0` errors** (down from `127` at `2461378`; zero rules weakened) | `[IMPLEMENTED & TESTED]` |
-| **Laravel Pint (`1.33.0`)** | `./vendor/bin/pint --test` | **`[PASS]` `900/900` files** | `[IMPLEMENTED & TESTED]` |
-| **Composer Audit & Schema** | `composer audit`, `composer validate`, `composer check-platform-reqs` | **`[PASS]` `0` advisories** (down from `91` across `18` packages); `composer.json` valid with `0` warnings | `[IMPLEMENTED & TESTED]` |
-| **Bounded PHPUnit Sub-Suites (`18/18`)** | `tests/Unit` + all 17 `tests/Feature/*/` dirs | **`[PASS]` `432/432` tests, `1,810` assertions, `0` failures, `0` errors** | `[IMPLEMENTED & TESTED]` |
-| **Filament Feature Suite (`21/21` files)** | `./vendor/bin/phpunit tests/Feature/Filament` | **`[PASS]` `186/186` tests, `849` assertions** | `[IMPLEMENTED & TESTED]` |
-| **Security Suite (`3/3` files)** | `./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions** | `[IMPLEMENTED & TESTED]` |
-| **Top-Level Feature Tests (`36/36` files)** | `tests/Feature/*.php` per-file bounded run | **`[PASS]` `36/36` files (`238/238` tests, `2,014` assertions, `0` failures, `0` timeouts)** | `[IMPLEMENTED & TESTED]` |
-| **Shell Scripts (`bash -n` + `shellcheck`)** | `scripts/audit/antigravity_evidence_suite.sh --shell` | **`[PASS]` `0` syntax errors, `0` ShellCheck warnings** | `[IMPLEMENTED & TESTED]` |
-| **Compose YAML Validation** | `docker compose -f <file> config --quiet` | **`[PASS]`** (`compose.demo.yml`, `compose.prod.yml`, `docker-compose.monitoring.yml` fail closed) | `[IMPLEMENTED & TESTED]` |
+| **PHPStan Level 8 (`billing-t-d`, live `fa3a05ea`)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`, `phpstan.neon` unchanged) | `[IMPLEMENTED & TESTED]` |
+| **Security Suite (`billing-t-d`, live `fa3a05ea`)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions** (`00:02.979`, after removing empty `REDIS_PASSWORD` override in `phpunit.xml`) | `[IMPLEMENTED & TESTED]` |
+| **Laravel Pint (`1.33.0`, prior checkpoint `b617c02`)** | `./vendor/bin/pint --test` | **`[PASS]` `900/900` files** (not re-run on `billing-t-d` in this pass) | `[HISTORICAL CHECKPOINT]` |
+| **Composer Audit & Schema (prior checkpoint `b617c02`)** | `composer audit`, `composer validate`, `composer check-platform-reqs` | **`[PASS]` `0` advisories** (`laravel_bss_oss` lacks `composer` binary on `billing-t-d`) | `[HISTORICAL CHECKPOINT]` |
+| **Bounded PHPUnit Sub-Suites (prior checkpoint `b617c02`)** | `tests/Unit` + all 17 `tests/Feature/*/` dirs | **`[PASS]` `432/432` tests, `1,810` assertions** | `[HISTORICAL CHECKPOINT]` |
+| **Filament Feature Suite (prior checkpoint `b617c02`)** | `./vendor/bin/phpunit tests/Feature/Filament` | **`[PASS]` `186/186` tests, `849` assertions** | `[HISTORICAL CHECKPOINT]` |
+| **Top-Level Feature Tests (prior checkpoint `b617c02`)** | `tests/Feature/*.php` per-file bounded run | **`[PASS]` `36/36` files (`238/238` tests, `2,014` assertions)** | `[HISTORICAL CHECKPOINT]` |
+| **Host vs Container PHP Parity (`billing-t-d`)** | `php -v` vs `docker exec laravel_bss_oss php -v` | **`[OPEN GAP]`** Host `PHP 8.5.4` vs container `PHP 8.3.37` | `[NOT VERIFIED]` |
+| **Scanners (`billing-t-d` host)** | `command -v trivy semgrep shellcheck gitleaks` | **`[BLOCKED]`** All 4 binaries **`MISSING`** on `billing-t-d` | `[BLOCKED]` |
+| **Compose YAML Validation (prior checkpoint)** | `docker compose -f <file> config --quiet` | **`[PASS]`** (`compose.demo.yml`, `compose.prod.yml`, `docker-compose.monitoring.yml` fail closed) | `[HISTORICAL CHECKPOINT]` |
 
 ---
 
-## 2. Verified Remediations Reviewed (`01739a3..b617c02`)
+## 2. Verified Remediations Reviewed (`01739a3..fa3a05ea`)
 
 1. **Static Analysis & Runtime Bug Elimination (`fbeee85`, `947b07a`, `84dd9be`, `83da6da`):**
    - Burned down PHPStan Level 8 errors from `127 -> 0` across 40+ Policies, Controllers, Models, Services, and Filament Resources/Pages without weakening `backend/phpstan.neon` (and pinned `phpVersion: 80300` in `f416ea3`).
@@ -47,6 +48,10 @@
 6. **Supply-Chain Security Upgrades (`b617c02`, `P0-13` — FIXED):**
    - Upgraded `backend/composer.lock` to Laravel `12.77.0`, Filament `3.3.62`, Symfony `7.4.27`, Guzzle `7.19.1`, Carbon `3.16.0`, CommonMark `2.10.15`, `phpdotenv` `5.8.1`, PHPStan `2.4.0`, and Pint `1.33.0`; pinned `laravel/pint: ^1.33` and removed `config.policy.advisories.block=false` in `backend/composer.json`.
    - Fixed closure null-safety in `PaymentReceiptMail` and aligned 8 service `@param array<string, mixed>` annotations for Laravel 12 + PHPStan `2.4.0` Level 8 (`0` errors, `670/670` PHPUnit tests passing).
+7. **Fail-Closed Tenant Check, Force RLS & Test Env Override (`fa3a05ea`, `billing-t-d` live verified):**
+   - `AgentCommissionController::store()` now throws `\RuntimeException` instead of silently falling back to `tenant_id = 1` when `$agent->employee` or `tenant_id` is missing.
+   - Added additive migration `2026_12_19_000003_force_rls_on_non_citus_tenant_tables.php` (`ALTER TABLE ... FORCE ROW LEVEL SECURITY` on `olts`, `onus`, `tickets`).
+   - Removed `<env name="REDIS_PASSWORD" value=""/>` from `backend/phpunit.xml` (CI workflows already set `REDIS_PASSWORD: ""` explicitly), eliminating `WebhookSecurityTest` `RedisException: NOAUTH` against `isp_test_redis` (`127.0.0.1:56379`). Verified live: **PHPStan L8 `0` errors**, **Security suite `18/18` (`63` assertions)**.
 
 ---
 
@@ -55,6 +60,11 @@
 | Severity | Finding | Status / Evidence |
 |---|---|---|
 | **P0-14 (1–10M Scale)** | `billing_audit_logs`, `dunning_events`, and `hotspot_vouchers` are Citus reference tables (`partmethod='n'`); `invoices` and `payments` are hash-distributed by `tenant_id` instead of `subscriber_id`. | `[BLOCKED]` — Requires offline Citus re-sharding plan & Category B approval. |
+| **P0 (Citus 12.1 RLS Gap)** | `CREATE POLICY` / `ENABLE ROW LEVEL SECURITY` fails with `SQLSTATE[XX000]: unrecognized node type: 13` on all `pg_dist_partition` tables (`subscribers`, `invoices`, `payments`, `radcheck`, `radreply`, `radacct`, `cgnat_bindings`, `nas`, `tenants`, etc.). | `[OPEN]` — Documented in `docs/architecture/CITUS_RLS_CONSTRAINT.md`; compensating `TenantScope` + `TenantContext` + Policies required. |
+| **P0 (PHP Version Parity Gap)** | `billing-t-d` host CLI runs **`PHP 8.5.4`** while `laravel_bss_oss` runs **`PHP 8.3.37`** (and lacks `composer`/`phpstan`/`pint` in container). | `[OPEN]` — Align test/CI/runtime PHP versions before release sign-off. |
+| **P0 (Runtime Drift on `billing-t-d`)** | `redis_cluster` & `freeradius_aaa` currently run from `/opt/isp-billing` (`main` @ `1ebd6a3`, dirty tree), not `feat/enterprise-gui-completion` (`6ea8bfd` / `fa3a05ea`); `isp_test_redis` exposes `--requirepass` in argv; `citus_master` `nas` row `id=3` has malformed trailing newline (`'116.204.142.245:1881\n'`, length `21`) and duplicate `shortname='mikrotik-lab-bras'`. | `[BLOCKED]` — Awaiting operator approval for non-destructive redeploy & DB cleanup. |
+| **P0 (Missing Scanners)** | `trivy`, `semgrep`, `shellcheck`, and `gitleaks` are not installed on `billing-t-d`. | `[BLOCKED]` |
 | **P1-1 (GUI/RBAC Hygiene)** | `docs/enterprise-gui/GUI_ROUTE_CATALOG.md` references 22+ unimplemented routes; `15/47` Filament resources still lack dedicated Policy classes; `OltResource` and `OltDeviceResource` remain duplicated. | `[PARTIAL]` |
 | **P1-3 (Multi-Vendor OLT)** | All 5 GPON OLT drivers (`Huawei`, `ZTE`, `VSOL`, `C-Data`, `BDCOM`) return synthetic arrays with no live SNMP/SSH/NETCONF/TL1 transport. | `[MOCKED]` |
 | **P2 (PHPUnit Deprecations)** | 55 `/** @test */` docblock deprecation notices across `tests/Unit` (9) and `tests/Feature/Filament` (46) under PHPUnit 11.5 (30 eliminated in `GeographicHierarchyFeatureTest`). | `[IMPLEMENTED & TESTED]` (non-blocking; migrate to `#[Test]` attributes). |
+| **P2 (`config/database.php` secret trim)** | Lines 160 & 171 use `str_replace(['r', "\r", "\n"], '', ...)` when reading `/run/secrets/redis_password`, which strips literal lowercase `r` if that file is mounted. | `[OPEN]` (follow-up fix: `trim(..., "\r\n")`). |

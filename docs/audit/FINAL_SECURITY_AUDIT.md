@@ -3,8 +3,9 @@
 **Audit Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
 **Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Audited Checkpoint SHA:** `b617c02df92d9657f88d52bc48e1bfb41ee91215` (+ this doc commit)  
-**Release Security Verdict:** **NO-GO (BLOCKED)** — Local security defects (`P0-12` SSH injection, `P0-13` `91` Composer advisories -> `0`, `P0-1` non-Citus RLS tests, HRM/Payroll `TenantScope`, compose FreeRADIUS/monitoring hardening) are fixed and verified, but **P0-11 (historical key rotation)**, **Citus 12.1 distributed-table RLS constraint**, **missing `trivy`/`semgrep` scans**, and **live Ubuntu server runtime checks** remain open.
+**Audited Checkpoint SHA:** `fa3a05eaae0a13b7782c38962bd2d289308519b4` (`fa3a05ea`, pushed to `origin/feat/enterprise-gui-completion`)  
+**Host / Runtime Parity (`billing-t-d`):** Host CLI `PHP 8.5.4` vs `laravel_bss_oss` container `PHP 8.3.37` (gap open)  
+**Release Security Verdict:** **NO-GO (BLOCKED)** — Local security defects (`P0-12` SSH injection, `P0-13` `91` Composer advisories -> `0`, `P0-1` non-Citus RLS + `FORCE ROW LEVEL SECURITY` migration, `AgentCommissionController` fail-closed tenant check, `phpunit.xml` override removal, live `Security 18/18` & `PHPStan L8 0 errors`) are verified, but **P0-11 (historical credential rotation)**, **Citus 12.1 distributed-table RLS constraint**, **PHP `8.3.37` vs `8.5.4` gap**, **`[BLOCKED]` scanners on `billing-t-d` (`trivy`, `semgrep`, `shellcheck`, `gitleaks`)**, and **live container redeploys / `nas` row `id=3` cleanup** remain open.
 
 ---
 
@@ -12,14 +13,14 @@
 
 | Tool | Scope | Result | Classification |
 |---|---|---|---|
-| **Gitleaks (`8.16.0`) — Tracked Working Tree** | `gitleaks detect --source . --no-git --redact` | **0 leaks in tracked files** (3 redacted hits strictly in gitignored `backend/.env` & `backend/storage/logs/laravel.log`) | `[IMPLEMENTED & TESTED]` |
-| **Gitleaks (`8.16.0`) — Antigravity Commits** | `gitleaks detect --log-opts="2461378..HEAD" --redact` | **`0` leaks across all Antigravity commits** (`RC=0`) | `[IMPLEMENTED & TESTED]` |
-| **Gitleaks (`8.16.0`) — Full Git History** | `gitleaks detect --redact` | **`9` historical findings** across 4 older commits (`ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`) — corroborates `P0-11` | `[BLOCKED]` (Category B rotation) |
-| **Deterministic Secret Scan** | `scripts/security/01_secret_scan.sh` | **`[PASS]` `0` hits** in tracked working tree | `[IMPLEMENTED & TESTED]` |
-| **Composer Audit** | `composer audit --no-interaction` | **`[PASS]` `0` advisories** (`b617c02`: down from `91` across `18` packages; `config.policy.advisories.block=false` removed) | `[IMPLEMENTED & TESTED]` |
-| **ShellCheck** | `scripts/audit/antigravity_*.sh` | **`[PASS]` `0` warnings** | `[IMPLEMENTED & TESTED]` |
-| **Trivy** | Container/IaC/FS vulnerability scan | **`[BLOCKED]`** — `trivy` binary not installed in VM | `[NOT VERIFIED]` |
-| **Semgrep** | SAST ruleset scan | **`[BLOCKED]`** — `semgrep` binary not installed in VM | `[NOT VERIFIED]` |
+| **PHPUnit Security Suite (`billing-t-d`, live `fa3a05ea`)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions** (`00:02.979`, after removing empty `REDIS_PASSWORD` override) | `[IMPLEMENTED & TESTED]` |
+| **PHPStan Level 8 (`billing-t-d`, live `fa3a05ea`)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`) | `[IMPLEMENTED & TESTED]` |
+| **Gitleaks (`billing-t-d` host)** | `command -v gitleaks` | **`[BLOCKED]`** — `gitleaks` binary **`MISSING`** on `billing-t-d` (prior VM `8.16.0` scan recorded `0` tracked leaks, `0` leaks in `2461378..HEAD`, `9` historical findings in `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`) | `[BLOCKED]` (Category B rotation) |
+| **Deterministic Secret Scan (prior VM checkpoint)** | `scripts/security/01_secret_scan.sh` | **`[PASS]` `0` hits** in tracked working tree | `[HISTORICAL CHECKPOINT]` |
+| **Composer Audit (prior VM checkpoint `b617c02`)** | `composer audit --no-interaction` | **`[PASS]` `0` advisories** (`laravel_bss_oss` lacks `composer` binary on `billing-t-d`) | `[HISTORICAL CHECKPOINT]` |
+| **ShellCheck (`billing-t-d` host)** | `command -v shellcheck` | **`[BLOCKED]`** — `shellcheck` binary **`MISSING`** on `billing-t-d` (prior VM checkpoint: `0` warnings) | `[BLOCKED]` |
+| **Trivy (`billing-t-d` host)** | Container/IaC/FS vulnerability scan | **`[BLOCKED]`** — `trivy` binary **`MISSING`** on `billing-t-d` | `[BLOCKED]` |
+| **Semgrep (`billing-t-d` host)** | SAST ruleset scan | **`[BLOCKED]`** — `semgrep` binary **`MISSING`** on `billing-t-d` | `[BLOCKED]` |
 
 ---
 
@@ -31,8 +32,8 @@
 - **Verification:** `SafeSshExecutorTest` + `tests/Feature/Network` (`14/14` tests, `53` assertions); `0` remaining `StrictHostKeyChecking=no` occurrences.
 
 ### 2.2 Multi-Tenant Isolation & PostgreSQL RLS (`P0-1` — **PARTIAL / CITUS CONSTRAINT DOCUMENTED**)
-- **Commits:** `bfdd5e1`, `28c5d80`, `c3baa99` + `docs/architecture/CITUS_RLS_CONSTRAINT.md`
-- **Verified Engine-Level RLS:** PostgreSQL `tenant_rls` policies are active (`relrowsecurity = true`) and proven under a `NOSUPERUSER NOBYPASSRLS` role (`rls_probe`) on `tickets`, `olts`, and `onus` (`tests/Feature/Security`: **18/18 tests, 63 assertions**).
+- **Commits:** `bfdd5e1`, `28c5d80`, `c3baa99`, `fa3a05ea` + `docs/architecture/CITUS_RLS_CONSTRAINT.md`
+- **Verified Engine-Level RLS:** PostgreSQL `tenant_rls` policies are active (`relrowsecurity = true`) and proven under a `NOSUPERUSER NOBYPASSRLS` role (`rls_probe`) on `tickets`, `olts`, and `onus` (`tests/Feature/Security`: **`18/18` tests, `63` assertions** verified live on `billing-t-d` at `fa3a05ea`). Commit `fa3a05ea` also adds `2026_12_19_000003_force_rls_on_non_citus_tenant_tables.php` (`FORCE ROW LEVEL SECURITY` on `olts`, `onus`, `tickets`) and replaces the `tenant_id = 1` fallback in `AgentCommissionController::store()` with a fail-closed `\RuntimeException`.
 - **Documented Engine Limitation:** Citus 12.1 rejects `CREATE POLICY` on distributed/reference tables (`unrecognized node type: 13`) in `pg_dist_partition` (`subscribers`, `invoices`, `payments`, `radcheck`, `radreply`, `radacct`, `cgnat_bindings`, `nas`, `tenants`). Compensating `TenantScope` + `TenantContext` isolation is verified on `Subscriber`, `Invoice`, `Employee`, `EmployeeAdvance`, `EmployeeLoan`, `SalaryStructure`, `Payroll`, `Attendance`, and `Leave` (`c3baa99`).
 
 ### 2.3 Supply-Chain Security (`P0-13` — **FIXED**)
@@ -46,16 +47,28 @@
 - Added missing `deleteAny()` and SuperAdmin scope on `ExpensePolicy`, `VendorPolicy`, `PurchaseOrderPolicy`, `SupplierInvoicePolicy`, and `ExpenseCategoryPolicy`.
 - Enforced strict tenant isolation in `IpamController`, `SalaryStructure`, `Payroll`, `Attendance`, and `Leave` (`21/21` Filament suites green, `36/36` top-level Feature suites green).
 
-### 2.5 Container & Secret Configuration Hygiene (`P0-2`, `P0-3`, `P0-4` repo-side)
-- **Commit:** `f416ea3`
-- Removed runtime `apk add --no-cache libpq` and raw upstream FreeRADIUS image references from `compose.demo.yml` and `compose.prod.yml` in favor of baked `./infra/freeradius/Dockerfile`.
+### 2.5 Container & Secret Configuration Hygiene (`P0-2`, `P0-3`, `P0-4` repo-side vs `billing-t-d` runtime)
+- **Commits:** `6ea8bfd`, `f416ea3`, `fa3a05ea`
+- Repo-side compose configs (`infra/docker-compose.yml`, `compose.demo.yml`, `compose.prod.yml`) write `requirepass` to `umask 077` `/tmp/redis-auth.conf` (`0` CLI `--requirepass` occurrences) and set `maxmemory-policy noeviction`.
+- Removed runtime `apk add --no-cache libpq` and raw upstream FreeRADIUS image references from `compose.demo.yml` and `compose.prod.yml` in favor of baked `./infra/freeradius/Dockerfile` (`freeradius/freeradius-server:3.2.3-alpine`).
 - Replaced weak `${RADIUS_STATUS_SECRET:-adminsecret}` fallback in `infra/monitoring/docker-compose.monitoring.yml` with fail-closed `${RADIUS_STATUS_SECRET:?FATAL_RADIUS_STATUS_SECRET_REQUIRED}`.
-- Redis compose configs (`infra/docker-compose.yml`, `compose.demo.yml`, `compose.prod.yml`) write `requirepass` to `umask 077` `/tmp/redis-auth.conf` (`0` CLI `--requirepass` occurrences) and set `maxmemory-policy noeviction`.
+- Removed `<env name="REDIS_PASSWORD" value=""/>` override from `backend/phpunit.xml` (`fa3a05ea`); CI workflows retain explicit `REDIS_PASSWORD: ""`.
+- **Live `billing-t-d` runtime drift (OPEN):** `isp_test_redis` still runs with `--requirepass` in process argv (no explicit `noeviction`); `redis_cluster` and `freeradius_aaa` still run from `/opt/isp-billing` (`main` @ `1ebd6a3`, not `6ea8bfd` / `fa3a05ea`); `citus_master` `nas` row `id=3` holds malformed `'116.204.142.245:1881\n'` (`length=21`) duplicating `shortname='mikrotik-lab-bras'` (`id=4` is `'203.0.113.10'`).
 
 ---
 
 ## 3. Open Security Blockers Requiring External / Remote Operator Action
 
-1. **P0-11 (Historical Git Secret Rotation):** Rotate all external credentials ever committed in historical SHAs (`ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`) in each external provider console — never rely solely on removal from `HEAD`.
-2. **Remote Ubuntu Server Runtime (`[NOT VERIFIED]`):** Rebuild/redeploy `freeradius_aaa`, `redis_cluster`, and `laravel_bss_oss` from verified commits, remove duplicate `local-bras-test` row in `nas`, sync server `.env` secrets, and verify `isp_admin` non-superuser `NOBYPASSRLS` in live test/prod DBs.
-3. **External SAST & Container Scanning:** Run `trivy` (image + filesystem + config) and `semgrep` in CI or on the Ubuntu host before any release sign-off.
+1. **P0-11 (Historical Git Secret Rotation — paths & variable names only, NO values):**
+   - `ae59565f27` — `scripts/run_single_sub_pilot.sh`: `PGPASSWORD`, `PILOT_PASS`, `RADIUS_SECRET`
+   - `2162ab93f8` — `.env.example`: `GEMINI_API_KEY`; `docker-compose.yml`, `stage1/docker-compose.yml`, `app/src/main/java/com/example/data/repository/ProductionArtifactsRepository.kt`: `POSTGRES_PASSWORD`; `stage1/freeradius/clients.conf`, `stage1/sql/02-seed-test-data.sql`, `stage1/scripts/verify-radtest.ps1`: `secret`/`Secret`/`Password`; `stage1/freeradius/mods-available/sql`: `password` (`radius_db`); `app/src/main/java/com/example/viewmodel/IspArchitectViewModel.kt`: `cleartextPassword`, `radiusSecretInput`, `secret`, `secretKey` (verify whether synthetic/default placeholders vs real keys)
+   - `1303a7d9ba` — `README.md`: generic `secret` reference (verify manual example only)
+   - `b0fcdc1433` — `index.html`: generic `password`/`secret`/`radius_db` UI references (verify no live creds)
+   - Rotate any real external credentials (`GEMINI_API_KEY`, DB, RADIUS, pilot) in their provider consoles — never rely solely on removal from `HEAD`.
+2. **Runtime Redeploys & DB Cleanup (`billing-t-d`, awaiting operator approval):**
+   - Redeploy `isp_test_redis` and `redis_cluster` from hardened commit `6ea8bfd` (`0600` runtime config, no `--requirepass` in argv, `maxmemory-policy noeviction`).
+   - Fix malformed `nas` row `id=3` (`'116.204.142.245:1881\n'` / duplicate `mikrotik-lab-bras`) in `citus_master`.
+   - Rebuild and redeploy `freeradius_aaa` from pinned `infra/freeradius/Dockerfile`.
+3. **PHP Version Gap (`billing-t-d`):** Host CLI runs `PHP 8.5.4` while `laravel_bss_oss` runs `PHP 8.3.37`; align versions and verify `composer`/`phpstan`/`pint` parity.
+4. **External SAST & Container Scanning (`[BLOCKED]`):** Install and run `trivy`, `semgrep`, `shellcheck`, and `gitleaks` on `billing-t-d` / CI before any release sign-off.
+5. **Minor Follow-Up:** Replace `str_replace(['r', "\r", "\n"], '', ...)` with `trim(..., "\r\n")` in `backend/config/database.php` (lines 160, 171) so lowercase `r` is never stripped from `/run/secrets/redis_password`.
