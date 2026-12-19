@@ -3,9 +3,9 @@
 **Audit Date (UTC):** 2026-12-19  
 **Branch:** `feat/enterprise-gui-completion`  
 **Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Audited Checkpoint SHA:** `fa3a05eaae0a13b7782c38962bd2d289308519b4` (`fa3a05ea`, pushed to `origin/feat/enterprise-gui-completion`)  
+**Audited Checkpoint SHA:** `7cd60412` (+ this doc/fix commit on `feat/enterprise-gui-completion`)  
 **Host / Runtime Parity (`billing-t-d`):** Host CLI `PHP 8.5.4` vs `laravel_bss_oss` container `PHP 8.3.37` (gap open)  
-**Release Security Verdict:** **NO-GO (BLOCKED)** — Local security defects (`P0-12` SSH injection, `P0-13` `91` Composer advisories -> `0`, `P0-1` non-Citus RLS + `FORCE ROW LEVEL SECURITY` migration, `AgentCommissionController` fail-closed tenant check, `phpunit.xml` override removal, live `Security 18/18` & `PHPStan L8 0 errors`) are verified, but **P0-11 (historical credential rotation)**, **Citus 12.1 distributed-table RLS constraint**, **PHP `8.3.37` vs `8.5.4` gap**, **`[BLOCKED]` scanners on `billing-t-d` (`trivy`, `semgrep`, `shellcheck`, `gitleaks`)**, and **live container redeploys / `nas` row `id=3` cleanup** remain open.
+**Release Security Verdict:** **NO-GO (BLOCKED)** — Local security defects (`P0-12` SSH injection, `P0-13` `91` Composer advisories -> `0`, `P0-1` non-Citus RLS + `FORCE ROW LEVEL SECURITY` migration, `AgentCommissionController` fail-closed tenant check, `phpunit.xml` override removal, live hardening **A/B/C-2B/D**, `config/database.php` trim fix, `Security 18/18`, `WebhookSecurityTest 10/10`, `PHPStan L8 0 errors`) are verified, but **P0-11 (historical credential rotation)**, **P0-14 (Citus re-sharding & 12.1 RLS gap)**, **PHP `8.3.37` vs `8.5.4` parity**, **`freeradius_aaa` healthcheck bug (`pgrep -x radiusd`)**, and **`[BLOCKED]` scanners on `billing-t-d` (`trivy`, `semgrep`, `shellcheck`, `gitleaks`)** remain open.
 
 ---
 
@@ -13,8 +13,8 @@
 
 | Tool | Scope | Result | Classification |
 |---|---|---|---|
-| **PHPUnit Security Suite (`billing-t-d`, live `fa3a05ea`)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions** (`00:02.979`, after removing empty `REDIS_PASSWORD` override) | `[IMPLEMENTED & TESTED]` |
-| **PHPStan Level 8 (`billing-t-d`, live `fa3a05ea`)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`) | `[IMPLEMENTED & TESTED]` |
+| **PHPUnit Security Suite (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions**; `WebhookSecurityTest` re-verified **`10/10` (`16` assertions)** against hardened `isp_test_redis` | `[IMPLEMENTED & TESTED]` |
+| **PHPStan Level 8 (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`) | `[IMPLEMENTED & TESTED]` |
 | **Gitleaks (`billing-t-d` host)** | `command -v gitleaks` | **`[BLOCKED]`** — `gitleaks` binary **`MISSING`** on `billing-t-d` (prior VM `8.16.0` scan recorded `0` tracked leaks, `0` leaks in `2461378..HEAD`, `9` historical findings in `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433`) | `[BLOCKED]` (Category B rotation) |
 | **Deterministic Secret Scan (prior VM checkpoint)** | `scripts/security/01_secret_scan.sh` | **`[PASS]` `0` hits** in tracked working tree | `[HISTORICAL CHECKPOINT]` |
 | **Composer Audit (prior VM checkpoint `b617c02`)** | `composer audit --no-interaction` | **`[PASS]` `0` advisories** (`laravel_bss_oss` lacks `composer` binary on `billing-t-d`) | `[HISTORICAL CHECKPOINT]` |
@@ -53,7 +53,12 @@
 - Removed runtime `apk add --no-cache libpq` and raw upstream FreeRADIUS image references from `compose.demo.yml` and `compose.prod.yml` in favor of baked `./infra/freeradius/Dockerfile` (`freeradius/freeradius-server:3.2.3-alpine`).
 - Replaced weak `${RADIUS_STATUS_SECRET:-adminsecret}` fallback in `infra/monitoring/docker-compose.monitoring.yml` with fail-closed `${RADIUS_STATUS_SECRET:?FATAL_RADIUS_STATUS_SECRET_REQUIRED}`.
 - Removed `<env name="REDIS_PASSWORD" value=""/>` override from `backend/phpunit.xml` (`fa3a05ea`); CI workflows retain explicit `REDIS_PASSWORD: ""`.
-- **Live `billing-t-d` runtime drift (OPEN):** `isp_test_redis` still runs with `--requirepass` in process argv (no explicit `noeviction`); `redis_cluster` and `freeradius_aaa` still run from `/opt/isp-billing` (`main` @ `1ebd6a3`, not `6ea8bfd` / `fa3a05ea`); `citus_master` `nas` row `id=3` holds malformed `'116.204.142.245:1881\n'` (`length=21`) duplicating `shortname='mikrotik-lab-bras'` (`id=4` is `'203.0.113.10'`).
+- **Live `billing-t-d` hardening completed (2026-12-19):**
+  - **A (`isp_test_redis`):** Recreated on `127.0.0.1:56379->6379` (existing volume preserved) with `600 redis:redis /usr/local/etc/redis/redis.conf`, `maxmemory-policy noeviction`, and zero `--requirepass` in `ps`/`Config.Cmd`. Verified `WebhookSecurityTest` **`10/10` (`16` assertions)**.
+  - **B (`redis_cluster`):** Redeployed via `/opt/isp-billing/infra/docker-compose.security-override.yml` matching `6ea8bfd` (`600 root:root /tmp/redis-auth.conf`, `maxmemory-policy noeviction`, zero `--requirepass` in `ps`/`Config.Cmd`, volume preserved); status **`running | healthy`**.
+  - **C-2B (`citus_master` `nas` row `id=3`):** Backed up `nas` to `/tmp/nas_backup.sql` (`chmod 600`), deleted malformed/duplicate row `id=3` (`'116.204.142.245:1881\n'`) in a transaction (`DELETE 1`); remaining rows `id=1` and `id=4`.
+  - **D (`freeradius_aaa`):** Rebuilt `isp-billing/freeradius:3.2.3-libpq` from `infra/freeradius/Dockerfile` (`libpq.so.5` baked in, `rlm_sql_postgresql` loaded & linked, `Invalid address` error gone after restart). `/opt/isp-billing/infra/freeradius/entrypoint.sh` guarded `apk add --no-cache libpq` behind `[ ! -e /usr/lib/libpq.so.5 ]`. **Open runtime finding:** Dockerfile `HEALTHCHECK` (`pgrep -x radiusd`) exits `1` on Alpine 3.13 BusyBox so container reports `unhealthy` despite PID 1 `radiusd` serving (`pidof radiusd` exits `0`).
+  - **`backend/config/database.php` (lines 160 & 171):** Fixed `str_replace(['r', "\r", "\n"], '', ...)` -> `trim(..., "\r\n")` so lowercase `r` is never stripped from `/run/secrets/redis_password`.
 
 ---
 
@@ -65,10 +70,7 @@
    - `1303a7d9ba` — `README.md`: generic `secret` reference (verify manual example only)
    - `b0fcdc1433` — `index.html`: generic `password`/`secret`/`radius_db` UI references (verify no live creds)
    - Rotate any real external credentials (`GEMINI_API_KEY`, DB, RADIUS, pilot) in their provider consoles — never rely solely on removal from `HEAD`.
-2. **Runtime Redeploys & DB Cleanup (`billing-t-d`, awaiting operator approval):**
-   - Redeploy `isp_test_redis` and `redis_cluster` from hardened commit `6ea8bfd` (`0600` runtime config, no `--requirepass` in argv, `maxmemory-policy noeviction`).
-   - Fix malformed `nas` row `id=3` (`'116.204.142.245:1881\n'` / duplicate `mikrotik-lab-bras`) in `citus_master`.
-   - Rebuild and redeploy `freeradius_aaa` from pinned `infra/freeradius/Dockerfile`.
+2. **P0-14 (Citus Re-sharding Window):** Re-shard reference/tenant-keyed tables (`billing_audit_logs`, `dunning_events`, `hotspot_vouchers`, `invoices`, `payments`) offline with Category B approval; Citus 12.1 distributed-table RLS gap (`unrecognized node type: 13`) remains open.
 3. **PHP Version Gap (`billing-t-d`):** Host CLI runs `PHP 8.5.4` while `laravel_bss_oss` runs `PHP 8.3.37`; align versions and verify `composer`/`phpstan`/`pint` parity.
 4. **External SAST & Container Scanning (`[BLOCKED]`):** Install and run `trivy`, `semgrep`, `shellcheck`, and `gitleaks` on `billing-t-d` / CI before any release sign-off.
-5. **Minor Follow-Up:** Replace `str_replace(['r', "\r", "\n"], '', ...)` with `trim(..., "\r\n")` in `backend/config/database.php` (lines 160, 171) so lowercase `r` is never stripped from `/run/secrets/redis_password`.
+5. **FreeRADIUS Healthcheck & Duplicate `nas` Row:** Update `infra/freeradius/Dockerfile` `HEALTHCHECK` from `pgrep -x radiusd` to `pidof radiusd`, and resolve duplicate `local-bras-test` client (`nas` row `id=1` vs `clients.conf`).
