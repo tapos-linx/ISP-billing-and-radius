@@ -63,6 +63,8 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             $this->assertStringContainsString("DROP FUNCTION IF EXISTS {$fn};", $migrationSql);
         }
 
+        $this->assertSame(4, substr_count($migrationSql, "\nLANGUAGE plpgsql\n"));
+        $this->assertSame(0, substr_count($migrationSql, "\nLANGUAGE sql\n"));
         $this->assertSame(4, substr_count($migrationSql, "\nSECURITY DEFINER\n"));
         $this->assertSame(4, substr_count($migrationSql, "\nSET search_path = public, pg_temp\n"));
         $this->assertSame(4, substr_count($migrationSql, "\nRETURNS integer\n"));
@@ -73,6 +75,8 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             $this->assertStringContainsString('resolve_invoice_tenant_id', $initSql);
             $this->assertStringContainsString('verify_invoice_subscriber_binding', $initSql);
             $this->assertStringContainsString('resolve_voucher_tenant_id', $initSql);
+            $this->assertSame(4, substr_count($initSql, "\nLANGUAGE plpgsql\n"));
+            $this->assertSame(0, substr_count($initSql, "\nLANGUAGE sql\n"));
         }
     }
 

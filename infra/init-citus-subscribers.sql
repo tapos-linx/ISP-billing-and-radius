@@ -645,55 +645,83 @@ CREATE TABLE IF NOT EXISTS ticket_canned_replies (
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.resolve_invoice_tenant_id(p_invoice_id uuid)
 RETURNS integer
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
     SELECT i.tenant_id
-    FROM public.invoices AS i
-    WHERE i.invoice_id = p_invoice_id
-    LIMIT 1;
+      INTO v_tenant_id
+      FROM public.invoices AS i
+     WHERE i.invoice_id = p_invoice_id
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.resolve_subscriber_tenant_id(p_subscriber_id uuid)
 RETURNS integer
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
     SELECT s.tenant_id
-    FROM public.subscribers AS s
-    WHERE s.subscriber_id = p_subscriber_id
-    LIMIT 1;
+      INTO v_tenant_id
+      FROM public.subscribers AS s
+     WHERE s.subscriber_id = p_subscriber_id
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.verify_invoice_subscriber_binding(p_invoice_id uuid, p_subscriber_id uuid)
 RETURNS integer
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
     SELECT i.tenant_id
-    FROM public.invoices AS i
-    WHERE i.invoice_id = p_invoice_id
-      AND i.subscriber_id = p_subscriber_id
-    LIMIT 1;
+      INTO v_tenant_id
+      FROM public.invoices AS i
+     WHERE i.invoice_id = p_invoice_id
+       AND i.subscriber_id = p_subscriber_id
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.resolve_voucher_tenant_id(p_code text)
 RETURNS integer
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
     SELECT v.tenant_id
-    FROM public.hotspot_vouchers AS v
-    WHERE v.code = p_code
-    LIMIT 1;
+      INTO v_tenant_id
+      FROM public.hotspot_vouchers AS v
+     WHERE v.code = p_code
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
 $$;
 
 REVOKE ALL ON FUNCTION public.resolve_invoice_tenant_id(uuid) FROM PUBLIC;
