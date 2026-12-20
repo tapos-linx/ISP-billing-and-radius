@@ -10,6 +10,7 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\Payment;
 use App\Models\Tenant;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,7 @@ class DoubleEntryLedgerService
             }
 
             $tenantId = $this->requireInvoiceTenantId($invoice);
-            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+            PostgresTenantGuc::set($tenantId);
 
             // Create JournalEntry record
             JournalEntry::create([
@@ -145,7 +146,7 @@ class DoubleEntryLedgerService
             if ($tenantId <= 0) {
                 throw new InvalidArgumentException('tenant_id must be a positive integer.');
             }
-            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+            PostgresTenantGuc::set($tenantId);
 
             $debitAccount = LedgerAccount::where('code', $debitAccountCode)->firstOrFail();
             $creditAccount = LedgerAccount::where('code', $creditAccountCode)->firstOrFail();
@@ -215,7 +216,7 @@ class DoubleEntryLedgerService
             }
 
             $tenantId = $this->requireInvoiceTenantId($invoice);
-            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+            PostgresTenantGuc::set($tenantId);
 
             // Create JournalEntry record
             JournalEntry::create([

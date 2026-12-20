@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -46,7 +47,7 @@ class ForceDisconnectSessionJob implements ShouldQueue
             $coaService->disconnect($this->username, $this->subscriberId);
 
             DB::transaction(function (): void {
-                DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $this->tenantId]);
+                PostgresTenantGuc::set($this->tenantId);
 
                 DB::table('noc_action_audits')->insert([
                     'tenant_id' => $this->tenantId,

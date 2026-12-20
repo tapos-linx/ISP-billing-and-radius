@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use App\Contracts\Payments\WebhookIdempotencyInterface;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use InvalidArgumentException;
@@ -67,7 +68,7 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
         $payloadHash = hash('sha256', $encoded !== false ? $encoded : '');
 
         DB::transaction(function () use ($gateway, $idempotencyKey, $subscriberId, $tenantId, $payloadHash, $encoded): void {
-            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+            PostgresTenantGuc::set($tenantId);
 
             DB::table('payment_webhook_logs')->updateOrInsert(
                 [

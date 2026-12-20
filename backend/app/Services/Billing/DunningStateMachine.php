@@ -8,6 +8,7 @@ use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Jobs\DispatchCoaDisconnectJob;
 use App\Models\Invoice;
 use App\Models\Subscriber;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -94,9 +95,7 @@ class DunningStateMachine implements DunningStateMachineInterface
         $invoiceId = $activeInvoice ? (string) $activeInvoice->invoice_id : (string) Str::uuid();
 
         DB::transaction(function () use ($subscriber, $subscriberId, $invoiceId, $targetState, $reason, $now): void {
-            if (DB::connection()->getDriverName() === 'pgsql') {
-                DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) ((int) $subscriber->tenant_id)]);
-            }
+            PostgresTenantGuc::set((int) $subscriber->tenant_id);
 
             DB::table('dunning_events')->insert([
                 'tenant_id' => (int) $subscriber->tenant_id,

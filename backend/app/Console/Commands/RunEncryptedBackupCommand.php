@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ class RunEncryptedBackupCommand extends Command
         $this->info("Starting Encrypted Backup Run: {$runUuid} (tenant {$tenantId})");
 
         DB::transaction(function () use ($tenantId, $runUuid, $startTime, $hasUpdatedAt): void {
-            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+            PostgresTenantGuc::set($tenantId);
 
             $insertData = [
                 'tenant_id' => $tenantId,
@@ -96,7 +97,7 @@ class RunEncryptedBackupCommand extends Command
             $checksum = file_exists($filePath) ? hash_file('sha256', $filePath) : '';
 
             DB::transaction(function () use ($tenantId, $runUuid, $filePath, $checksum, $bytesSize, $hasUpdatedAt): void {
-                DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+                PostgresTenantGuc::set($tenantId);
 
                 $updateData = [
                     'status' => 'completed',
@@ -117,7 +118,7 @@ class RunEncryptedBackupCommand extends Command
             return Command::SUCCESS;
         } catch (Throwable $e) {
             DB::transaction(function () use ($tenantId, $runUuid, $e, $hasUpdatedAt): void {
-                DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+                PostgresTenantGuc::set($tenantId);
 
                 $failData = [
                     'status' => 'failed',

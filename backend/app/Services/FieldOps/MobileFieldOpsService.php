@@ -8,6 +8,7 @@ use App\Models\FieldTechnician;
 use App\Models\InventoryItem;
 use App\Models\MobileSyncEvent;
 use App\Models\Onu;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -191,7 +192,7 @@ class MobileFieldOpsService
 
     private function setTenantContext(int $tenantId): void
     {
-        DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+        PostgresTenantGuc::set($tenantId);
     }
 
     /**

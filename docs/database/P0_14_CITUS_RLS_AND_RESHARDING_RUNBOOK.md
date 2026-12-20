@@ -106,7 +106,61 @@ Executed via `scripts/database/03_dryrun_p0_14_citus_rls.sh --log-file /tmp/p0_1
   - Cross-tenant `INSERT (tenant_id=2)`: **`ERROR: 42501: new row violates row-level security policy for table "<shard>"`** on all 3 tables (`subscribers_dryrun_102011`, `radcheck_dryrun_102015`, `ref_dryrun_102016`)!
   - Cross-tenant `UPDATE` / `DELETE` (`WHERE tenant_id = 2`): **`UPDATE 0 DELETE 0`** on all 3 tables; post-proof `isp_admin` rows intact (`4/2`, `4/2`, `2/1`).
 
-> **Key Architectural Takeaway:** Engine-level distributed-table `FORCE RLS` **IS viable on Citus `12.1.3` WITHOUT upgrading Citus** — provided we (1) use **Variant C1** (`tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1)`), AND (2) switch **all Laravel & FreeRADIUS worker-scoped tenant GUC setters** from `SELECT set_config(...)` to **`SET LOCAL citus.propagate_set_commands = 'local'; SET LOCAL app.current_tenant_id = '<int>';`** (or set `citus.propagate_set_commands = 'local'` on the `isp_app` role/session and use `SET LOCAL`!) **before** enabling `FORCE RLS` on live distributed tables — otherwise distributed queries will fail closed returning `0` rows!
+> **Key Architectural Takeaway:** Engine-level distributed-table `FORCE RLS` **IS viable on Citus `12.1.3` WITHOUT upgrading Citus** — provided we (1) use **Variant C1** (`tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1)`), AND (2) switch **all Laravel & FreeRADIUS worker-scoped tenant GUC setters** from `SELECT set_config(...)` to **`SET LOCAL citus.propagate_set_commands = 'local'; SET LOCAL app.current_tenant_id = '<int>';`** (implemented in `App\Services\Tenant\PostgresTenantGuc`!) **before** enabling `FORCE RLS` on live distributed tables — otherwise distributed queries will fail closed returning `0` rows!
+
+### 1.7 Exact Rollout Classification of All `32` Citus Tables (`19` Distributed + `13` Reference)
+
+Verified read-only on `citus_master` (`isp_admin`, exact `COUNT(*)`) and `freeradius_aaa` (`/etc/raddb/mods-enabled/sql`). **Critical Live Finding:** FreeRADIUS `rlm_sql_postgresql` currently authenticates as **`login = "isp_app"`** (NOT `BYPASSRLS`, NOT `isp_admin`), with `read_clients = yes` and `read_groups = no`.
+
+#### (a) Safe Wave 1 — Laravel `isp_app`-Only, Has `tenant_id` (`15` Tables: `10` Distributed + `5` Reference)
+Ready for **Variant C1** `ENABLE + FORCE RLS` once every background/webhook/M2M writer touching them runs inside a transaction calling `PostgresTenantGuc::set($tenantId)` (recommended rollout order: `0`-row telemetry/config tables first, then core `subscribers`/`invoices`/`payments`/`tariffs`):
+
+| Table | Citus Type | Dist Column | `tenant_id` | Exact Rows | `isp_app` Grants | Notes |
+|---|---|---|---|---:|---|---|
+| `cgnat_pba_logs` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `3`) |
+| `copilot_diagnostic_logs` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `4`) |
+| `device_health_metrics` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `4`) |
+| `hotspot_vouchers` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `4`) |
+| `ip_allocations` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `4`) |
+| `netflow_records` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `3`) |
+| `notification_logs` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | Safe Wave 1 (coloc `4`) |
+| `invoices` | `distributed` | `subscriber_id` | Yes | `1` | `SIUD` | Wave 1 core billing (coloc `2`) |
+| `payments` | `distributed` | `tenant_id` | Yes | `2` | `SIUD` | Wave 1 core billing (coloc `4`) |
+| `subscribers` | `distributed` | `subscriber_id` | Yes | `51` | `SIUD` | Wave 1 core CRM (coloc `2`) — verify auth/sync callers first |
+| `hotspot_profiles` | `reference` | `<none>` | Yes | `0` | `SIUD` | Safe Wave 1 ref |
+| `ip_pools` | `reference` | `<none>` | Yes | `0` | `SIUD` | Safe Wave 1 ref |
+| `notification_templates` | `reference` | `<none>` | Yes | `0` | `SIUD` | Safe Wave 1 ref |
+| `tariffs` | `reference` | `<none>` | Yes | `2` | `SIUD` | Wave 1 ref |
+| `wireguard_peers` | `reference` | `<none>` | Yes | `0` | `SIUD` | Safe Wave 1 ref |
+
+#### (b) FreeRADIUS `rlm_sql` Tables (`8` Tables: `4` Distributed + `4` Reference — **EXCLUDE** While Sharing `isp_app`!)
+Because live `freeradius_aaa` runs as **`isp_app`** (stateless queries without `app.current_tenant_id`, plus startup `read_clients = yes` on `nas`), forcing Variant C1 RLS on these tables today **would immediately return `0` rows and break all PPPoE/RADIUS authentication**. Pre-requisite before adding RLS here: split FreeRADIUS onto a dedicated `freeradius_app` DB role with explicit `FOR ALL TO freeradius_app USING (true) WITH CHECK (true)` alongside `tenant_rls` for `isp_app`.
+
+| Table | Citus Type | Dist Column | `tenant_id` | Exact Rows | `isp_app` Grants | FreeRADIUS Usage |
+|---|---|---|---|---:|---|---|
+| `radcheck` | `distributed` | `username` | Yes | `52` | `SIUD` | `authcheck_table` (`Access-Request`) |
+| `radreply` | `distributed` | `username` | Yes | `102` | `SIUD` | `authreply_table` (`Access-Accept`) |
+| `radacct` | `distributed` | `tenant_id` | Yes | `0` | `SIUD` | `acct_table1` / `acct_table2` |
+| `radpostauth` | `distributed` | `username` | **No** | `154` | `SIUD` | `postauth_table` (also lacks `tenant_id`) |
+| `nas` | `reference` | `<none>` | Yes | `2` | `SIUD` | `client_table` (`read_clients = yes` at startup) |
+| `radgroupcheck` | `reference` | `<none>` | **No** | `0` | `SIUD` | `groupcheck_table` (`read_groups = no`) |
+| `radgroupreply` | `reference` | `<none>` | **No** | `0` | `SIUD` | `groupreply_table` (`read_groups = no`) |
+| `radusergroup` | `reference` | `<none>` | **No** | `0` | `SIUD` | `usergroup_table` (`read_groups = no`) |
+
+#### (c) Non-Tenant Global / System & Legacy `*_old` Tables (`9` Tables: `5` Distributed + `4` Reference — Keep Excluded)
+| Table | Citus Type | Dist Column | `tenant_id` | Exact Rows | `isp_app` Grants | Exclusion Justification |
+|---|---|---|---|---:|---|---|
+| `btrc_audit_logs` | `distributed` | `subscriber_id` | **No** | `1` | `SIUD` | No `tenant_id`; scoped via `subscriber_id` |
+| `ont_devices` | `distributed` | `subscriber_id` | **No** | `0` | `SIUD` | No `tenant_id`; scoped via `subscriber_id` |
+| `payment_webhooks` | `distributed` | `subscriber_id` | **No** | `1` | `SIUD` | No `tenant_id`; external MFS callback / `subscriber_id` |
+| `radcheck_old` | `distributed` | `subscriber_id` | Yes | `52` | `SIUD` | Legacy pre-swap rollback table (Category C cleanup) |
+| `radreply_old` | `distributed` | `subscriber_id` | Yes | `102` | `SIUD` | Legacy pre-swap rollback table (Category C cleanup) |
+| `billing_audit_logs` | `reference` | `<none>` | **No** | `6` | `IS` only | Global append-only hash-chain (§1.5, Option 2A) |
+| `ledger_accounts` | `reference` | `<none>` | **No** | `7` | `SIUD` | Shared chart of accounts |
+| `tenants` | `reference` | `<none>` | **No** | `2` | `SIUD` | Global tenant directory |
+| `radpostauth_old` | `reference` | `<none>` | **No** | `104` | `SIUD` | Legacy pre-swap rollback table (Category C cleanup) |
+
+*(Count reconciliation: Distributed `10 + 4 + 5 = 19`; Reference `5 + 4 + 4 = 13`; Total = **`32`**. Grants shorthand: `SIUD` = `SELECT,INSERT,UPDATE,DELETE`; `IS` = `INSERT,SELECT`.)*
 
 ---
 

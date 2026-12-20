@@ -9,6 +9,7 @@ use App\Models\JournalEntry;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\ResellerWallet;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -159,7 +160,7 @@ class FundTransferService
             throw new \InvalidArgumentException('Fund transfer is missing a positive tenant_id.');
         }
 
-        DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+        PostgresTenantGuc::set($tenantId);
 
         $account = LedgerAccount::withoutGlobalScopes()->where('code', '1010')->firstOrCreate(
             ['code' => '1010'],

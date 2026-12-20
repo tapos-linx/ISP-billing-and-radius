@@ -6,7 +6,6 @@ namespace App\Services\Tenant;
 
 use App\Models\User;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Phase 6: Thread-Safe & Request-Scoped Tenant Context
@@ -56,23 +55,13 @@ class TenantContext
      */
     private function syncCurrentTenantId(): void
     {
-        $driver = DB::connection()->getDriverName();
-
-        if ($driver !== 'pgsql') {
-            return;
-        }
-
         $tenantId = $this->tenantId;
 
-        if ($tenantId !== null) {
-            DB::statement(
-                "SET app.current_tenant_id = {$tenantId}"
-            );
+        if ($tenantId !== null && $tenantId > 0) {
+            PostgresTenantGuc::set($tenantId);
         } else {
-            // Clear the setting when tenant context is null.
-            DB::statement(
-                "SET app.current_tenant_id = ''"
-            );
+            // Fail closed when tenant context is null or non-positive.
+            PostgresTenantGuc::clear();
         }
     }
 
@@ -108,8 +97,8 @@ class TenantContext
             // Unrestricted global access
             $this->tenantId = null;
         } else {
-            // Strictly pinned to the user's tenant
-            $this->tenantId = (int) $user->tenant_id;
+            // Strictly pinned to the user's tenant (fail closed as null if missing)
+            $this->tenantId = $user->tenant_id !== null ? (int) $user->tenant_id : null;
         }
 
         $this->syncCurrentTenantId();

@@ -6,6 +6,7 @@ namespace App\Services\Analytics;
 
 use App\Models\CapacityForecast;
 use App\Models\FieldTechnician;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +63,7 @@ class CapacityForecastingService
 
         /** @var Collection<int, FieldTechnician> $techs */
         $techs = DB::transaction(function () use ($tenantId): Collection {
-            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+            PostgresTenantGuc::set($tenantId);
 
             return FieldTechnician::withoutGlobalScopes()
                 ->where('tenant_id', $tenantId)
