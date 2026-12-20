@@ -244,4 +244,14 @@ CREATE POLICY tenant_rls ON {table} USING (
   - `scripts/database/02_verify_p0_14_citus_rls_audit.sh` (`/tmp/p0_14_post_23_local_rls.log`): `distributed: 19 (0 RLS)`, `reference: 13 (0 RLS)`, **`local_non_citus: 37 (27/27/27 FORCE RLS)`**.
   - `scripts/backup/01_verify_restore_drill.sh`: **`PASS (tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, elapsed=4s, EXIT=0)`**.
   - `isp_app` `ROLLBACK` proof: unset GUC -> `0` rows across all 7 probed tables; `ledger_entries` GUC=`1` -> `7` rows, GUC=`2` -> `0` rows; cross-tenant `INSERT` into `backup_runs` blocked (`SQLSTATE 42501`).
-  - *Schema drift noted:* `citus_master.backup_runs` lacks `updated_at` (expected by `RunEncryptedBackupCommand` — non-blocking follow-up).
+  - *Schema drift noted:* `citus_master.backup_runs` lacks `updated_at` (expected by `RunEncryptedBackupCommand` — resolved in `b99cae9d`).
+
+### Live Wave 1A Variant C1 `FORCE RLS` on `11` Citus Tables (`2026-12-20`, **`38/38/38` Total**)
+- **Pre-sync:** `/opt/isp-billing` fast-forwarded `7ce16ebb -> 7c3cb5b4`, `composer dump-autoload --strict-psr` (`7,497` classes, `0` warnings), `php artisan optimize:clear` inside `laravel_bss_oss`.
+- **Pre-flight backup:** `/tmp/pre_wave1a_citus_rls_20261220_214106.sql` (`chmod 600`, `154,675` bytes, schema-only).
+- **Applied atomically on `citus_master` (`BEGIN; SET LOCAL citus.multi_shard_modify_mode TO 'sequential'; ... COMMIT;`):** Variant C1 `ENABLE` + `FORCE ROW LEVEL SECURITY` + fail-closed `tenant_rls` (`tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1)`) on `6` distributed (`cgnat_pba_logs`, `copilot_diagnostic_logs`, `device_health_metrics`, `ip_allocations`, `netflow_records`, `notification_logs`) + `5` reference (`hotspot_profiles`, `ip_pools`, `notification_templates`, `tariffs`, `wireguard_peers`). Zero Wave 1B or FreeRADIUS tables touched.
+- **Verified live:**
+  - `scripts/database/02_verify_p0_14_citus_rls_audit.sh` (`/tmp/p0_14_post_wave1a_rls.log`): **`distributed: 6/6/6` (of `19`), `reference: 5/5/5` (of `13`), `local_non_citus: 27/27/27` (of `37`) → `38/38/38` total**.
+  - `scripts/backup/01_verify_restore_drill.sh`: **`PASS (tables=69, rls_policies=38, rls_enabled=38, rls_forced=38, elapsed=4s, EXIT=0)`**.
+  - `isp_app` `ROLLBACK` isolation proof: `netflow_records` (`unset=0`, `t1=0`, `t2` `INSERT` **`SQLSTATE 42501`** on `netflow_records_104264`); `tariffs` (`unset=0`, `t1=2, leaked=0`, `t2` `INSERT` **`SQLSTATE 42501`** on `tariffs_102008`).
+  - *Schema drift noted:* `citus_master.netflow_records` uses `(id, tenant_id, src_ip, dst_ip, src_port, dst_port, protocol[int], bytes, packets, start_time, end_time)`.

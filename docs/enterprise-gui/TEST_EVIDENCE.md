@@ -425,3 +425,17 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
 - **Live HTTP smoke:** `/up` → **`200`**, `/admin/login` → **`200`**, `/api/v1/cpe/alarms/active` → **`401`**, `/api/v1/ipdr/ingest` → **`503`**.
 - **Schema drift fixed (`backup_runs.updated_at`):** Guarded `updated_at` writes in `RunEncryptedBackupCommand.php` via `Schema::hasColumn('backup_runs', 'updated_at')`, added `updated_at` to `infra/init-citus-subscribers.sql`, and added regression coverage in `WaveBLocalRlsPrepTest.php`.
 - **Post-Wave-B Full PHPUnit (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`, `/tmp/phpunit_post_d4b45772.log`):** **`OK (723 tests, 72,848 assertions)`** — **`0` failures, `0` errors, `0` skipped, `0` PHPUnit deprecations** (`01:43.943`, `185.00 MB`, `EXIT=0`); `PHPStan L8` **`0` errors**; `Pint --test` **`PASS` (`946` files)**.
+
+---
+
+## Live Wave 1A Variant C1 Citus `FORCE RLS` Verification (`2026-12-20`, `/opt/isp-billing` at `7c3cb5b4`)
+
+- **Runtime sync & backup:** `/opt/isp-billing` synced `7ce16ebb -> 7c3cb5b4`, `composer dump-autoload --strict-psr` (`7,497` classes, `0` warnings), `php artisan optimize:clear`; `0600` schema dump `/tmp/pre_wave1a_citus_rls_20261220_214106.sql` (`154,675` bytes).
+- **Variant C1 applied atomically (`sequential` mode):** `6` distributed + `5` reference = `11` Wave 1A tables live (Wave 1B `4` tables & FreeRADIUS `8` tables untouched).
+- **Read-only audit (`/tmp/p0_14_post_wave1a_rls.log`):** **`distributed: 6/6/6` (of `19`), `reference: 5/5/5` (of `13`), `local_non_citus: 27/27/27` (of `37`) → `38/38/38` total**.
+- **`isp_app` `ROLLBACK` isolation proof:**
+  - `netflow_records` (`distributed`): `unset=0`, `SET LOCAL` `t1=0, leaked=0`, cross-tenant `INSERT (tenant_id=2)` blocked **`SQLSTATE 42501`** (`netflow_records_104264`).
+  - `tariffs` (`reference`): `unset=0`, `SET LOCAL` `t1=2, leaked=0`, cross-tenant `INSERT (tenant_id=2)` blocked **`SQLSTATE 42501`** (`tariffs_102008`).
+- **Restore drill (`01_verify_restore_drill.sh`):** **`PASS` (`tables=69, rls_policies=38, rls_enabled=38, rls_forced=38, elapsed=4s, EXIT=0`)**.
+- **Live HTTP & FreeRADIUS smoke:** `/up -> 200`, `/admin/login -> 200`, `/api/v1/cpe/alarms/active -> 401`, `/api/v1/field-mobile/sync-offline -> 401`, `/api/v1/ipdr/ingest -> 503`; FreeRADIUS UDP **`RADIUS_CODE=2 (Access-Accept)`** (`PWFILE_CLEANED=YES`).
+- **Part 19 Verdict:** Isolated Demo/Staging **`CONDITIONAL GO`** | Production **`NO-GO (BLOCKED)`** pending Wave 1B (`4` tables) + FreeRADIUS `freeradius_app` role split for `P0-14`.

@@ -12,10 +12,10 @@
 
 | Citus Type | Table Count | `relrowsecurity=t` | `relforcerowsecurity=t` | RLS Policies |
 |---|---:|---:|---:|---:|
-| **`distributed`** (`partmethod = h`) | **`19`** | `0` | `0` | `0` |
-| **`reference`** (`partmethod = n`, `coloc_id=1`, `shards=1`) | **`13`** | `0` | `0` | `0` |
+| **`distributed`** (`partmethod = h`) | **`19`** | **`6`** *(Wave 1A)* | **`6`** | **`6`** |
+| **`reference`** (`partmethod = n`, `coloc_id=1`, `shards=1`) | **`13`** | **`5`** *(Wave 1A)* | **`5`** | **`5`** |
 | **`local_non_citus`** | **`37`** | **`27`** | **`27`** | **`27`** |
-| **Total (`public`)** | **`69`** | **`27`** | **`27`** | **`27`** |
+| **Total (`public`)** | **`69`** | **`38`** | **`38`** | **`38`** |
 
 ### 1.1 Distributed Tables (`19` — Engine-Blocked in Citus 12.1)
 Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `pg_dist_partition` with **`unrecognized node type: 13`**.
@@ -175,7 +175,7 @@ Because live `freeradius_aaa` runs as **`isp_app`** (stateless queries without `
 - **Jobs hardened with `DB::transaction()` + `PostgresTenantGuc::set($tenantId)` + explicit `tenant_id` scoping + `finally` reset:** `ProcessAutoPayJob` *(also removed legacy hardcoded password fallback — fails closed with `RuntimeException` and rolls back)*, `ExpireOverdueSubscribersJob`, `ReconcileMfsPaymentsJob` *(also fixed Citus `0A000` cross-table `whereNotExists` join!)*, `RestoreSubscriberOnPaymentJob`, `SendTransactionalNotificationJob`, `ExportSubscriberJob`.
 - **Webhooks & M2M hardened:** `MfsWebhookController` (`PostgresTenantGuc::set($tenantId)` inside settlement `DB::transaction`), `SslCommerzWebhookController` (`PostgresTenantGuc::set($tenantId)` + `tenant_id` filter on `invoices`/`subscribers`), `NetflowAnalysisService::ingestFlows()` (per-tenant grouped `DB::transaction()` + `PostgresTenantGuc::set()` + fail-closed `<= 0`).
 - **Pre-Rollout Gate Status:**
-  - **Wave 1A (`11` tables — READY for Category B Rollout):** `cgnat_pba_logs`, `copilot_diagnostic_logs`, `device_health_metrics`, `ip_allocations`, `netflow_records`, `notification_logs`, `hotspot_profiles`, `ip_pools`, `notification_templates`, `tariffs`, `wireguard_peers` (sync `/opt/isp-billing` first!).
+  - **Wave 1A (`11` tables — LIVE `2026-12-20`, `/tmp/p0_14_post_wave1a_rls.log`):** `/opt/isp-billing` synced to `7c3cb5b4` (`7,497` PSR-4 classes, `0` warnings, `optimize:clear`), `0600` backup `/tmp/pre_wave1a_citus_rls_20261220_214106.sql` (`154,675` bytes), applied atomically via `BEGIN; SET LOCAL citus.multi_shard_modify_mode TO 'sequential'; ... COMMIT;` (Variant C1) across `6` distributed (`cgnat_pba_logs`, `copilot_diagnostic_logs`, `device_health_metrics`, `ip_allocations`, `netflow_records`, `notification_logs`) + `5` reference (`hotspot_profiles`, `ip_pools`, `notification_templates`, `tariffs`, `wireguard_peers`). Verified: **`38/38/38`** total RLS (`distributed 6/6/6`, `reference 5/5/5`, `local_non_citus 27/27/27`), restore drill **`PASS` (`tables=69, rls_policies=38, rls_enabled=38, rls_forced=38, elapsed=4s, EXIT=0`)**, `isp_app` `ROLLBACK` proof (`netflow_records`: `unset=0`, `t1=0`, cross-tenant `INSERT` **`SQLSTATE 42501`**; `tariffs`: `unset=0`, `t1=2, leaked=0`, cross-tenant `INSERT` **`SQLSTATE 42501`**), HTTP smoke (`/up=200`, `/admin/login=200`, `/api/v1/cpe/alarms/active=401`, `/api/v1/field-mobile/sync-offline=401`, `/api/v1/ipdr/ingest=503`), FreeRADIUS UDP **`Access-Accept` (`code=2`, `PWFILE_CLEANED=YES`)**. *(Schema drift noted: live `citus_master.netflow_records` uses `start_time`/`end_time`/int `protocol` without `subscriber_id`/`category`/`captured_at`.)*
   - **Wave 1B (`4` tables — Require Pre-Resolution Helper Before Live `FORCE RLS`):** `subscribers`, `invoices`, `payments` (unauthenticated MFS/SSLCommerz webhooks look up `tenant_id` from `invoice_id`/`subscriber_id` before knowing the tenant), and `hotspot_vouchers` (M2M `auth-verify`/`consume` look up by `code` without a `tenant_id` param). For non-transactional distributed table reads/writes, ensure calls run inside `DB::transaction()` calling `PostgresTenantGuc::set()` (Citus `12.1.3` propagates `SET LOCAL`, not session `SET`).
 - **Remaining legacy password-fallback follow-up (`6` sites across `5` files outside scope of `ProcessAutoPayJob.php`):** `StripeGateway.php:252`, `SslCommerzGateway.php:262`, `PlanChangeService.php:124`, `DunningPipelineService.php:142,197`, and `MfsWebhookController.php:339`.
 
