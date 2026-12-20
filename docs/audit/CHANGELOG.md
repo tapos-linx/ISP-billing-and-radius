@@ -1,10 +1,13 @@
-# Audit & Remediation Changelog (`24613789..420aa87a`)
+# Audit & Remediation Changelog (`24613789..7ce16ebb`)
 
-Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`**
+Branch: `feat/enterprise-gui-completion` | Verdict: **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`**
 
 ---
 
 ## 2026-12-20
+
+- **Executive Handover & Gap Matrix Alignment (`7ce16ebb`)** — Synced stale rows in `docs/enterprise-gui/FEATURE_GAP_MATRIX.csv` (`CORE-01`: `723/723`, `72,848` assertions, `0` deprecations, `Pint 947`, `0` PSR-4 warnings; `CORE-03`: `27/27/27` live local non-Citus `FORCE RLS`, `0` `?? 1` fallbacks across `backend/app/`, `49/49` Policies, `5/5` Pages, `2/2` Widgets, `31/31` API/M2M routes; `CORE-08`: restore drill `69/27/27/27`, `4s`, `EXIT=0`) and aligned `ANTIGRAVITY_PROJECT_CONTEXT.md`, `FINAL_ACCEPTANCE_REPORT.md`, and `RELEASE_READINESS.md` to verified checkpoint **`7ce16ebb`** (including live `/opt/isp-billing` sync & HTTP smoke `200/200/401/503`). Part 19 Verdict remains Isolated Demo/Staging `CONDITIONAL GO` | Production `NO-GO (BLOCKED)` pending only `P0-11` operator sign-off and `P0-14` Citus `12.1` distributed-table RLS / offline re-sharding window.
+- **`7ce16ebb`** — `fix(field-ops,security): harden field-mobile endpoints with idempotency, ONU fallback, and nas.view RBAC`
 
 - **Part 5 P0 #8 (`GUI-08` / `CORE-12`) → `[IMPLEMENTED & TESTED]` (`field-mobile/*` Hardening & Idempotency)** — Consolidated all 3 `field-mobile/*` routes (`scan-qr`, `nearest-technician`, `sync-offline`) behind `auth.token` + `throttle:api-v1` + `permission:nas.view` (previously `sync-offline` allowed `ResellerAgent` via `subscribers.update`). Hardened `MobileFieldOpsService` with fail-closed technician tenant ownership checks (`403`), transaction-local `app.current_tenant_id` GUC, deployed `Onu` QR fallback (`asset_source`), and deterministic offline sync idempotency (`event_id`, `client_event_id`/`idempotency_key`, or canonical SHA-256 UUID; cross-tenant `event_id` collisions fail closed `403`; zero migrations). Hardened `CapacityForecastingService::findNearestTechnician()` (`$tenantId <= 0` guard, GUC, clamped Haversine) and fixed a real Laravel validator wildcard-merge reordering bug in `NetworkAndFieldIntelligenceController::syncOfflineEvents()` via `ksort($events)` + `array_values($events)`. Added `backend/tests/Feature/FieldOps/FieldMobileEndpointsTest.php`. Verified on `PHP 8.3.38`: `PHPStan L8` **`0` errors**, `Pint --test` **`PASS` (`947` files)**, PHPUnit **`OK (30 tests, 69,096 assertions, 0 deprecations)`**.
 - **`b99cae9d`** — `fix(backup): guard backup_runs.updated_at schema drift (723/723 PHPUnit OK)`
