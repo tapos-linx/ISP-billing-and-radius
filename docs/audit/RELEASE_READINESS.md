@@ -2,8 +2,8 @@
 
 **Assessment Date (UTC):** 2026-12-20  
 **Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `7ce16ebb` (+ this docs commit; repo & live `/opt/isp-billing` aligned)  
-**Release Verdict:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** *(pending only `P0-11` operator sign-off & `P0-14` Citus 12.1 RLS/re-sharding)*
+**Checkpoint SHA:** `fe1ede39` (+ this `P0-11` closure & `GUI-10` unit-test commit; repo & live `/opt/isp-billing` aligned at `7ce16ebb`)  
+**Release Verdict:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** *(pending **SOLE** remaining Production blocker: `P0-14` Citus 12.1 distributed-table RLS / offline re-sharding window)*
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
 
@@ -15,7 +15,7 @@
 |---:|---|---|---|
 | 1 | Working tree clean & changes pushed to `origin` | **`[IMPLEMENTED & TESTED]`** | `feat/enterprise-gui-completion` synced to `7ce16ebb` (plus this docs commit). |
 | 2 | Zero unresolved P0 security defects in repo code | **`[IMPLEMENTED & TESTED]`** | `P0-12` SSH injection (`SafeSshExecutor`), `AgentCommissionController` fail-closed tenant check, `MIKROTIK_INTEGRATION.md` L28/L32/L90 sanitized (`a95e0eb5`). |
-| 3 | Zero unresolved historical secret exposure (`P0-11`) | **`[PARTIAL]` / `[BLOCKED]`** | `0` external provider key prefixes; **`0/9` live `/opt/isp-billing/infra/secrets/*.txt` match** `793` historical SHA-256 candidates. Awaiting formal operator sign-off confirming no historical lab default/Android keystore password was reused externally. |
+| 3 | Zero unresolved historical secret exposure (`P0-11`) | **`[IMPLEMENTED & TESTED]`** | **CLOSED `2026-12-20`:** `0` external provider key prefixes; **`0/9` live `/opt/isp-billing/infra/secrets/*.txt` match** `793` historical SHA-256 candidates; **operator attestation (`2026-12-20`):** *"Confirmed: none of the historical lab default passwords or Android APK keystore passwords were reused outside this isolated lab."* |
 | 4 | Gitleaks tree scan clean (no tracked real secrets) | **`[IMPLEMENTED & TESTED]`** | Post-`laravel.log` rotation: `114 -> 8` (`6` `vendor/` FP, `1` gitignored `.env`, `1` `MIKROTIK_INTEGRATION.md:90` `<PLACEHOLDER>`). |
 | 5 | Backend supply-chain audit clean (`composer audit`) | **`[IMPLEMENTED & TESTED]`** | Live `2026-12-20`: both `composer audit` (unlocked) and `--locked` = **`0` advisories** (`backend/vendor/` & `/opt/isp-billing/backend/vendor/` aligned to `v12.77.0`/`v3.3.62`). |
 | 6 | Frontend/mobile supply-chain audit clean (`Trivy`) | **`[IMPLEMENTED & TESTED]`** | Live `2026-12-20`: **`0` HIGH/CRITICAL** across all 3 targets (`backend/composer.lock` incl. dev: `0`, `ai_agent/requirements.txt`: `0`, `mobile/package-lock.json`: `0`). |
@@ -40,15 +40,15 @@
 
 ## Summary Count
 
-- **`[IMPLEMENTED & TESTED]`:** `16` / `22` (`#6` Trivy `0` & `#21` Part 16 docs closed!)
-- **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#22` — plus `#3` pending operator confirmation)
-- **`[BLOCKED]`:** `3` / `22` (`#3` `P0-11` sign-off, `#13` Citus 12.1 RLS, `#20` offline re-sharding window)
+- **`[IMPLEMENTED & TESTED]`:** `17` / `22` (`#3` `P0-11` closed `2026-12-20`!)
+- **`[PARTIAL]`:** `3` / `22` (`#19`, `#20`, `#22`)
+- **`[BLOCKED]`:** `2` / `22` (`#13` Citus 12.1 RLS, `#20` offline re-sharding window — both `P0-14`)
 - **`[NOT RUN]`:** `0` / `22`
 
 **Part 10 Wire UDP Lab Benchmark — After `radpostauth` Swap (`[ISOLATED LAB BENCHMARK — NOT PRODUCTION]`, `/tmp/part10_benchmark_20261219_182245.log`):**
 - RADIUS (`e2e_live_user`, `50` samples, pure-Python RFC 2865 UDP, all 3 `rad*` auth tables colocated on `username`): **`50/50` `Access-Accept` (`0` drops)**, **`min=2.06ms`, `avg=7.76ms` (`<10ms`!), `p50=3.88ms` (`101×` faster vs `393.03ms`!), `p95=47.40ms`, `p99=56.17ms`, `max=56.17ms`**.
 - PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.392`, `58.50 MB`, wall clock `2940ms`.
 
-**Release Decision:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`**. Close only (a) `P0-11` formal operator sign-off confirming no historical lab default/Android keystore password was reused externally, and (b) `P0-14` Citus 12.1 distributed-table RLS / offline re-sharding window before re-evaluating Production `GO`.
+**Release Decision:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`**. `P0-11` is **CLOSED** (`2026-12-20`). **`P0-14` (`CORE-04` Citus 12.1 distributed-table RLS / offline re-sharding window)** is the **SOLE** remaining blocker before re-evaluating Production `GO`.
 
 **Part 12 Monitoring Stack Live (`2026-12-20`):** Grafana `127.0.0.1:3000/api/health` -> **`200`**, Loki `127.0.0.1:3100/ready` -> **`200` (`ready`)**, Prometheus `127.0.0.1:9090/api/v1/targets` -> **`4/4 UP`** (`laravel_bss`, `postgresql`, `redis`, **`freeradius`**; `18121` internal-only, `radius_probe_healthy=1`, `rtt=1.98ms`).

@@ -13,18 +13,16 @@ import {
 } from 'react-native';
 import { api } from '../services/api';
 import { ResellerTransaction, ResellerWallet } from '../types/reseller-api';
+import {
+  formatBdt,
+  validateActivationInput,
+  validateTopupInput,
+} from '../utils/reseller-helpers';
 
 interface ResellerDashboardScreenProps {
   resellerId: number;
   tenantId?: number;
   onLogout: () => void;
-}
-
-function formatBdt(amount: number): string {
-  return `BDT ${Number(amount).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 }
 
 export const ResellerDashboardScreen: React.FC<ResellerDashboardScreenProps> = ({
@@ -82,33 +80,23 @@ export const ResellerDashboardScreen: React.FC<ResellerDashboardScreenProps> = (
     setActivateError(null);
     setNotice(null);
 
-    if (!wallet) {
-      setActivateError('Wallet is not loaded yet.');
+    const validated = validateActivationInput(wallet !== null, activateSubId, activateAmount);
+    if (!validated.ok) {
+      setActivateError(validated.error);
       return;
     }
 
-    const cleanSubId = activateSubId.trim();
-    if (cleanSubId.length === 0) {
-      setActivateError('Subscriber ID is required.');
-      return;
-    }
-
-    const parsedAmount = Number(activateAmount.trim());
-    if (!Number.isFinite(parsedAmount) || parsedAmount < 1) {
-      setActivateError('Plan amount must be at least BDT 1.00.');
-      return;
-    }
-
+    const activeWallet = wallet!;
     setActivating(true);
     try {
-      const res = await api.debitResellerActivation(wallet.wallet_id, {
-        subscriber_id: cleanSubId,
-        plan_amount_bdt: parsedAmount,
+      const res = await api.debitResellerActivation(activeWallet.wallet_id, {
+        subscriber_id: validated.subscriberId,
+        plan_amount_bdt: validated.amountBdt,
       });
       setActivateSubId('');
       setActivateAmount('');
       setNotice(
-        `Activated subscriber ${cleanSubId}. New balance: ${formatBdt(res.data.balance_after_bdt)}.`
+        `Activated subscriber ${validated.subscriberId}. New balance: ${formatBdt(res.data.balance_after_bdt)}.`
       );
       await loadResellerData();
     } catch (err: unknown) {
@@ -124,35 +112,30 @@ export const ResellerDashboardScreen: React.FC<ResellerDashboardScreenProps> = (
     setTopupError(null);
     setNotice(null);
 
-    if (!wallet) {
-      setTopupError('Wallet is not loaded yet.');
+    const validated = validateTopupInput(
+      wallet !== null,
+      topupAmount,
+      topupReference,
+      topupDescription
+    );
+    if (!validated.ok) {
+      setTopupError(validated.error);
       return;
     }
 
-    const parsedAmount = Number(topupAmount.trim());
-    if (!Number.isFinite(parsedAmount) || parsedAmount < 1) {
-      setTopupError('Top-up amount must be at least BDT 1.00.');
-      return;
-    }
-
-    const cleanRef = topupReference.trim();
-    if (cleanRef.length < 3) {
-      setTopupError('Reference ID is required (minimum 3 characters).');
-      return;
-    }
-
+    const activeWallet = wallet!;
     setToppingUp(true);
     try {
-      const res = await api.topupResellerWallet(wallet.wallet_id, {
-        amount_bdt: parsedAmount,
-        reference_id: cleanRef,
-        description: topupDescription.trim() || undefined,
+      const res = await api.topupResellerWallet(activeWallet.wallet_id, {
+        amount_bdt: validated.amountBdt,
+        reference_id: validated.referenceId,
+        description: validated.description,
       });
       setTopupAmount('');
       setTopupReference('');
       setTopupDescription('');
       setNotice(
-        `Wallet credited ${formatBdt(parsedAmount)}. New balance: ${formatBdt(res.data.balance_after_bdt)}.`
+        `Wallet credited ${formatBdt(validated.amountBdt)}. New balance: ${formatBdt(res.data.balance_after_bdt)}.`
       );
       await loadResellerData();
     } catch (err: unknown) {

@@ -14,26 +14,21 @@ import {
 } from 'react-native';
 import { api } from '../services/api';
 import { MobileUserRole } from '../types/reseller-api';
+import {
+  buildCredentialSession,
+  buildTokenSession,
+  MobileSession,
+  validateCredentialLoginInput,
+  validateTokenLoginInput,
+} from '../utils/reseller-helpers';
 
-export interface MobileSession {
-  role: MobileUserRole;
-  apiOrigin: string;
-  token: string;
-  resellerId?: number;
-  tenantId?: number;
-  userName?: string;
-  userEmail?: string;
-}
+export type { MobileSession };
 
 interface LoginScreenProps {
   onAuthenticated: (session: MobileSession) => void;
 }
 
 type AuthMode = 'credentials' | 'token';
-
-function isValidHttpUrl(value: string): boolean {
-  return /^https?:\/\/[^/\s]+/i.test(value.trim());
-}
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => {
   const [authMode, setAuthMode] = useState<AuthMode>('credentials');
@@ -57,45 +52,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
   const handleCredentialLogin = async () => {
     setError(null);
 
-    const cleanOrigin = apiOrigin.trim().replace(/\/+$/, '');
-    if (!isValidHttpUrl(cleanOrigin)) {
-      setError('Enter a valid API base URL starting with http:// or https://.');
+    const validated = validateCredentialLoginInput(apiOrigin, email, password);
+    if (!validated.ok) {
+      setError(validated.error);
       return;
     }
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      setError('Enter a valid email address.');
-      return;
-    }
-
-    if (password.length === 0) {
-      setError('Enter your password.');
-      return;
-    }
-
-    api.setBaseUrl(cleanOrigin);
+    api.setBaseUrl(validated.cleanOrigin);
     setSubmitting(true);
 
     try {
       const res = await api.login({
-        email: cleanEmail,
+        email: validated.cleanEmail,
         password,
         device_name: `carrier-mobile-${Platform.OS}`,
       });
 
-      const derivedRole: MobileUserRole =
-        res.user.role === 'ResellerAgent' ? 'reseller' : 'subscriber';
-
-      onAuthenticated({
-        role: derivedRole,
-        apiOrigin: api.getApiOrigin(),
-        token: res.token,
-        resellerId: derivedRole === 'reseller' ? res.user.id : undefined,
-        tenantId: res.user.tenant_id ?? undefined,
-        userName: res.user.name,
-        userEmail: res.user.email,
-      });
+      onAuthenticated(buildCredentialSession(res.user, res.token, api.getApiOrigin()));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Sign in failed.');
     } finally {
@@ -106,50 +79,30 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
   const handleTokenLogin = () => {
     setError(null);
 
-    const cleanOrigin = apiOrigin.trim().replace(/\/+$/, '');
-    if (!isValidHttpUrl(cleanOrigin)) {
-      setError('Enter a valid API base URL starting with http:// or https://.');
-      return;
-    }
-
-    const cleanToken = token.trim();
-    if (cleanToken.length < 8) {
-      setError('Enter a valid Bearer API token (minimum 8 characters).');
-      return;
-    }
-
-    let resellerId: number | undefined;
-    let tenantId: number | undefined;
-
-    if (role === 'reseller') {
-      const parsedReseller = Number(resellerIdInput.trim());
-      if (!Number.isInteger(parsedReseller) || parsedReseller <= 0) {
-        setError('Reseller ID must be a positive whole number.');
-        return;
-      }
-      resellerId = parsedReseller;
-
-      const cleanTenant = tenantIdInput.trim();
-      if (cleanTenant.length > 0) {
-        const parsedTenant = Number(cleanTenant);
-        if (!Number.isInteger(parsedTenant) || parsedTenant <= 0) {
-          setError('Tenant ID must be a positive whole number when provided.');
-          return;
-        }
-        tenantId = parsedTenant;
-      }
-    }
-
-    api.setBaseUrl(cleanOrigin);
-    api.setAuthToken(cleanToken);
-
-    onAuthenticated({
+    const validated = validateTokenLoginInput({
+      apiOrigin,
       role,
-      apiOrigin: api.getApiOrigin(),
-      token: cleanToken,
-      resellerId,
-      tenantId,
+      token,
+      resellerIdInput,
+      tenantIdInput,
     });
+    if (!validated.ok) {
+      setError(validated.error);
+      return;
+    }
+
+    api.setBaseUrl(validated.cleanOrigin);
+    api.setAuthToken(validated.cleanToken);
+
+    onAuthenticated(
+      buildTokenSession({
+        role,
+        apiOrigin: api.getApiOrigin(),
+        token: validated.cleanToken,
+        resellerId: validated.resellerId,
+        tenantId: validated.tenantId,
+      })
+    );
   };
 
   const handleSubmit = () => {

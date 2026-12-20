@@ -68,7 +68,7 @@
 
 ## 4. Open Release Blockers & Non-Blocking Follow-Ups
 - **Part 19 Verdict:** Isolated Demo/Staging **`CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** — see `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/RELEASE_READINESS.md`, and `docs/enterprise-gui/FINAL_ACCEPTANCE_REPORT.md`.
-- **2 Remaining Production Release Blockers:**
-  1. **`P0-11` Historical Credential Rotation Sign-Off:** Operator confirmation for commits `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` (`0` external provider prefixes; `0/9` live `/opt/isp-billing/infra/secrets/*.txt` match `793` historical SHA-256 candidates).
-  2. **`P0-14` / Citus 12.1 Distributed-Table RLS & Offline Re-Sharding Window:** `pg_dist_partition` tables (`19` `distributed`, `13` `reference`) reject `CREATE POLICY` (`unrecognized node type: 13`; compensating `TenantScope` + `isp_app` `NOBYPASSRLS` + `27/27/27` local `FORCE RLS` active).
-- **Non-Blocking Follow-Ups:** `nas` `id=1` (`local-bras-test`) duplicate warning, host CLI `PHP 8.5.4` missing `ext-bcmath`, 5 mocked OLT drivers (external hardware), live bank SFTP/API BEFTN transport (external), mobile Jest/RNTL runner & live device E2E, duplicate CI workflows, and stale `GUI-02`/`GUI-03`/`GUI-05` rows in `FEATURE_GAP_MATRIX.csv`.
+- **Closed Production Gate (`2026-12-20`):** **`P0-11` (`CORE-09`) — CLOSED** (`0/9` live SHA-256 matches + formal operator attestation confirming no historical lab default or Android APK keystore password was reused externally).
+- **SOLE Remaining Production Release Blocker:**
+  1. **`P0-14` (`CORE-04`) / Citus 12.1 Distributed-Table RLS & Offline Re-Sharding Window:** `pg_dist_partition` tables (`19` `distributed`, `13` `reference`) reject `CREATE POLICY` (`unrecognized node type: 13`; compensating `TenantScope` + `isp_app` `NOBYPASSRLS` + `27/27/27` local `FORCE RLS` active).
+- **Non-Blocking Follow-Ups:** `nas` `id=1` (`local-bras-test`) duplicate warning, host CLI `PHP 8.5.4` missing `ext-bcmath`, 5 mocked OLT drivers (external hardware), live bank SFTP/API BEFTN transport (external), live device / UI render E2E for `mobile/` (`17/17` zero-dep `node --test` unit tests PASS), and duplicate CI workflows.

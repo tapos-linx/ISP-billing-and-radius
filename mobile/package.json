@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/api-client.test.js .test-dist/tests/reseller-helpers.test.js; status=$?; rm -rf .test-dist; exit $status"
   },
   "dependencies": {
     "expo": "~57.0.34",

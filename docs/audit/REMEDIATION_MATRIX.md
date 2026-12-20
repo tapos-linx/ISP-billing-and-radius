@@ -4,8 +4,8 @@
 **Branch:** `feat/enterprise-gui-completion`  
 **Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`  
 **Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Current Checkpoint SHA:** `431ab55e` (+ this docs commit; merged `feat/mobile-expo-sdk-upgrade`)  
-**Release Verdict:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** *(pending only `P0-11` operator sign-off & `P0-14` Citus 12.1 RLS/re-sharding)*
+**Current Checkpoint SHA:** `fe1ede39` (+ this `P0-11` closure & `GUI-10` unit-test commit)  
+**Release Verdict:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** *(pending **SOLE** remaining Production blocker: `P0-14` Citus 12.1 distributed-table RLS / offline re-sharding window)*
 
 > Allowed status classifications: `[IMPLEMENTED & TESTED]`, `[PARTIAL]`, `[BLOCKED]`, `[NOT VERIFIED]`, `[NOT RUN]`.
 
@@ -25,7 +25,7 @@
 | **P0-8** | PHPStan Level 8 had 290 reported errors | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` run: `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` -> **`[OK] No errors`** (zero rules weakened). |
 | **P0-9** | Full Feature suite timed out | **`[IMPLEMENTED & TESTED]`** | Live `billing-t-d` full PHPUnit suite on **`PHP 8.3.38`** (`infra-laravel_app:latest`, `-d memory_limit=1G`, post-`auth.m2m` M2M hardening): **`713 / 713 (100%)`, `72,457` assertions, `0` failures, `0` errors, `0` skipped, `0` timeouts, `56` deprecations** (`01:38.482`, `175.00 MB`, `/tmp/phpunit_post_m2m.log`). `PHPStan L8`: `0` errors. `Pint --test`: **`937/937 PASS`**. |
 | **P0-10** | Independent ECC code/security reviews, scanners & observability | **`[IMPLEMENTED & TESTED]`** (`4/4` scanners, restore drill, **Prometheus `4/4 UP`**, `p50=3.88ms` / `avg=7.76ms`) | Colocated all 3 auth tables (`radcheck`, `radreply`, `radpostauth`) on `username` (`128` shards; `*_old` retained). Wire UDP (`50` samples): **`50/50` `Access-Accept` (`0` drops)**, **`min=2.06ms, avg=7.76ms, p50=3.88ms` (`101×` faster), `p95=47.40ms, p99=56.17ms, max=56.17ms`**. Internal-only `freeradius_aaa:18121` status server + `isp-billing/freeradius-exporter:local` -> **Prometheus `4/4 UP`** (`radius_probe_healthy=1`, `rtt=1.98ms`). |
-| **P0-11** | Previously exposed API credentials in git history | **`[PARTIAL]`** / **`[BLOCKED]`** | `MIKROTIK_INTEGRATION.md` lines 28, 32 (`<RADIUS_SECRET>`) and 90 (`<PLACEHOLDER>`) sanitized (`3690e51b`, `a95e0eb5`). Redacted scan of `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` found **`0` external provider key prefixes**. In-memory SHA-256 check (`793` historical candidates vs `9/9` live `/opt/isp-billing/infra/secrets/*.txt`) returned **`0/9 MATCH`** (all `NO`). Pending formal operator confirmation that no historical lab default/Android keystore password was reused externally. |
+| **P0-11** | Previously exposed API credentials in git history | **`[IMPLEMENTED & TESTED]` — CLOSED (`2026-12-20`)** | `MIKROTIK_INTEGRATION.md` lines 28, 32 (`<RADIUS_SECRET>`) and 90 (`<PLACEHOLDER>`) sanitized (`3690e51b`, `a95e0eb5`). Redacted scan of `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` found **`0` external provider key prefixes**. In-memory SHA-256 check (`793` historical candidates vs `9/9` live `/opt/isp-billing/infra/secrets/*.txt`) returned **`0/9 MATCH`** (all `NO`). **Operator attestation recorded `2026-12-20`:** *"Confirmed: none of the historical lab default passwords or Android APK keystore passwords were reused outside this isolated lab."* |
 
 ---
 
