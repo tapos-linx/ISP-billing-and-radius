@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use App\Models\InventoryMovement;
@@ -27,6 +28,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FieldAndCpeController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected GenieAcsClient $cpeClient,
         protected OpticalAlarmService $alarmService,
@@ -129,7 +132,7 @@ class FieldAndCpeController extends Controller
             'optical_power_dbm' => 'nullable|numeric',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null, allowUnauthenticatedExplicit: true);
         $alarm = $this->alarmService->processEvent($tenantId, $validated);
 
         return response()->json([
@@ -140,25 +143,7 @@ class FieldAndCpeController extends Controller
 
     public function getActiveAlarms(Request $request): JsonResponse
     {
-        $user = Auth::user();
-        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
-
-        if (! $isSuperAdmin) {
-            if ($user === null || $user->tenant_id === null) {
-                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
-            }
-            $tenantId = (int) $user->tenant_id;
-            $requested = $request->query('tenant_id');
-            if ($requested !== null && (int) $requested !== $tenantId) {
-                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access denied.'], Response::HTTP_FORBIDDEN);
-            }
-        } else {
-            $rawTenantId = $request->query('tenant_id', $this->tenantContext->getTenantId() ?? $user->tenant_id);
-            if ($rawTenantId === null) {
-                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
-            }
-            $tenantId = (int) $rawTenantId;
-        }
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
 
         $alarms = $this->alarmService->getActiveAlarms($tenantId);
 
@@ -227,7 +212,7 @@ class FieldAndCpeController extends Controller
             'lng' => 'nullable|numeric',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $technician = $this->fieldService->registerTechnician($tenantId, $validated);
 
         return response()->json([
@@ -267,7 +252,7 @@ class FieldAndCpeController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $order = $this->fieldService->createWorkOrder($tenantId, $validated);
 
         return response()->json([
@@ -316,7 +301,7 @@ class FieldAndCpeController extends Controller
             'manager_name' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $warehouse = $this->inventoryService->createWarehouse(
             $tenantId,
             $validated['name'],
@@ -341,7 +326,7 @@ class FieldAndCpeController extends Controller
             'unit_cost_bdt' => 'nullable|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $item = $this->inventoryService->receiveItem($tenantId, $validated);
 
         return response()->json([
@@ -411,7 +396,7 @@ class FieldAndCpeController extends Controller
 
     public function listWarehouses(Request $request): JsonResponse
     {
-        $tenantId = $request->tenant_id ?? 1;
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $warehouses = InventoryWarehouse::where('tenant_id', $tenantId)
             ->paginate((int) $request->query('per_page', 20));
@@ -431,7 +416,7 @@ class FieldAndCpeController extends Controller
         ]);
 
         $warehouse = InventoryWarehouse::where('warehouse_id', $warehouseId)
-            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->where('tenant_id', $this->resolveStrictTenantId($request))
             ->firstOrFail();
 
         $warehouse->name = $validated['name'] ?? $warehouse->name;
@@ -448,7 +433,7 @@ class FieldAndCpeController extends Controller
     public function deleteWarehouse(string $warehouseId): JsonResponse
     {
         $warehouse = InventoryWarehouse::where('warehouse_id', $warehouseId)
-            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->where('tenant_id', $this->resolveStrictTenantId())
             ->firstOrFail();
 
         $warehouse->delete();
@@ -461,7 +446,7 @@ class FieldAndCpeController extends Controller
 
     public function listInventoryItems(Request $request): JsonResponse
     {
-        $tenantId = $request->tenant_id ?? 1;
+        $tenantId = $this->resolveStrictTenantId($request);
         $warehouseId = $request->query('warehouse_id');
 
         $query = InventoryItem::where('tenant_id', $tenantId);
@@ -487,7 +472,7 @@ class FieldAndCpeController extends Controller
         ]);
 
         $item = InventoryItem::where('item_id', $itemId)
-            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->where('tenant_id', $this->resolveStrictTenantId($request))
             ->firstOrFail();
 
         if (isset($validated['status'])) {
@@ -510,7 +495,7 @@ class FieldAndCpeController extends Controller
     public function deleteInventoryItem(string $itemId): JsonResponse
     {
         $item = InventoryItem::where('item_id', $itemId)
-            ->where('tenant_id', request()->tenant_id ?? 1)
+            ->where('tenant_id', $this->resolveStrictTenantId())
             ->firstOrFail();
 
         $item->delete();
@@ -523,7 +508,7 @@ class FieldAndCpeController extends Controller
 
     public function listInventoryMovements(Request $request): JsonResponse
     {
-        $tenantId = $request->tenant_id ?? 1;
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $movements = InventoryMovement::where('tenant_id', $tenantId)
             ->orderByDesc('created_at')

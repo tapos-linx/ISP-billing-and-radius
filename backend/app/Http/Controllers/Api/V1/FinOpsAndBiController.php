@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Analytics\ExecutiveBiService;
 use App\Services\Billing\BankReconciliationService;
 use App\Services\Billing\CashdeskService;
 use App\Services\Notification\OmnichannelAlertService;
-use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use App\Services\Webhook\OutboundWebhookService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Phase 2 (P1 Batch 4): FinOps, Cashdesk POS, Omnichannel Comms, Webhooks & Executive BI Controller
  */
 class FinOpsAndBiController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected BankReconciliationService $bankService,
         protected CashdeskService $cashService,
@@ -47,7 +47,7 @@ class FinOpsAndBiController extends Controller
             'lines.*.date' => 'nullable|date',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $statement = $this->bankService->ingestStatement(
             $tenantId,
             $validated['bank_name'],
@@ -93,7 +93,7 @@ class FinOpsAndBiController extends Controller
             'starting_cash_bdt' => 'nullable|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $shift = $this->cashService->openShift(
             $tenantId,
             (int) $validated['cashier_user_id'],
@@ -188,7 +188,7 @@ class FinOpsAndBiController extends Controller
             'secret' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $subscription = $this->webhookService->subscribe(
             $tenantId,
             $validated['target_url'],
@@ -210,24 +210,7 @@ class FinOpsAndBiController extends Controller
             'payload' => 'required|array',
         ]);
 
-        $user = Auth::user();
-        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
-
-        if (! $isSuperAdmin) {
-            if ($user === null || $user->tenant_id === null) {
-                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
-            }
-            $tenantId = (int) $user->tenant_id;
-            if (isset($validated['tenant_id']) && (int) $validated['tenant_id'] !== $tenantId) {
-                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant dispatch denied.'], Response::HTTP_FORBIDDEN);
-            }
-        } else {
-            $rawTenantId = $validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? $user->tenant_id;
-            if ($rawTenantId === null) {
-                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
-            }
-            $tenantId = (int) $rawTenantId;
-        }
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
 
         $results = $this->webhookService->dispatchEvent($tenantId, $validated['event_type'], $validated['payload']);
 
@@ -241,7 +224,7 @@ class FinOpsAndBiController extends Controller
 
     public function getExecutiveBiOverview(Request $request): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
         $overview = $this->biService->getExecutiveOverview($tenantId);
 
         return response()->json([

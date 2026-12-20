@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
@@ -99,25 +100,26 @@ class ApiRouteAuthorizationHardeningTest extends TestCase
         // Null-tenant TenantAdmin fails closed (403) in controller guards
         // (users.tenant_id is also NOT NULL at the DB layer)
         Auth::setUser($this->nullTenantUser(RbacService::ROLE_TENANT_ADMIN));
-        $this->assertSame(
-            403,
-            app(FieldAndCpeController::class)->getActiveAlarms(Request::create('/api/v1/cpe/alarms/active'))->getStatusCode()
-        );
-        $this->assertSame(
-            403,
-            app(FinOpsAndBiController::class)->dispatchWebhookEvent(Request::create('/api/v1/webhooks/dispatch', 'POST', [
+        $nullCalls = [
+            fn () => app(FieldAndCpeController::class)->getActiveAlarms(Request::create('/api/v1/cpe/alarms/active')),
+            fn () => app(FinOpsAndBiController::class)->dispatchWebhookEvent(Request::create('/api/v1/webhooks/dispatch', 'POST', [
                 'event_type' => 'invoice.paid',
                 'payload' => ['test' => true],
-            ]))->getStatusCode()
-        );
-        $this->assertSame(
-            403,
-            app(NetworkAndFieldIntelligenceController::class)->syncOfflineEvents(Request::create('/api/v1/field-mobile/sync-offline', 'POST', [
+            ])),
+            fn () => app(NetworkAndFieldIntelligenceController::class)->syncOfflineEvents(Request::create('/api/v1/field-mobile/sync-offline', 'POST', [
                 'technician_id' => (string) Str::uuid(),
                 'device_uuid' => 'DEV-NULL',
                 'events' => [['event_type' => 'ping']],
-            ]))->getStatusCode()
-        );
+            ])),
+        ];
+        foreach ($nullCalls as $idx => $call) {
+            try {
+                $resp = $call();
+                $this->assertSame(403, $resp->getStatusCode(), "Expected 403 for null-tenant call #{$idx}");
+            } catch (HttpException $e) {
+                $this->assertSame(403, $e->getStatusCode(), "Expected 403 HttpException for null-tenant call #{$idx}");
+            }
+        }
         Auth::forgetUser();
 
         // BillingAuditor lacks subscribers.view / invoices.view? Verify subscriber_update denied on sync-offline
