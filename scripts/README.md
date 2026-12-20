@@ -1,8 +1,8 @@
 # Operational & Audit Scripts Inventory (`scripts/`)
 
 **Last Verified (`billing-t-d`):** 2026-12-20  
-**Total Scripts:** `58` (`28` `.sh`, `15` `.py`, `15` `.ps1`)  
-**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`28/28 PASS`, `0 FAIL`** (`shellcheck -S error`: **`28/28 PASS`**).
+**Total Scripts:** `59` (`29` `.sh`, `15` `.py`, `15` `.ps1`)  
+**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`29/29 PASS`, `0 FAIL`** (`shellcheck -S error`: **`29/29 PASS`**).
 
 All Bash scripts maintained under this repository should follow `AGENTS.md`:
 `#!/usr/bin/env bash`, `set -Eeuo pipefail`, dependency checks, zero hardcoded secrets, non-destructive defaults, `--help`, `--dry-run`, timeouts, `bash -n`, and `shellcheck`.
@@ -42,6 +42,7 @@ All Bash scripts maintained under this repository should follow `AGENTS.md`:
 | Script | Purpose | Dependencies | Safety Class | `bash -n` |
 |---|---|---|---|---|
 | `scripts/database/02_verify_p0_14_citus_rls_audit.sh` | Strictly read-only P0-14 Citus RLS, sharding, local-table gap, and `*_old`/`billing_audit_logs` audit (`--help`, `--dry-run`, `--log-file`) | `docker`, `psql`, `timeout` | **Category A** | `PASS` (`shellcheck -S error` `0`) |
+| `scripts/database/03_dryrun_p0_14_citus_rls.sh` | Ephemeral 3-node `citusdata/citus:12.1.3-alpine` distributed-RLS dry-run (`p0_14_dryrun_*`, `--internal` net, zero host ports, `EXIT` cleanup trap); tests Variants A/B/C1–C4, `citus.propagate_set_commands`, and `isp_app` worker isolation (`--help`, `--dry-run`, `--log-file`) | `docker`, `openssl`, `timeout` | **Category A** | `PASS` (`shellcheck -S error` `0`) |
 
 ### `scripts/backup/`
 | Script | Purpose | Dependencies | Safety Class | `bash -n` |

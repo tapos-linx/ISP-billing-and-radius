@@ -80,6 +80,34 @@ Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `p
 
 > **Pre-flight catch:** Because `billing_audit_logs` has **no `tenant_id` column**, enforces global `PRIMARY KEY (id)` + `UNIQUE (event_id)`, and maintains a global `prev_hash -> hash_signature` chain, directly calling `create_distributed_table('billing_audit_logs_v2', 'tenant_id')` would **fail immediately**. See corrected Phase C options below.
 
+### 1.6 Empirical Disposable 3-Node Citus `12.1.3` Distributed-RLS Dry-Run (`2026-12-20`)
+
+Executed via `scripts/database/03_dryrun_p0_14_citus_rls.sh --log-file /tmp/p0_14_dryrun_citus_rls.log` on an isolated `--internal` Docker network (`p0_14_dryrun_net`, `3` ephemeral `citusdata/citus:12.1.3-alpine` / PG `16.2` nodes, zero host ports, zero shared volumes, `EXIT` trap verified empty via `docker ps -a` and `docker network ls`).
+
+**Baseline default:** `citus.propagate_set_commands = none`. Role `isp_app` (`LOGIN NOSUPERUSER NOBYPASSRLS`) auto-propagated `f|f` on both workers with `pg_dist_authinfo (nodeid=0)`.
+
+| Variant | Policy Expression | `manual_shards` | `subscribers_dryrun` (`tenant_id`) | `radcheck_dryrun` (`username`) | `ref_dryrun` (`reference`) | Result / Exact Error |
+|---|---|---:|---|---|---|---|
+| **A (baseline)** | `nullif(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::text = current_setting('app.current_tenant_id', true)` | `0` | `ENABLE`/`FORCE`: **OK**; `CREATE POLICY`: **FAIL** | `ENABLE`/`FORCE`: **OK**; `CREATE POLICY`: **FAIL** | `ENABLE`/`FORCE`: **OK**; `CREATE POLICY`: **FAIL** | `ERROR: XX000: unrecognized node type: 17` (`transformExprRecurse, parse_expr.c:342`) |
+| **B (NULLIF-free)** | `current_setting('app.current_tenant_id', true) IS NOT NULL AND current_setting('app.current_tenant_id', true) <> '' AND tenant_id::text = current_setting('app.current_tenant_id', true)` | `0` | `ENABLE`/`FORCE`: **OK**; `CREATE POLICY`: **FAIL** | `ENABLE`/`FORCE`: **OK**; `CREATE POLICY`: **FAIL** | `ENABLE`/`FORCE`: **OK**; `CREATE POLICY`: **FAIL** | `ERROR: XX000: unrecognized node type: 13` (`transformExprRecurse, parse_expr.c:342`) |
+| **C1 (`COALESCE` int)** | `tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1)` | `0` | **`OK` (auto-propagated)** | **`OK` (auto-propagated)** | **`OK` (auto-propagated)** | **PASS** — fails closed (`-1`) on unset/empty GUC |
+| **C2 (simple int)** | `tenant_id = current_setting('app.current_tenant_id', true)::integer` | `0` | **`OK` (auto-propagated)** | **`OK` (auto-propagated)** | **`OK` (auto-propagated)** | **PASS** — fails closed (`NULL`) on unset GUC *(note: empty string `''` needs `C1` to avoid cast error)* |
+| **C3 (B + manual)** | Variant B expression via `citus.enable_ddl_propagation = off` + `run_command_on_shards` | `1` | **`OK` (`102008..102011`)** | **`OK` (`102012..102015`)** | **`OK` (`102016`)** | **PASS** — bypasses Citus DDL deparser |
+| **C4 (C2 + manual)** | Variant C2 expression via `citus.enable_ddl_propagation = off` + `run_command_on_shards` | `1` | **`OK` (`102008..102011`)** | **`OK` (`102012..102015`)** | **`OK` (`102016`)** | **PASS** |
+
+#### End-to-End `isp_app` Isolation Proof (Verified Identically Across C1, C2, C3, C4)
+- **GUC unset (`SELECT count(*)`):** **`0`** on all 3 tables (fail-closed).
+- **`SET LOCAL app.current_tenant_id = '1'` with default `citus.propagate_set_commands = none`:** `subscribers_dryrun`: `t1_visible=0`; `radcheck_dryrun`: `t1_visible=0`; `ref_dryrun`: `t1_visible=1` (**fail-closed, zero leaks** — worker shards did not receive the GUC).
+- **`SELECT set_config('app.current_tenant_id', '1', true)` (even WITH `set_config('citus.propagate_set_commands', 'local', true)`):** `subscribers_dryrun`: `t1_visible=0`; `radcheck_dryrun`: `t1_visible=0`; `ref_dryrun`: `t1_visible=1` (**CRITICAL:** Citus `12.1.3` propagates `SET LOCAL` commands, **NOT** `set_config()` calls!).
+- **`SET LOCAL citus.propagate_set_commands = 'local'; SET LOCAL app.current_tenant_id = '1';`:**
+  - `subscribers_dryrun`: **`t1_visible=2, leaked=0`**
+  - `radcheck_dryrun`: **`t1_visible=2, leaked=0`**
+  - `ref_dryrun`: **`t1_visible=1, leaked=0`**
+  - Cross-tenant `INSERT (tenant_id=2)`: **`ERROR: 42501: new row violates row-level security policy for table "<shard>"`** on all 3 tables (`subscribers_dryrun_102011`, `radcheck_dryrun_102015`, `ref_dryrun_102016`)!
+  - Cross-tenant `UPDATE` / `DELETE` (`WHERE tenant_id = 2`): **`UPDATE 0 DELETE 0`** on all 3 tables; post-proof `isp_admin` rows intact (`4/2`, `4/2`, `2/1`).
+
+> **Key Architectural Takeaway:** Engine-level distributed-table `FORCE RLS` **IS viable on Citus `12.1.3` WITHOUT upgrading Citus** — provided we (1) use **Variant C1** (`tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1)`), AND (2) switch **all Laravel & FreeRADIUS worker-scoped tenant GUC setters** from `SELECT set_config(...)` to **`SET LOCAL citus.propagate_set_commands = 'local'; SET LOCAL app.current_tenant_id = '<int>';`** (or set `citus.propagate_set_commands = 'local'` on the `isp_app` role/session and use `SET LOCAL`!) **before** enabling `FORCE RLS` on live distributed tables — otherwise distributed queries will fail closed returning `0` rows!
+
 ---
 
 ## 2. Verified Defense-in-Depth Currently Active (Compensating Controls)
@@ -124,7 +152,11 @@ While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following lay
   4. Verified live: `02_verify_p0_14_citus_rls_audit.sh` -> **`27/27/27`** local `FORCE RLS` (only `users` excluded); `01_verify_restore_drill.sh` -> **`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, elapsed=4s, EXIT=0`**; `isp_app` `ROLLBACK` proof (`unset=0`, `ledger_entries t1=7, t2=0`, cross-tenant `INSERT` blocked `SQLSTATE 42501`); HTTP smoke `/up=200`, `/admin/login=200`, `/api/v1/cpe/alarms/active=401`, `/api/v1/ipdr/ingest=503`.
 
 ### Phase C — Citus Distributed-Table RLS & `billing_audit_logs` / `invoices` Decision
-1. **Option 1 (Preferred long-term — test on disposable 3-node Alpine clone FIRST):** Upgrade `citus_master`, `citus_worker_1`, and `citus_worker_2` together to identical Citus `12.1.x` / `13.x` PG `16` Alpine binaries (never leave coordinator/worker versions mismatched; keep `citus.enable_version_checks = on`). Test whether simplified `CREATE POLICY` (`tenant_id = current_setting('app.current_tenant_id', true)::int`) succeeds on `pg_dist_partition` tables (or via `citus.enable_ddl_propagation = off` + `run_command_on_shards(...)`) without `unrecognized node type: 13`, then run `PostgresRlsIsolationTest` + Part 10 wire RADIUS benchmark (`p50 < 10ms`).
+1. **Option 1 (RECOMMENDED — Zero Citus Upgrade Needed, Proven in §1.6!):**
+   - First update Laravel tenant GUC setters (and verify FreeRADIUS auth queries!) to issue **`SET LOCAL citus.propagate_set_commands = 'local'; SET LOCAL app.current_tenant_id = '<int>';`** (or configure `ALTER ROLE isp_app SET citus.propagate_set_commands = 'local';` + `SET LOCAL` instead of `set_config()`), and dry-run against PHPUnit + RADIUS wire latency (`p50 < 10ms`) — **mandatory** because `set_config()` does **not** propagate to workers in Citus `12.1.3`!
+   - *(Caution: For `radcheck`/`radreply`/`radpostauth`, FreeRADIUS `rlm_sql` runs stateless single queries without a tenant GUC — do **NOT** enable `FORCE RLS` on `radcheck`/`radreply`/`radpostauth` unless FreeRADIUS explicitly sets `app.current_tenant_id` or uses a separate `freeradius_app` policy/role!)*
+   - Apply **Variant C1** (`ENABLE` + `FORCE ROW LEVEL SECURITY` + `CREATE POLICY tenant_rls ... USING (tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1)) WITH CHECK (...)`) to tenant-scoped distributed/reference tables with auto-propagation (`manual_shards=0`).
+   - Optional long-term: upgrade coordinator + workers identically to newer Citus `12.1.x`/`13.x` PG `16` Alpine when convenient.
 2. **Option 2A (Recommended for `billing_audit_logs` if global hash-chain is preserved):** Keep `billing_audit_logs` as a **global append-only `reference` table** (`isp_app`: `INSERT, SELECT` only). Preserves `PRIMARY KEY (id)`, `UNIQUE (event_id)`, global `prev_hash -> hash_signature` tamper-evidence, and zero downtime/breaking schema change (at `6` rows / `288 kB`, reference replication overhead is negligible).
 3. **Option 2B (Only if tenant-sharding `billing_audit_logs` is explicitly mandated in a Category C window):** Requires an additive migration + writer update **before** shadow-table swap:
    - Create `billing_audit_logs_v2` adding `tenant_id integer NOT NULL`, replacing single-column unique keys with Citus-compatible composite `PRIMARY KEY (tenant_id, id)` and `UNIQUE (tenant_id, event_id)`, recreating `event_type`/`entity_type`/`entity_id` indexes, preserving `isp_app` `INSERT, SELECT` only (no `UPDATE`/`DELETE`), and switching `prev_hash` chaining to per-tenant.
