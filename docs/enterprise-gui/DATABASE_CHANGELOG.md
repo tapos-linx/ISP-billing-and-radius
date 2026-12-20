@@ -255,3 +255,14 @@ CREATE POLICY tenant_rls ON {table} USING (
   - `scripts/backup/01_verify_restore_drill.sh`: **`PASS (tables=69, rls_policies=38, rls_enabled=38, rls_forced=38, elapsed=4s, EXIT=0)`**.
   - `isp_app` `ROLLBACK` isolation proof: `netflow_records` (`unset=0`, `t1=0`, `t2` `INSERT` **`SQLSTATE 42501`** on `netflow_records_104264`); `tariffs` (`unset=0`, `t1=2, leaked=0`, `t2` `INSERT` **`SQLSTATE 42501`** on `tariffs_102008`).
   - *Schema drift noted:* `citus_master.netflow_records` uses `(id, tenant_id, src_ip, dst_ip, src_port, dst_port, protocol[int], bytes, packets, start_time, end_time)`.
+
+### Live Wave 1B Variant C1 `FORCE RLS` on `4` Distributed Tables (`2026-12-20`, **`42/42/42` Total**)
+- **Pre-sync & migration:** `/opt/isp-billing` synced `7c3cb5b4 -> d4450d2b -> 9b82aa4b` (`7,498` PSR-4 classes, `0` warnings, `optimize:clear`). Applied targeted migration `2026_12_20_000001_create_wave1b_tenant_resolver_functions.php` (owned by `isp_admin`, `EXECUTE` granted to `isp_app`, `REVOKE ALL FROM PUBLIC`, `SET search_path = public, pg_temp`).
+- **Citus 12.1.3 catch (`9b82aa4b`):** Initial `LANGUAGE sql` resolvers failed Citus distributed planning under `isp_app` (`use of parameters in SQL functions, which is not supported in Citus`). Rolled back Wave 1B RLS immediately (`<1s`), converted all 4 functions to **`LANGUAGE plpgsql` `SECURITY DEFINER STABLE`**, verified `61/61` PHPUnit / `PHPStan L8 0` / `Pint PASS`, redeployed, and re-applied Variant C1.
+- **Pre-flight backup:** `/tmp/pre_wave1b_citus_rls_20261220_233020.sql` (`0600`, `161,574` bytes, schema-only).
+- **Applied atomically (`BEGIN; SET LOCAL citus.multi_shard_modify_mode TO 'sequential'; ... COMMIT;`):** Variant C1 `ENABLE` + `FORCE ROW LEVEL SECURITY` + `tenant_rls` on `hotspot_vouchers`, `invoices`, `payments`, and `subscribers` (FreeRADIUS tables untouched).
+- **Verified live:**
+  - `scripts/database/02_verify_p0_14_citus_rls_audit.sh` (`/tmp/p0_14_post_wave1b_rls.log`): **`distributed: 10/10/10` (of `19`), `local_non_citus: 27/27/27` (of `37`), `reference: 5/5/5` (of `13`) → `42/42/42` total**.
+  - `scripts/backup/01_verify_restore_drill.sh`: **`PASS (tables=69, rls_policies=42, rls_enabled=42, rls_forced=42, elapsed=3s, EXIT=0)`**.
+  - `isp_app` `ROLLBACK` proof: `UNSET=0` on all 4 tables; `plpgsql` resolvers while unset returned `sub_tid=1, inv_tid=1, bind_ok=1, bind_bad=NULL, vouch_missing=NULL`; `SET LOCAL` Tenant 1 returned `17/1/2/0` (`LEAKED=0`); cross-tenant `INSERT (tenant_id=2)` blocked **`SQLSTATE 42501`** on all 4 tables.
+  - *Schema drift noted:* live `citus_master.hotspot_vouchers` uses `(id bigint, tenant_id, profile_id int, code, password, status, ...)`.

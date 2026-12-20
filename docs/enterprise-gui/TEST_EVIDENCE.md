@@ -439,3 +439,19 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
 - **Restore drill (`01_verify_restore_drill.sh`):** **`PASS` (`tables=69, rls_policies=38, rls_enabled=38, rls_forced=38, elapsed=4s, EXIT=0`)**.
 - **Live HTTP & FreeRADIUS smoke:** `/up -> 200`, `/admin/login -> 200`, `/api/v1/cpe/alarms/active -> 401`, `/api/v1/field-mobile/sync-offline -> 401`, `/api/v1/ipdr/ingest -> 503`; FreeRADIUS UDP **`RADIUS_CODE=2 (Access-Accept)`** (`PWFILE_CLEANED=YES`).
 - **Part 19 Verdict:** Isolated Demo/Staging **`CONDITIONAL GO`** | Production **`NO-GO (BLOCKED)`** pending Wave 1B (`4` tables) + FreeRADIUS `freeradius_app` role split for `P0-14`.
+
+---
+
+## Live Wave 1B Variant C1 Citus `FORCE RLS` Verification (`2026-12-20`, `/opt/isp-billing` at `9b82aa4b`)
+
+- **Patch & pre-flight gate (`9b82aa4b`):** Converted all 4 Wave 1B `SECURITY DEFINER` resolvers from `LANGUAGE sql` to `LANGUAGE plpgsql` after live Citus 12.1.3 proof caught `use of parameters in SQL functions, which is not supported in Citus`. Verified on `PHP 8.3.38`: `INIT_PLPGSQL=4`, `INIT_SQL=0`, `PHPStan L8` **`0` errors**, `Pint --test` **`PASS`**, targeted PHPUnit **`OK (61 tests, 69,590 assertions, 0 failures/errors/skipped/deprecations, 8.053s)`**.
+- **Runtime sync & backup:** `/opt/isp-billing` synced `7c3cb5b4 -> d4450d2b -> 9b82aa4b` (`7,498` PSR-4 classes, `0` warnings, `optimize:clear`); `0600` schema dump `/tmp/pre_wave1b_citus_rls_20261220_233020.sql` (`161,574` bytes).
+- **Function ownership & grants verified:** `resolve_invoice_tenant_id`, `resolve_subscriber_tenant_id`, `verify_invoice_subscriber_binding`, `resolve_voucher_tenant_id` → `lanname=plpgsql`, `owner=isp_admin`, `prosecdef=t`, `isp_app_exec=t`, `public_exec=f`.
+- **Read-only audit (`/tmp/p0_14_post_wave1b_rls.log`):** **`distributed: 10/10/10` (of `19`), `local_non_citus: 27/27/27` (of `37`), `reference: 5/5/5` (of `13`) → `42/42/42` total**.
+- **`isp_app` `ROLLBACK` isolation proof (all 4 Wave 1B tables):**
+  - GUC unset → `subscribers=0`, `invoices=0`, `payments=0`, `hotspot_vouchers=0`; resolvers while unset → `sub_tid=1`, `inv_tid=1`, `bind_ok=1`, `bind_bad=NULL`, `vouch_missing=NULL`.
+  - `SET LOCAL citus.propagate_set_commands='local'; SET LOCAL app.current_tenant_id='1';` → `subscribers=17, invoices=1, payments=2, hotspot_vouchers=0` (all `LEAKED=0`).
+  - Cross-tenant `INSERT (tenant_id=2)` blocked with **`SQLSTATE 42501`** on all 4 tables (`subscribers`, `invoices`, `payments`, `hotspot_vouchers`).
+- **Restore drill (`01_verify_restore_drill.sh`):** **`PASS` (`tables=69, rls_policies=42, rls_enabled=42, rls_forced=42, elapsed=3s, EXIT=0`)**.
+- **Live HTTP & FreeRADIUS smoke:** `/up -> 200`, `/admin/login -> 200`, `/api/v1/cpe/alarms/active -> 401`, `/api/v1/field-mobile/sync-offline -> 401`, `/api/v1/ipdr/ingest -> 503`; FreeRADIUS UDP **`RADIUS_CODE=2 (Access-Accept)`** (`PWFILE_CLEANED=YES`).
+- **Part 19 Verdict:** Isolated Demo/Staging **`CONDITIONAL GO`** | Production **`NO-GO (BLOCKED)`** pending **ONLY** the final `P0-14` FreeRADIUS `freeradius_app` role split (`radcheck`, `radreply`, `radacct`, `nas` → `46/46/46`).
