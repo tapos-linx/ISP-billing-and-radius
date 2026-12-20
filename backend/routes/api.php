@@ -58,6 +58,9 @@ use App\Http\Controllers\AuditTrackerController;
 use App\Http\Controllers\Portal\PortalDashboardController;
 use App\Http\Middleware\VerifyMfsReplayProtection;
 use App\Jobs\ExpireOverdueSubscribersJob;
+use App\Services\Rbac\RbacService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
@@ -103,15 +106,35 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/webhooks/nagad', [MfsWebhookController::class, 'handleNagad']);
     });
 
-    // Cloud Scheduler 00:01 AM Dhaka Expiry Job — Authenticated
-    Route::post('/jobs/expire-overdue', function () {
-        ExpireOverdueSubscribersJob::dispatch();
+    // Cloud Scheduler 00:01 AM Dhaka Expiry Job — Admin only (tenant-scoped)
+    Route::post('/jobs/expire-overdue', function (Request $request) {
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
 
-        return response()->json(['status' => 'queued']);
-    })->middleware(['auth.token', 'throttle:auth-endpoints']);
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], 403);
+            }
+            $tenantId = (int) $user->tenant_id;
+            $requested = $request->input('tenant_id');
+            if ($requested !== null && (int) $requested !== $tenantId) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant dispatch denied.'], 403);
+            }
+        } else {
+            $rawTenantId = $request->input('tenant_id', $user->tenant_id);
+            if ($rawTenantId === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], 403);
+            }
+            $tenantId = (int) $rawTenantId;
+        }
 
-    // Gemini API NOC Copilot — Authenticated
-    Route::post('/ai/diagnose', [AiCopilotController::class, 'diagnose'])->middleware(['auth.token', 'throttle:ai-endpoints']);
+        ExpireOverdueSubscribersJob::dispatch($tenantId);
+
+        return response()->json(['status' => 'queued', 'tenant_id' => $tenantId]);
+    })->middleware(['auth.token', 'throttle:auth-endpoints', 'role:SuperAdmin,TenantAdmin']);
+
+    // Gemini API NOC Copilot — Authenticated + RBAC
+    Route::post('/ai/diagnose', [AiCopilotController::class, 'diagnose'])->middleware(['auth.token', 'throttle:ai-endpoints', 'permission:subscribers.view']);
 
     // Release 2.0 (Epic 1): Wi-Fi Hotspot Voucher Management Endpoints
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('hotspot')->group(function (): void {
@@ -175,8 +198,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/ipam/split', [NetworkOperationsController::class, 'splitSubnet'])->middleware('permission:ip_pools.manage');
         Route::get('/ipam/abuse-lookup', [NetworkOperationsController::class, 'lookupAbuse'])->middleware('permission:ip_pools.view');
     });
-    // Public device polling (external polling systems)
-    Route::get('/devices/poll', [NetworkOperationsController::class, 'pollDevices'])->middleware('throttle:public-webhook');
+    // Device polling — Authenticated + RBAC
+    Route::get('/devices/poll', [NetworkOperationsController::class, 'pollDevices'])->middleware(['auth.token', 'throttle:api-v1', 'permission:nas.manage']);
 
     // P0-13: Helpdesk Ticketing Endpoints — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('helpdesk')->group(function (): void {
@@ -197,9 +220,10 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/cgnat/allocate', [TrafficAndAaaController::class, 'allocateCgnat'])->middleware('permission:ip_pools.manage');
         Route::get('/cgnat/correlate', [TrafficAndAaaController::class, 'correlateCgnat'])->middleware('permission:ip_pools.view');
     });
-    // Public NetFlow webhook + breakdown
+    // Public NetFlow ingest webhook (machine-to-machine telemetry; auth pending)
     Route::post('/netflow/ingest', [TrafficAndAaaController::class, 'ingestNetflow'])->middleware('throttle:public-webhook');
-    Route::get('/netflow/breakdown', [TrafficAndAaaController::class, 'getTrafficBreakdown'])->middleware('throttle:public-api');
+    // NetFlow breakdown — Authenticated + RBAC
+    Route::get('/netflow/breakdown', [TrafficAndAaaController::class, 'getTrafficBreakdown'])->middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.view']);
 
     // Phase 2 (P1 Batch 2): CPE Management & TR-069 Endpoints — Authenticated + RBAC for destructive actions
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cpe')->group(function (): void {
@@ -209,9 +233,10 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/alarms/suppress', [FieldAndCpeController::class, 'suppressAlarms'])->middleware('permission:nas.manage');
         Route::post('/alarms/{id}/resolve', [FieldAndCpeController::class, 'resolveParentAlarm'])->middleware('permission:nas.manage');
     });
-    // Public CPE alarm webhook + active alarms (external device callbacks)
+    // Public CPE alarm webhook (external device callbacks; auth pending)
     Route::post('/cpe/alarms/event', [FieldAndCpeController::class, 'handleAlarmEvent'])->middleware('throttle:public-webhook');
-    Route::get('/cpe/alarms/active', [FieldAndCpeController::class, 'getActiveAlarms'])->middleware('throttle:public-api');
+    // Active CPE alarms — Authenticated + RBAC
+    Route::get('/cpe/alarms/active', [FieldAndCpeController::class, 'getActiveAlarms'])->middleware(['auth.token', 'throttle:api-v1', 'permission:nas.view']);
 
     // Phase 2 (P1 Batch 2): Field Workforce & Inventory Endpoints — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('field-ops')->group(function (): void {
@@ -225,8 +250,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/inventory/items/{id}/assign', [FieldAndCpeController::class, 'assignItemToSubscriber'])->middleware('permission:subscribers.update');
         Route::post('/inventory/items/{id}/return', [FieldAndCpeController::class, 'returnItemToWarehouse'])->middleware('permission:subscribers.update');
     });
-    // Public warehouse stock lookup
-    Route::get('/field-ops/inventory/warehouses/{id}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('throttle:public-api');
+    // Warehouse stock lookup — Authenticated + RBAC
+    Route::get('/field-ops/inventory/warehouses/{id}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.view']);
 
     // P0-1: Inventory & Procurement GUI Endpoints — Tenant-scoped
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('inventory')->group(function (): void {
@@ -248,7 +273,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/movements', [FieldAndCpeController::class, 'listInventoryMovements'])->middleware('permission:inventory.view');
 
         // Stock lookup
-        Route::get('/warehouses/{warehouseId}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('throttle:public-api');
+        Route::get('/warehouses/{warehouseId}/stock', [FieldAndCpeController::class, 'getWarehouseStock'])->middleware('permission:subscribers.view');
     });
 
     // Phase 2 (P1 Batch 3): Commercial CRM, eKYC, Reseller & Self-Signup Endpoints — Authenticated + RBAC
@@ -314,8 +339,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('webhooks')->group(function (): void {
         Route::post('/subscriptions', [FinOpsAndBiController::class, 'createWebhookSubscription'])->middleware('permission:reports.audit');
     });
-    // Public webhook dispatch (external systems call this)
-    Route::post('/webhooks/dispatch', [FinOpsAndBiController::class, 'dispatchWebhookEvent'])->middleware('throttle:public-webhook');
+    // Webhook dispatch — Admin / SuperAdmin only
+    Route::post('/webhooks/dispatch', [FinOpsAndBiController::class, 'dispatchWebhookEvent'])->middleware(['auth.token', 'throttle:api-v1', 'role:SuperAdmin,TenantAdmin']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('analytics')->group(function (): void {
         Route::get('/bi-overview', [FinOpsAndBiController::class, 'getExecutiveBiOverview'])->middleware('permission:reports.audit');
@@ -365,8 +390,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/scan-qr', [NetworkAndFieldIntelligenceController::class, 'scanAssetQr'])->middleware('permission:subscribers.view');
         Route::post('/nearest-technician', [NetworkAndFieldIntelligenceController::class, 'findNearestTechnician'])->middleware('permission:subscribers.view');
     });
-    // Public field-mobile offline sync (mobile app callback)
-    Route::post('/field-mobile/sync-offline', [NetworkAndFieldIntelligenceController::class, 'syncOfflineEvents'])->middleware('throttle:public-webhook');
+    // Field-mobile offline sync — Authenticated + RBAC
+    Route::post('/field-mobile/sync-offline', [NetworkAndFieldIntelligenceController::class, 'syncOfflineEvents'])->middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.update']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('analytics/capacity')->group(function (): void {
         Route::post('/forecast', [NetworkAndFieldIntelligenceController::class, 'forecastResource'])->middleware('permission:metrics.view');
@@ -407,17 +432,17 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // Phase 6: Multi-Tenant Scoped & RBAC Protected Endpoints
     Route::middleware(['auth.token', 'throttle:api-v1'])->group(function (): void {
         // Subscribers (Resellers, Admins, NOC)
-        Route::get('/subscribers', [SubscriberController::class, 'index']);
-        Route::get('/subscribers/{id}', [SubscriberController::class, 'show']);
+        Route::get('/subscribers', [SubscriberController::class, 'index'])->middleware('permission:subscribers.view');
+        Route::get('/subscribers/{id}', [SubscriberController::class, 'show'])->middleware('permission:subscribers.view');
         Route::post('/subscribers', [SubscriberController::class, 'store'])->middleware('permission:subscribers.create');
         Route::put('/subscribers/{id}', [SubscriberController::class, 'update'])->middleware('permission:subscribers.update');
 
         // Invoices (Billing, Admins, Resellers)
-        Route::get('/invoices', [InvoiceController::class, 'index']);
-        Route::get('/invoices/{id}', [InvoiceController::class, 'show']);
+        Route::get('/invoices', [InvoiceController::class, 'index'])->middleware('permission:invoices.view');
+        Route::get('/invoices/{id}', [InvoiceController::class, 'show'])->middleware('permission:invoices.view');
 
         // IP Pools allocated to Tenant
-        Route::get('/ip-pools', [IpPoolController::class, 'index']);
+        Route::get('/ip-pools', [IpPoolController::class, 'index'])->middleware('permission:ip_pools.view');
 
         // Tenants Management (SuperAdmin only)
         Route::middleware(['role:SuperAdmin', 'throttle:api-v1'])->group(function (): void {
@@ -476,13 +501,13 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
 
     // Phase 7 (P1): Multi-Field Customer Search Endpoints — Authenticated + RBAC
-    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('customer-search')->group(function (): void {
+    Route::middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.view'])->prefix('customer-search')->group(function (): void {
         Route::get('/', [SubscriberSearchController::class, 'search']);
         Route::get('/suggestions', [SubscriberSearchController::class, 'suggestions']);
     });
 
     // Geography-aware search endpoints
-    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('search-by-location/{locationLevel}/{locationId}')->group(function (): void {
+    Route::middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.view'])->prefix('search-by-location/{locationLevel}/{locationId}')->group(function (): void {
         Route::get('/', [SubscriberSearchController::class, 'searchByLocation']);
     });
 
@@ -592,7 +617,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
 
     // Release 2.3: Tier-1 AI Autonomous Support Bot (WhatsApp & Web Copilot) — Authenticated + RBAC
-    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('support/bot')->group(function (): void {
+    Route::middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.view'])->prefix('support/bot')->group(function (): void {
         Route::post('/query', [SupportBotController::class, 'query'])->middleware('throttle:ai-endpoints');
     });
     // Public support bot WhatsApp webhook

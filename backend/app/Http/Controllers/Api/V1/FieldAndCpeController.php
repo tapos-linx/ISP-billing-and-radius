@@ -140,7 +140,26 @@ class FieldAndCpeController extends Controller
 
     public function getActiveAlarms(Request $request): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+            $tenantId = (int) $user->tenant_id;
+            $requested = $request->query('tenant_id');
+            if ($requested !== null && (int) $requested !== $tenantId) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access denied.'], Response::HTTP_FORBIDDEN);
+            }
+        } else {
+            $rawTenantId = $request->query('tenant_id', $this->tenantContext->getTenantId() ?? $user->tenant_id);
+            if ($rawTenantId === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+            $tenantId = (int) $rawTenantId;
+        }
+
         $alarms = $this->alarmService->getActiveAlarms($tenantId);
 
         return response()->json([
@@ -362,6 +381,24 @@ class FieldAndCpeController extends Controller
 
     public function getWarehouseStock(string $warehouseId): JsonResponse
     {
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+
+            $warehouse = InventoryWarehouse::withoutGlobalScopes()->find($warehouseId);
+            if ($warehouse === null) {
+                return response()->json(['error' => 'Not Found', 'message' => 'Warehouse not found.'], Response::HTTP_NOT_FOUND);
+            }
+
+            if ((int) $warehouse->tenant_id !== (int) $user->tenant_id) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access denied.'], Response::HTTP_FORBIDDEN);
+            }
+        }
+
         $summary = $this->inventoryService->getWarehouseStockSummary($warehouseId);
 
         return response()->json([

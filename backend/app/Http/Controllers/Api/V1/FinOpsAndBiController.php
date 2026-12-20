@@ -9,10 +9,13 @@ use App\Services\Analytics\ExecutiveBiService;
 use App\Services\Billing\BankReconciliationService;
 use App\Services\Billing\CashdeskService;
 use App\Services\Notification\OmnichannelAlertService;
+use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use App\Services\Webhook\OutboundWebhookService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Phase 2 (P1 Batch 4): FinOps, Cashdesk POS, Omnichannel Comms, Webhooks & Executive BI Controller
@@ -207,7 +210,25 @@ class FinOpsAndBiController extends Controller
             'payload' => 'required|array',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+            $tenantId = (int) $user->tenant_id;
+            if (isset($validated['tenant_id']) && (int) $validated['tenant_id'] !== $tenantId) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant dispatch denied.'], Response::HTTP_FORBIDDEN);
+            }
+        } else {
+            $rawTenantId = $validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? $user->tenant_id;
+            if ($rawTenantId === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+            $tenantId = (int) $rawTenantId;
+        }
+
         $results = $this->webhookService->dispatchEvent($tenantId, $validated['event_type'], $validated['payload']);
 
         return response()->json([

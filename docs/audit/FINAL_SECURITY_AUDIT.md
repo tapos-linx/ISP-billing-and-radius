@@ -42,10 +42,10 @@
 - **Verification:** `composer audit` = `0` advisories; `composer validate` = valid (`0` warnings); full regression (`670/670` PHPUnit tests, PHPStan `2.4.0` L8 `0` errors, Pint `900/900`).
 
 ### 2.4 RBAC & Authorization Hardening
-- **Commits:** `5c88ae1`, `802a582`, `d3cab0f`, `28c5d80`, `c3baa99`, `825c9f5`
-- Added `OnuPolicy` (SuperAdmin management, same-tenant TenantAdmin read-only).
-- Added missing `deleteAny()` and SuperAdmin scope on `ExpensePolicy`, `VendorPolicy`, `PurchaseOrderPolicy`, `SupplierInvoicePolicy`, and `ExpenseCategoryPolicy`.
-- Enforced strict tenant isolation in `IpamController`, `SalaryStructure`, `Payroll`, `Attendance`, and `Leave` (`21/21` Filament suites green, `36/36` top-level Feature suites green).
+- **Commits:** `5c88ae1`, `802a582`, `d3cab0f`, `28c5d80`, `c3baa99`, `825c9f5`, `577fc830`, `d6eb35db`, `a8d89a1c`, `2fd6c623`, `c2c41581`, `278f1112`, `f9ace7f9`, `11fbcc7e`
+- **Filament GUI (`100%` fail-closed):** **`49/49`** active resources backed by Policies (`PolicyCoverageTest`), **`5/5`** custom Pages override fail-closed `canAccess()` (`FilamentPageAccessTest`; zero `?? 1` on reconciliation pages), **`2/2`** Widgets override fail-closed `canView()` with tenant-scoped queries (`FilamentWidgetAccessTest`).
+- **API Route Hardening (`2026-12-20`):** Moved **6** previously unauthenticated Read/Ops routes (`/devices/poll`, `/netflow/breakdown`, `/cpe/alarms/active`, `/field-ops/inventory/warehouses/{id}/stock`, `/webhooks/dispatch`, `/field-mobile/sync-offline`) behind `auth.token` + `role:`/`permission:` middleware; added `role:`/`permission:` middleware to all **12** previously auth-only routes (including `POST /jobs/expire-overdue` locked to `SuperAdmin,TenantAdmin` — fixed missing `$tenantId` arg to `ExpireOverdueSubscribersJob::dispatch($tenantId)`). Eliminated `?? 1` and added cross-tenant IDOR checks in `getActiveAlarms`, `getWarehouseStock`, `dispatchWebhookEvent`, `syncOfflineEvents`, and `getTrafficBreakdown`. Verified by `ApiRouteAuthorizationHardeningTest` + affected suites (**`114/114`, `529` assertions** on `PHP 8.3.38`).
+- **Open API Follow-Ups:** (a) **13** machine-to-machine telemetry/ingest endpoints remain queued for machine-token/HMAC hardening before external exposure; (b) **25** remaining `?? 1` tenant fallback lines in sibling methods of `FieldAndCpeController` (`12`), `FinOpsAndBiController` (`4`), and `NetworkAndFieldIntelligenceController` (`9`) queued for next Category A cleanup.
 
 ### 2.5 Container & Secret Configuration Hygiene (`P0-2`, `P0-3`, `P0-4` repo-side vs `billing-t-d` runtime)
 - **Commits:** `6ea8bfd`, `f416ea3`, `fa3a05ea`

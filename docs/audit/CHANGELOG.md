@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **API Route Auth/RBAC Hardening (6 Public Read/Ops + 12 Auth-Only Routes) & `expire-overdue` Bug Fix** — Moved 6 unauthenticated Read/Ops routes behind `auth.token` + `role:`/`permission:` (`POST /webhooks/dispatch` → `role:SuperAdmin,TenantAdmin`); added `role:`/`permission:` to 12 auth-only routes (`POST /jobs/expire-overdue` → `role:SuperAdmin,TenantAdmin`; fixed missing `$tenantId` in `ExpireOverdueSubscribersJob::dispatch($tenantId)`). Removed `?? 1` & added cross-tenant IDOR checks in `getActiveAlarms`, `getWarehouseStock`, `dispatchWebhookEvent`, `syncOfflineEvents`, `getTrafficBreakdown`. Added `ApiRouteAuthorizationHardeningTest`. Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`932` files)**, PHPUnit **`114/114` (`529` assertions, `/tmp/phpunit_api_hardening.log`)**. *(13 M2M telemetry/ingest endpoints & 25 sibling `?? 1` lines queued.)*
+- **`11fbcc7e`** — `fix(security,gui): enforce fail-closed canView() and tenant scoping across 2/2 Filament widgets`
+
 - **100% Fail-Closed Filament Widget Authorization (`2/2` Widgets) + API Route Audit** — Hardened `AiCopilotDrawerWidget` (fail-closed `canView()`, tenant ownership check in `runDiagnostics()`) and `NocTelemetryStripWidget` (fail-closed `canView()`, tenant-scoped `radacct` & `ont_devices` via `subscribers` join, global Redis queue depth `SuperAdmin`-only). Added auto-discovering `FilamentWidgetAccessTest.php`. Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`931` files)**, PHPUnit **`20/20` (`309` assertions, `00:01.610`)**. Completed read-only audit of `339` API routes (`294` auth+RBAC, `12` auth-only, `33` no auth middleware).
 - **`f9ace7f9`** — `fix(security,gui): enforce fail-closed canAccess() across 5/5 custom Filament pages`
 

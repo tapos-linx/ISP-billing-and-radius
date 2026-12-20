@@ -10,9 +10,12 @@ use App\Services\FieldOps\MobileFieldOpsService;
 use App\Services\Monitoring\OtdrFaultLocalizationService;
 use App\Services\Network\BgpPeeringAnalysisService;
 use App\Services\Network\DnsSinkholeService;
+use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Phase 3 (P2 Batch 2): Network Intelligence, BGP/IXP, DNS Sinkhole, OTDR & AI Forecasting Controller
@@ -190,7 +193,25 @@ class NetworkAndFieldIntelligenceController extends Controller
             'events' => 'required|array',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+            $tenantId = (int) $user->tenant_id;
+            if (isset($validated['tenant_id']) && (int) $validated['tenant_id'] !== $tenantId) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant sync denied.'], Response::HTTP_FORBIDDEN);
+            }
+        } else {
+            $rawTenantId = $validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? $user->tenant_id;
+            if ($rawTenantId === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+            $tenantId = (int) $rawTenantId;
+        }
+
         $result = $this->mobileService->syncOfflineEvents(
             $tenantId,
             $validated['technician_id'],
