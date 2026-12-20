@@ -455,3 +455,17 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
 - **Restore drill (`01_verify_restore_drill.sh`):** **`PASS` (`tables=69, rls_policies=42, rls_enabled=42, rls_forced=42, elapsed=3s, EXIT=0`)**.
 - **Live HTTP & FreeRADIUS smoke:** `/up -> 200`, `/admin/login -> 200`, `/api/v1/cpe/alarms/active -> 401`, `/api/v1/field-mobile/sync-offline -> 401`, `/api/v1/ipdr/ingest -> 503`; FreeRADIUS UDP **`RADIUS_CODE=2 (Access-Accept)`** (`PWFILE_CLEANED=YES`).
 - **Part 19 Verdict:** Isolated Demo/Staging **`CONDITIONAL GO`** | Production **`NO-GO (BLOCKED)`** pending **ONLY** the final `P0-14` FreeRADIUS `freeradius_app` role split (`radcheck`, `radreply`, `radacct`, `nas` → `46/46/46`).
+
+---
+
+## Live Wave 2 — `freeradius_app` Role Split & Dual-Policy Variant C1 `FORCE RLS` Verification (`2026-12-20`, **`P0-14` CLOSED!**)
+
+- **Runtime sync & cutover (`c0f47f67`):** `infra/freeradius/entrypoint.sh` (`sh -n`, `bash -n`, `shellcheck -S error` `OK`), `/opt/isp-billing` synced (`7,498` PSR-4 classes, `optimize:clear`). `freeradius_aaa` recreated `--no-deps` on dedicated `freeradius_app` (`running | healthy`, `8` active pool conns, `0600` `/opt/isp-billing/infra/secrets/freeradius_db_password.txt`).
+- **Pre-flight backup:** `/tmp/pre_wave2_aaa_rls_20261220_234611.sql` (`0600`, `168,360` bytes).
+- **Read-only audit (`/tmp/p0_14_post_wave2_aaa_rls.log`):** **`distributed: 13/13/16` (of `19`), `local_non_citus: 27/27/27` (of `37`), `reference: 6/6/7` (of `13`) → `46/46` enabled/forced, `50` policies**.
+- **`isp_app` `ROLLBACK` isolation proof (`radcheck`, `radreply`, `radacct`, `nas`):** `UNSET=0` on all 4; `SET LOCAL` `T1=52/102/0/2` (`LEAKED=0`); cross-tenant `INSERT (tenant_id=2)` blocked **`SQLSTATE 42501`** on all 4.
+- **`freeradius_app` least-privilege proof:** `radcheck=52, radreply=102, nas=2`; `SELECT` on `subscribers` & `invoices` **DENIED (`SQLSTATE 42501`)**.
+- **50/50 UDP `Access-Accept` burst (`[ISOLATED LAB BENCHMARK]`):** **`50/50` (`0` drops), `min=2.38ms, p50=3.75ms, avg=6.25ms, p95=37.98ms, p99=43.23ms, max=43.23ms`** (`PWFILE_CLEANED=YES`).
+- **Restore drill (`scripts/backup/01_verify_restore_drill.sh`):** **`PASS` (`tables=69, rls_policies=50, rls_enabled=46, rls_forced=46, elapsed=4s, EXIT=0`)**.
+- **Live HTTP smoke:** `/up -> 200`, `/admin/login -> 200`, `/api/v1/cpe/alarms/active -> 401`, `/api/v1/field-mobile/sync-offline -> 401`, `/api/v1/ipdr/ingest -> 503`.
+- **Part 19 Verdict:** **Isolated Demo / Staging: `GO`** | **Production: `CONDITIONAL GO`** (`0` internal software/security/DB P0 blockers; remaining external items: live OLT hardware `GUI-07`, live bank BEFTN SFTP/API `GUI-09`/`CORE-11`, live mobile device E2E `GUI-10`, and provisioning `M2M_INGEST_SECRET` before live M2M telemetry).

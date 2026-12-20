@@ -3,15 +3,15 @@
 **Last Updated (UTC):** 2026-12-20  
 **Branch:** `feat/enterprise-gui-completion`  
 **Verified Base SHA (before Antigravity commits):** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Latest Verified Checkpoint SHA:** `7ce16ebb` (+ this docs commit; synced with `origin/feat/enterprise-gui-completion`)  
+**Latest Verified Checkpoint SHA:** `c0f47f67` (+ this `P0-14` closure docs commit; synced with `origin/feat/enterprise-gui-completion`)  
 **Baseline `origin/main` SHA:** `9b917288418c9ef8377efd42cf5b943281e82e23`  
 **Constitution:** `AGENTS.md` & `.agent/rules/enterprise-development.md`
 
 ---
 
 ## 1. Execution Environment Reality (`billing-t-d`)
-- **Primary Repo Workspace:** `/root/projects/ISP-billing-and-radius` (`feat/enterprise-gui-completion` @ `7ce16ebb`).
-- **Runtime Deployment Checkout:** `/opt/isp-billing` (fast-forwarded to **`7ce16ebb`**; SHA-256 **`MATCH`** verified on `RunEncryptedBackupCommand.php` and `MobileFieldOpsService.php`, plus untracked `infra/docker-compose.security-override.yml` and `0600` `infra/secrets/*`).
+- **Primary Repo Workspace:** `/root/projects/ISP-billing-and-radius` (`feat/enterprise-gui-completion` @ `c0f47f67`).
+- **Runtime Deployment Checkout:** `/opt/isp-billing` (fast-forwarded to **`c0f47f67`**, `7,498` PSR-4 classes, `optimize:clear`, plus untracked `infra/docker-compose.security-override.yml` and `0600` `infra/secrets/*`).
 - **PHP 8.3 Parity:**
   - `laravel_bss_oss` (`infra-laravel_app:latest`): **PHP `8.3.37` / `8.3.38`** (`intl`, `zip`, `pdo_pgsql`, `pgsql`, `redis`, `bcmath`, `gd`, `sockets` active).
   - Host dev workspace `backend/vendor/` aligned to locked `composer.lock` (`laravel/framework v12.77.0`, `filament/filament v3.3.62`; `composer audit` unlocked and `--locked` both **`0` advisories**).
@@ -19,12 +19,12 @@
   - Host CLI remains **`PHP 8.5.4`** (missing `ext-bcmath`; use `infra-laravel_app:latest` `PHP 8.3.38` for authoritative verification).
 - **Live Hardened Core Stack (10 core containers + 7 loopback monitoring containers):**
   - **`laravel_bss_oss`:** `infra-laravel_app:latest`, bind-mounts `/opt/isp-billing/backend` (`7ce16ebb`). DB role: **`isp_app | rolsuper=false | rolbypassrls=false`**. Smoke: `GET /up -> 200`, `GET /admin/login -> 200`, unauth `POST /api/v1/field-mobile/sync-offline -> 401`, unconfigured `POST /api/v1/ipdr/ingest -> 503`, `GET /api/v1/metrics -> 200`. (`GET /metrics` returns `404`; Prometheus scrapes `/api/v1/metrics`.)
-  - **`freeradius_aaa`:** `isp-billing/freeradius:3.2.3-libpq`, **`running | healthy | FailingStreak=0`**, `pidof radiusd` healthcheck, `libpq.so.5` linked, `login = "isp_app"`, `read_groups = no` (`radusergroup` = `0` rows), SQL pool `start=8, min=4, max=32, spare=8`, `radpostauth.pass` redacted to `''`, `radiusd -CX`: `Configuration appears to be OK`. Internal-only `Status-Server` on `0.0.0.0:18121` (`infra_isp_internal_net` ONLY, NOT published to host; host ports `1812-1813/udp`, `127.0.0.1:3799/udp`). `nas` row `id=3` removed after `/tmp/nas_backup.sql` (`0600`).
+  - **`freeradius_aaa`:** `isp-billing/freeradius:3.2.3-libpq`, **`running | healthy | FailingStreak=0`**, `pidof radiusd` healthcheck, `libpq.so.5` linked, dedicated **`login = "freeradius_app"`** (`0600` `/opt/isp-billing/infra/secrets/freeradius_db_password.txt`, `8` pool conns, **zero access to billing/PII tables**), `read_groups = no` (`radusergroup` = `0` rows), SQL pool `start=8, min=4, max=32, spare=8`, `radpostauth.pass` redacted to `''`, `radiusd -CX`: `Configuration appears to be OK`. Internal-only `Status-Server` on `0.0.0.0:18121` (`infra_isp_internal_net` ONLY). `nas` row `id=3` removed after `/tmp/nas_backup.sql` (`0600`).
   - **`citus_master` (`127.0.0.1:5432`, DB `isp_bss_oss`, `69` public tables) + `citus_worker_1` + `citus_worker_2`:**
-    - Citus `12.1.3` table inventory (`/tmp/p0_14_post_23_local_rls.log`): **`19` `distributed`** (`0` RLS), **`13` `reference`** (`0` RLS), **`37` `local_non_citus`** (**`27/27/27` `FORCE RLS` LIVE**; only `users` excluded for pre-auth lookup).
-    - Non-superuser application role **`isp_app`** (`LOGIN NOSUPERUSER NOBYPASSRLS`, password ONLY in `0600` `/opt/isp-billing/infra/secrets/app_db_password.txt`), propagated `f/f/t` on both workers.
-    - **`pg_dist_authinfo`** row `(nodeid=0, rolename='isp_app')` configured (zero `fe_sendauth` worker errors).
-    - Fail-closed PostgreSQL RLS **`27/27/27`** (`relrowsecurity=t`, `relforcerowsecurity=t`, `tenant_rls` `USING`+`WITH CHECK`) on all 27 tenant local non-Citus tables (`4` original + `18` Wave A + `5` Wave B). Verified via `isp_app` `ROLLBACK` proof (`unset=0`, `ledger_entries t1=7, t2=0`, cross-tenant `INSERT` blocked **`SQLSTATE 42501`**).
+    - Citus `12.1.3` table inventory (`/tmp/p0_14_post_wave2_aaa_rls.log`): **`19` `distributed` (`13/13` `FORCE RLS`, `16` policies)**, **`13` `reference` (`6/6` `FORCE RLS`, `7` policies)**, **`37` `local_non_citus` (`27/27/27` `FORCE RLS`)** → **`46/46` enabled/forced, `50` policies LIVE!**
+    - Separate least-privilege roles **`isp_app`** & **`freeradius_app`** (`LOGIN NOSUPERUSER NOBYPASSRLS`, propagated `f/f/t` on all 3 nodes, both registered in `pg_dist_authinfo nodeid=0`).
+    - **`4` `PL/pgSQL SECURITY DEFINER STABLE` Wave 1B resolver functions** (`9b82aa4b`, owned by `isp_admin`, `EXECUTE` granted to `isp_app` only, integer `tenant_id` only).
+    - Dual-policy Variant C1 `FORCE RLS` on `radcheck`, `radreply`, `radacct`, `nas` (`tenant_rls` `TO isp_app` + `freeradius_aaa_access` `TO freeradius_app`). Verified `isp_app` (`unset=0`, `LEAKED=0`, `SQLSTATE 42501`) and `freeradius_app` (denied `subscribers`/`invoices` `SQLSTATE 42501`).
     - AAA tables **`radcheck`**, **`radreply`**, **`radpostauth`** colocated in **group `5`**, distributed by **`username`** (`128` shards; `Task Count: 1` on `radcheck`/`radreply`). Legacy `*_old` tables retained for `<1s` rollback.
   - **`isp_test_citus` (`127.0.0.1:55432`):** Isolated test DB (`isp_bss_oss`, user `isp_admin` non-super/non-bypassrls).
   - **`isp_test_redis` (`127.0.0.1:56379`) & `redis_cluster` (`healthy`, `127.0.0.1:6379`):** `0600` runtime config files, zero `--requirepass` in `ps`/`Config.Cmd`, `maxmemory-policy = noeviction`.
@@ -67,8 +67,9 @@
 ---
 
 ## 4. Open Release Blockers & Non-Blocking Follow-Ups
-- **Part 19 Verdict:** Isolated Demo/Staging **`CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** — see `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/RELEASE_READINESS.md`, and `docs/enterprise-gui/FINAL_ACCEPTANCE_REPORT.md`.
-- **Closed Production Gate (`2026-12-20`):** **`P0-11` (`CORE-09`) — CLOSED** (`0/9` live SHA-256 matches + formal operator attestation confirming no historical lab default or Android APK keystore password was reused externally).
-- **SOLE Remaining Production Release Blocker:**
-  1. **`P0-14` (`CORE-04`) / Citus 12.1 Distributed-Table RLS & Offline Re-Sharding Window:** `pg_dist_partition` tables (`19` `distributed`, `13` `reference`) reject `CREATE POLICY` (`unrecognized node type: 13`; compensating `TenantScope` + `isp_app` `NOBYPASSRLS` + `27/27/27` local `FORCE RLS` active).
-- **Non-Blocking Follow-Ups:** `nas` `id=1` (`local-bras-test`) duplicate warning, host CLI `PHP 8.5.4` missing `ext-bcmath`, 5 mocked OLT drivers (external hardware), live bank SFTP/API BEFTN transport (external), live device / UI render E2E for `mobile/` (`17/17` zero-dep `node --test` unit tests PASS), and duplicate CI workflows.
+- **Part 19 Verdict:** **Isolated Demo/Staging: `GO`** | **Production: `CONDITIONAL GO`** — see `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/RELEASE_READINESS.md`, and `docs/enterprise-gui/FINAL_ACCEPTANCE_REPORT.md`.
+- **Closed Production Gates (`2026-12-20`):**
+  1. **`P0-11` (`CORE-09`) — CLOSED** (`0/9` live SHA-256 matches + written operator attestation).
+  2. **`P0-14` (`CORE-04`) — CLOSED** (**`46/46` live `FORCE RLS`, `50` policies**, `4` `PL/pgSQL SECURITY DEFINER` resolvers, dual-role `isp_app` + `freeradius_app`, restore drill `69/46/46/50 PASS`, `50/50` UDP `Access-Accept` `p50=3.75ms`).
+- **Remaining External Items (Non-Internal-Code):** live OLT hardware (`GUI-07`), live bank BEFTN SFTP/API (`GUI-09`/`CORE-11`), live mobile device E2E (`GUI-10`), and provisioning `M2M_INGEST_SECRET` before live M2M telemetry.
+- **Non-Blocking Follow-Ups:** `nas` `id=1` (`local-bras-test`) duplicate warning, host CLI `PHP 8.5.4` missing `ext-bcmath`, Category C post-soak cleanup of `*_old` shadow tables, and duplicate CI workflows.

@@ -266,3 +266,15 @@ CREATE POLICY tenant_rls ON {table} USING (
   - `scripts/backup/01_verify_restore_drill.sh`: **`PASS (tables=69, rls_policies=42, rls_enabled=42, rls_forced=42, elapsed=3s, EXIT=0)`**.
   - `isp_app` `ROLLBACK` proof: `UNSET=0` on all 4 tables; `plpgsql` resolvers while unset returned `sub_tid=1, inv_tid=1, bind_ok=1, bind_bad=NULL, vouch_missing=NULL`; `SET LOCAL` Tenant 1 returned `17/1/2/0` (`LEAKED=0`); cross-tenant `INSERT (tenant_id=2)` blocked **`SQLSTATE 42501`** on all 4 tables.
   - *Schema drift noted:* live `citus_master.hotspot_vouchers` uses `(id bigint, tenant_id, profile_id int, code, password, status, ...)`.
+
+### Live Wave 2 — `freeradius_app` Role Split & Dual-Policy Variant C1 `FORCE RLS` (`2026-12-20`, **`46/46`, `50` Policies — `P0-14` CLOSED!**)
+- **Entrypoint & sync:** Added `freeradius_app` password-file branch in `infra/freeradius/entrypoint.sh` (`c0f47f67`, `sh -n`/`bash -n`/`shellcheck -S error` `OK`), synced `/opt/isp-billing` (`7,498` PSR-4 classes, `optimize:clear`).
+- **Role & secret (`0600`, never printed):** Generated 32-byte random hex into `/opt/isp-billing/infra/secrets/freeradius_db_password.txt` (`600`, `65` bytes); created `freeradius_app` (`LOGIN NOSUPERUSER NOBYPASSRLS`, propagated `f/f/t` across `citus_master`/`worker_1`/`worker_2`), registered `pg_dist_authinfo (nodeid=0)`, granted `SELECT` on 6 AAA read tables + `SELECT,INSERT,UPDATE` on `radacct`/`radpostauth` + `USAGE,SELECT` on `radacct_radacctid_seq` & `radpostauth_id_seq` (**zero access to billing/PII tables**).
+- **Cutover & backup:** Recreated `freeradius_aaa --no-deps` on `DB_USERNAME: freeradius_app` (`running | healthy`, `8` pool conns, pre-RLS `RADIUS_CODE=2`). Saved `0600` backup `/tmp/pre_wave2_aaa_rls_20261220_234611.sql` (`168,360` bytes).
+- **Dual-policy Variant C1 applied atomically (`sequential` mode):** Enabled + forced RLS with `tenant_rls FOR ALL TO isp_app` (Variant C1) + `freeradius_aaa_access FOR ALL TO freeradius_app USING (true) WITH CHECK (true)` on `radcheck`, `radreply`, `radacct`, and `nas`.
+- **Verified live:**
+  - `02_verify_p0_14_citus_rls_audit.sh` (`/tmp/p0_14_post_wave2_aaa_rls.log`): **`distributed: 13/13/16`, `local_non_citus: 27/27/27`, `reference: 6/6/7` → `46/46` enabled/forced, `50` policies**.
+  - `01_verify_restore_drill.sh` (updated with disposable `NOLOGIN` stubs for `isp_app`/`freeradius_app`): **`PASS (tables=69, rls_policies=50, rls_enabled=46, rls_forced=46, elapsed=4s, EXIT=0)`**.
+  - `isp_app` `ROLLBACK` proof: `UNSET=0`; `T1=52/102/0/2` (`LEAKED=0`); cross-tenant `INSERT` **`SQLSTATE 42501`** on all 4.
+  - `freeradius_app` least-privilege proof: `radcheck=52, radreply=102, nas=2`; `SELECT` on `subscribers`/`invoices` **DENIED (`SQLSTATE 42501`)**.
+  - **50/50 UDP burst:** `50/50` `Access-Accept` (`0` drops), `min=2.38ms, p50=3.75ms, avg=6.25ms, p95=37.98ms, p99=43.23ms, max=43.23ms`.

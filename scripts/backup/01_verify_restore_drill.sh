@@ -143,14 +143,24 @@ timeout "$CMD_TIMEOUT" docker exec "$TARGET_CONTAINER" \
     -c "CREATE DATABASE ${DRILL_DB};"
 DB_CREATED=1
 
+# Ensure policy-referenced app roles exist as NOLOGIN stubs on the isolated drill target only.
+timeout "$CMD_TIMEOUT" docker exec "$TARGET_CONTAINER" \
+    psql -U "$TARGET_SUPERUSER" -d "$DRILL_DB" -v ON_ERROR_STOP=1 -q \
+    -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'isp_app') THEN CREATE ROLE isp_app NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'freeradius_app') THEN CREATE ROLE freeradius_app NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END \$\$;"
+
 echo "[3/4] Restoring schema dump into ${TARGET_CONTAINER}/${DRILL_DB}"
 RESTORE_LOG="/tmp/restore_drill_${TS}.log"
-(
+if ! (
     umask 077
     timeout "$CMD_TIMEOUT" docker exec -i "$TARGET_CONTAINER" \
         psql -U "$TARGET_SUPERUSER" -d "$DRILL_DB" -v ON_ERROR_STOP=1 -q \
         < "$DUMP_FILE" > "$RESTORE_LOG" 2>&1
-)
+); then
+    chmod 600 "$RESTORE_LOG" 2>/dev/null || true
+    echo "FAIL: Restore failed (log: ${RESTORE_LOG}):" >&2
+    tail -n 15 "$RESTORE_LOG" >&2 || true
+    exit 1
+fi
 chmod 600 "$RESTORE_LOG"
 
 echo "[4/4] Verifying table and RLS counts"

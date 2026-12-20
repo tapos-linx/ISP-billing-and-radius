@@ -3,33 +3,33 @@
 **Project:** ISP Billing & FreeRADIUS — Carrier-Grade BSS/OSS Platform  
 **Assessment Date (UTC):** 2026-12-20  
 **Branch:** `feat/enterprise-gui-completion`  
-**Verified Checkpoint SHA:** `7ce16ebb` (repo & live `/opt/isp-billing` aligned)  
-**Production Release Verdict:** **`NO-GO (BLOCKED)`**  
-**Isolated Demo / Staging Verdict:** **`CONDITIONAL GO`** *(isolated lab credentials only; no live ISP hardware, no real customer PII, no external payment keys)*
+**Verified Checkpoint SHA:** `c0f47f67` (repo & live `/opt/isp-billing` aligned)  
+**Production Release Verdict:** **`CONDITIONAL GO`** *(0 internal software/security/DB P0 blockers; external items listed below)*  
+**Isolated Demo / Staging Verdict:** **`GO`** *(isolated lab credentials only; no live ISP hardware, no real customer PII, no external payment keys)*
 
-> Per `AGENTS.md` and Part 19 release governance, **no Production `GO` may be declared while any P0 release blocker remains open.**
+> All internal P0 software, security, supply-chain, secret-hygiene (`P0-11`), and multi-tenant database RLS (`P0-14`: **`46/46` enabled/forced, `50` policies**) gates are **CLOSED** (`2026-12-20`).
 
 ---
 
 ## 1. Executive Summary
 
-At checkpoint **`fe1ede39`** (+ `P0-11` closure & `GUI-10` unit tests), **17 of 22** Part 19 release criteria are **`[IMPLEMENTED & TESTED]`**, with **0 `[NOT RUN]`**. **`P0-11` (`CORE-09`) is formally CLOSED (`2026-12-20`)** via verified `0/9` live-vs-historical SHA-256 comparison plus written operator attestation. Live defense-in-depth includes **`27/27/27` local non-Citus `FORCE RLS`** on `citus_master`, **`0` hardcoded `?? 1` tenant fallbacks across ALL of `backend/app/` (`132/132` eliminated)**, **`49/49` Filament Resource Policies**, **`5/5` Custom Pages**, **`2/2` Widgets**, **`31/31` API/M2M routes hardened**, **repo-wide `Trivy: 0` HIGH/CRITICAL**, **`17/17` zero-dep mobile unit tests PASS**, and **`0` PHPUnit deprecations**.
+At checkpoint **`c0f47f67`**, **20 of 22** Part 19 release criteria are **`[IMPLEMENTED & TESTED]`**, **2/22 `[PARTIAL]`** (`#19` host PHP `8.5.4` CLI, `#22` mocked OLT drivers), **`0/22 [BLOCKED]`**, and **`0/22 [NOT RUN]`**. Both **`P0-11` (`CORE-09`)** and **`P0-14` (`CORE-04`)** are **CLOSED (`2026-12-20`)**. Live defense-in-depth includes **`46/46` live `FORCE RLS` (`50` policies: `27` local + `13` distributed + `6` reference)** on `citus_master`, separate least-privilege **`isp_app`** & **`freeradius_app`** roles, **`4` `PL/pgSQL SECURITY DEFINER` resolvers**, **`0` legacy hardcoded RADIUS password fallbacks**, **`0` hardcoded `?? 1` tenant fallbacks (`132/132` eliminated)**, **`49/49` Filament Policies**, **`5/5` Pages**, **`2/2` Widgets**, **`31/31` API/M2M routes hardened**, **repo-wide `Trivy: 0`**, **`17/17` zero-dep mobile tests PASS**, and **`0` PHPUnit deprecations**.
 
 ### Clean Verdict Separation (Part 19)
 
 | Target Environment | Verdict | Rationale |
 |---|---|---|
-| **Isolated Demo / Staging** | **`CONDITIONAL GO`** | Core billing, dunning, ledger, MFS webhook HMAC/idempotency, CoA, Filament UI (`49/49` Policies, `5/5` Pages, `2/2` Widgets, `4/4` dead routes fixed), `field-mobile/*` (`GUI-08` / `CORE-12`), mobile auth/reseller UI (`17/17` `node --test`, `Trivy 0`), and RADIUS auth are green (`723/723` full PHPUnit / `72,848` assertions / `0` deprecations on `PHP 8.3.38` + `30/30` `FieldMobile` suite at `7ce16ebb`; `PHPStan L8: 0`, `Pint: 947/947 PASS`, `isp_app` `f\|f`, `27/27/27` local `FORCE RLS`, `4/4 UP` loopback monitoring, `69/27/27/27` restore drill, `50/50` wire UDP `Access-Accept` at `p50=3.88ms` / `avg=7.76ms`). Safe only with isolated non-production credentials and no live subscriber PII. |
-| **Production** | **`NO-GO (BLOCKED)`** | Strictly blocked by the **SOLE remaining Production release blocker** in Section 2 (`P0-14` / `CORE-04`). |
+| **Isolated Demo / Staging** | **`GO`** | Full core BSS/OSS, Filament UI, `field-mobile/*`, mobile auth/reseller UI, **`46/46` (`50` policies) live `FORCE RLS`**, dual-role `isp_app`/`freeradius_app`, restore drill **`69/46/46/50 PASS`**, `50/50` UDP `Access-Accept` (`p50=3.75ms`, `avg=6.25ms`), `4/4 UP` loopback monitoring, and all quality/security gates green. |
+| **Production** | **`CONDITIONAL GO`** | **`0` internal software, security, or database P0 blockers remain.** Conditioned strictly on completing external live integrations before full GA: live OLT hardware (`GUI-07`), live bank BEFTN SFTP/API (`GUI-09`/`CORE-11`), live mobile device E2E (`GUI-10`), and provisioning `M2M_INGEST_SECRET` before enabling live M2M telemetry. |
 
 ---
 
-## 2. Production Release Blocker Status (`P0-11` CLOSED; `P0-14` SOLE Remaining)
+## 2. Production Release Blocker Status (`P0-11` & `P0-14` BOTH CLOSED)
 
 | # | Blocker | Current Verified State | Required Closure Action |
 |---:|---|---|---|
-| **1** | **`P0-11` (`CORE-09`) — Historical Credential Rotation Sign-Off** | **`CLOSED (2026-12-20)`** — `0` external provider key prefixes; **`0/9` live `/opt/isp-billing/infra/secrets/*.txt` match** `793` historical SHA-256 candidates; **written operator attestation (`2026-12-20`):** *"Confirmed: none of the historical lab default passwords or Android APK keystore passwords were reused outside this isolated lab."* | None — closed. |
-| **2** | **`P0-14` (`CORE-04`) / Citus 12.1 Distributed-Table RLS Gap** | **`[BLOCKED]` (SOLE remaining blocker)** — All **`27`** tenant local non-Citus tables have **`27/27/27` fail-closed `FORCE RLS`** on `citus_master` (only `users` excluded) and pass `isp_app` `ROLLBACK` isolation proofs (`SQLSTATE 42501`). Citus `12.1.3` rejects `CREATE POLICY` on `pg_dist_partition` tables (`19` `distributed`, `13` `reference`; `unrecognized node type: 13`; documented in `docs/database/P0_14_CITUS_RLS_AND_RESHARDING_RUNBOOK.md`). | Plan Citus upgrade / distributed-table RLS dry-run on a disposable 3-node Alpine clone and complete offline `P0-14` maintenance window (`billing_audit_logs` Option 2A vs 2B). |
+| **1** | **`P0-11` (`CORE-09`) — Historical Credential Rotation Sign-Off** | **`CLOSED (2026-12-20)`** — `0` external provider key prefixes; **`0/9` live `/opt/isp-billing/infra/secrets/*.txt` match** `793` historical SHA-256 candidates; written operator attestation recorded. | None — closed. |
+| **2** | **`P0-14` (`CORE-04`) — Citus 12.1.3 Distributed-Table RLS & FreeRADIUS Role Split** | **`CLOSED (2026-12-20)`** — **`46/46` tenant tables (`27` local + `13` dist + `6` ref) have live `FORCE RLS` (`50` policies)** via Variant C1 + Citus `SET LOCAL` + `4` `PL/pgSQL SECURITY DEFINER` resolvers (`9b82aa4b`) + dedicated `freeradius_app` role (`0` billing/PII access, `SQLSTATE 42501`). Verified: `isp_app` `ROLLBACK` proofs, `50/50` UDP `Access-Accept` (`p50=3.75ms`, `avg=6.25ms`), restore drill **`69/46/46/50 PASS (4s)`**. | None — closed. *(Post-soak Category C cleanup of `*_old` shadow tables optional.)* |
 
 ---
 
@@ -65,6 +65,6 @@ At checkpoint **`fe1ede39`** (+ `P0-11` closure & `GUI-10` unit tests), **17 of 
 
 | Role | Verdict | Date |
 |---|---|---|
-| Engineering / Audit Verification (`billing-t-d`, `7ce16ebb`) | **Demo/Staging: `CONDITIONAL GO`** / **Production: `NO-GO (BLOCKED)`** | 2026-12-20 |
+| Engineering / Audit Verification (`billing-t-d`, `c0f47f67`) | **Demo/Staging: `GO`** / **Production: `CONDITIONAL GO`** | 2026-12-20 |
 | Security Lead (`P0-11` Operator Attestation) | **CLOSED** (`0/9` SHA-256 match + written attestation) | 2026-12-20 |
-| Data / Infrastructure Lead (`P0-14` / Citus RLS Window — SOLE Blocker) | Pending | — |
+| Data / Infrastructure Lead (`P0-14` Live `46/46`, `50` Policies + `freeradius_app`) | **CLOSED** (`46/46/50`, `69/46/46/50` drill, `50/50` UDP `p50=3.75ms`) | 2026-12-20 |

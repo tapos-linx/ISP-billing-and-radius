@@ -243,9 +243,16 @@ COMMIT;
 
 ---
 
-### 1.9 Wave 2 — Final `4` AAA Tables (`radcheck`, `radreply`, `radacct`, `nas`) & `freeradius_app` Role-Split Cutover Plan (`42/42/42 → 46/46/46`)
+### 1.9 Wave 2 — Final `4` AAA Tables (`radcheck`, `radreply`, `radacct`, `nas`) & `freeradius_app` Role-Split Cutover (`42/42/42 → 46/46`, `50` Policies)
 
-> **Status (`2026-12-20`):** Laravel Category A code-prep **COMPLETE** (`Wave2RadiusRlsPrepTest`, `PHPStan L8: 0`, `Pint: PASS`, `32/32` PHPUnit `69,653` assertions `0` deprecations). Live Category B execution **NOT YET RUN** — awaiting operator approval.
+> **Status (`2026-12-20`): LIVE & CLOSED (`P0-14` COMPLETE!)** — Dedicated `freeradius_app` role (`LOGIN NOSUPERUSER NOBYPASSRLS`, `0600` `/opt/isp-billing/infra/secrets/freeradius_db_password.txt`, `pg_dist_authinfo nodeid=0`, `8` active pool conns, `0` access to billing/PII tables) and dual-policy Variant C1 `FORCE RLS` (`tenant_rls` `TO isp_app` + `freeradius_aaa_access` `TO freeradius_app`) live on `radcheck`, `radreply`, `radacct`, and `nas` (`c0f47f67`).
+> - **Pre-flight backup:** `/tmp/pre_wave2_aaa_rls_20261220_234611.sql` (`0600`, `168,360` bytes).
+> - **Audit (`/tmp/p0_14_post_wave2_aaa_rls.log`):** **`46/46` enabled/forced, `50` policies** (`distributed: 13/13/16`, `local_non_citus: 27/27/27`, `reference: 6/6/7`).
+> - **`isp_app` `ROLLBACK` proof:** `UNSET=0` across all 4 tables; `SET LOCAL` `T1=52/102/0/2` (`LEAKED=0`); cross-tenant `INSERT (tenant_id=2)` blocked **`SQLSTATE 42501`** on all 4.
+> - **`freeradius_app` least-privilege proof:** `radcheck=52, radreply=102, nas=2`; `SELECT` on `subscribers` & `invoices` **DENIED (`SQLSTATE 42501`)**.
+> - **50/50 UDP burst:** **`50/50` `Access-Accept` (`0` drops), `min=2.38ms, p50=3.75ms, avg=6.25ms, p95=37.98ms, p99=43.23ms, max=43.23ms`** (`PWFILE_CLEANED=YES`).
+> - **Restore drill (`01_verify_restore_drill.sh`, updated with `NOLOGIN` role stubs on disposable target):** **`PASS (tables=69, rls_policies=50, rls_enabled=46, rls_forced=46, elapsed=4s, EXIT=0)`**.
+> - **HTTP smoke:** `/up=200`, `/admin/login=200`, `/api/v1/cpe/alarms/active=401`, `/api/v1/field-mobile/sync-offline=401`, `/api/v1/ipdr/ingest=503`.
 
 #### Hardened Laravel Callers (`14` Runtime Files + `NocConsoleController`)
 - **Write/Sync:** `RadiusSyncService::syncSubscriber()` (fail-closed positive `tenant_id`, `tenant_id` written on `radcheck`/`radreply` inserts, `PostgresTenantGuc::set()` inside `DB::transaction()`, tenant-scoped `Nas` lookup), `DunningStateMachine::transition()` (atomic `DB::transaction()` covering `subscribers` + `radreply` + `dunning_events` with `PostgresTenantGuc::set()`), `SubscriberController::store()` (`PostgresTenantGuc::set()` + `tenant_id` on `radcheck` insert), `ExpireOverdueSubscribersJob` (`->where('tenant_id', $this->tenantId)` on `radreply` update), `RouterOsApiService` (`DB::transaction()` + `PostgresTenantGuc::set()` + `tenant_id` on `nas` updates).
