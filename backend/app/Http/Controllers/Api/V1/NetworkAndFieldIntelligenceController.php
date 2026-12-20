@@ -171,7 +171,7 @@ class NetworkAndFieldIntelligenceController extends Controller
     {
         $validated = $request->validate([
             'tenant_id' => 'nullable|integer',
-            'qr_token' => 'required|string',
+            'qr_token' => 'required|string|max:255',
             'technician_id' => 'required|uuid',
         ]);
 
@@ -189,17 +189,26 @@ class NetworkAndFieldIntelligenceController extends Controller
         $validated = $request->validate([
             'tenant_id' => 'nullable|integer',
             'technician_id' => 'required|uuid',
-            'device_uuid' => 'required|string',
-            'events' => 'required|array',
+            'device_uuid' => 'required|string|max:64',
+            'events' => 'required|array|max:200',
+            'events.*.event_id' => 'nullable|uuid',
+            'events.*.client_event_id' => 'nullable|string|max:128',
+            'events.*.idempotency_key' => 'nullable|string|max:128',
+            'events.*.event_type' => 'nullable|string|max:64',
+            'events.*.event_data' => 'nullable|array',
         ]);
 
         $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
+
+        /** @var array<int, array<string, mixed>> $events */
+        $events = $validated['events'];
+        ksort($events);
 
         $result = $this->mobileService->syncOfflineEvents(
             $tenantId,
             $validated['technician_id'],
             $validated['device_uuid'],
-            $validated['events']
+            array_values($events)
         );
 
         return response()->json($result, 201);
@@ -236,8 +245,8 @@ class NetworkAndFieldIntelligenceController extends Controller
     {
         $validated = $request->validate([
             'tenant_id' => 'nullable|integer',
-            'lat' => 'required|numeric',
-            'lng' => 'required|numeric',
+            'lat' => 'required|numeric|between:-90,90',
+            'lng' => 'required|numeric|between:-180,180',
         ]);
 
         $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);

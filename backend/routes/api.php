@@ -397,11 +397,10 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('field-mobile')->group(function (): void {
-        Route::post('/scan-qr', [NetworkAndFieldIntelligenceController::class, 'scanAssetQr'])->middleware('permission:subscribers.view');
-        Route::post('/nearest-technician', [NetworkAndFieldIntelligenceController::class, 'findNearestTechnician'])->middleware('permission:subscribers.view');
+        Route::post('/scan-qr', [NetworkAndFieldIntelligenceController::class, 'scanAssetQr'])->middleware('permission:nas.view');
+        Route::post('/nearest-technician', [NetworkAndFieldIntelligenceController::class, 'findNearestTechnician'])->middleware('permission:nas.view');
+        Route::post('/sync-offline', [NetworkAndFieldIntelligenceController::class, 'syncOfflineEvents'])->middleware('permission:nas.view');
     });
-    // Field-mobile offline sync — Authenticated + RBAC
-    Route::post('/field-mobile/sync-offline', [NetworkAndFieldIntelligenceController::class, 'syncOfflineEvents'])->middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.update']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('analytics/capacity')->group(function (): void {
         Route::post('/forecast', [NetworkAndFieldIntelligenceController::class, 'forecastResource'])->middleware('permission:metrics.view');
