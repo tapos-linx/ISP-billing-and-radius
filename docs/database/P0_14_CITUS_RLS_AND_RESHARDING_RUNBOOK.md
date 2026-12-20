@@ -28,7 +28,7 @@ Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `p
 | `5` | `username` | `128` | `radcheck` (`52` rows), `radreply` (`102` rows), `radpostauth` (`154` rows) |
 
 ### 1.2 Reference Tables (`13` — `coloc_id=1`, `shards=1`, `partmethod=n`)
-- `billing_audit_logs` (**`6` exact rows**, `48 kB` — append-only; `isp_app` granted `INSERT, SELECT` only)
+- **Reference Table Detail (`billing_audit_logs` — verified read-only `2026-12-20`):** **`6` exact rows**, `288 kB`, `reference` (`coloc_id=1`, `shards=1`, owner `isp_admin`), **`0` foreign keys**, **`NO tenant_id column`** (see §1.5). `isp_app` granted append-only `INSERT, SELECT` only.
 - `hotspot_profiles`, `ip_pools`, `ledger_accounts`, `nas`, `notification_templates`, `radgroupcheck`, `radgroupreply`, `radpostauth_old` (**`104` exact rows**, `8192 bytes`), `radusergroup`, `tariffs`, `tenants`, `wireguard_peers`
 
 ### 1.3 Local Non-Citus Tables (`37`)
@@ -36,7 +36,7 @@ Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `p
   - *Original `4`:* `dunning_events`, `olts`, `onus`, `tickets`.
   - *Wave A (`18`, applied `2026-12-20`):* `capacity_forecasts`, `cash_collections`, `cash_shifts`, `cgnat_bindings`, `credit_notes`, `data_topups`, `dial_plan_rates`, `field_technicians`, `fup_quotas`, `ip_assignment_history`, `network_alarms`, `network_devices`, `otdr_traces`, `ticket_canned_replies`, `ticket_comments`, `time_of_day_profiles`, `voip_cdrs`, `webhook_subscriptions`.
   - *Wave B (`5`, code-prepped `490710cf` & applied `2026-12-20`):* `backup_runs`, `noc_action_audits`, `payment_webhook_logs`, `ledger_entries` (`7` rows), `ticket_slas`.
-  - *(Note: `citus_master.backup_runs` lacks an `updated_at` column compared to `RunEncryptedBackupCommand` — non-blocking schema drift follow-up.)*
+  - *(Resolved in `b99cae9d`: `RunEncryptedBackupCommand` guards `backup_runs.updated_at` via `Schema::hasColumn()` and `infra/init-citus-subscribers.sql` includes `updated_at`.)*
 - **Auth lookup table excluded intentionally (`1`):** `users` (`est=1`, queried by email/hashed `api_token` before tenant context exists).
 - **Global/framework tables without `tenant_id` (`9`):** `cache`, `cache_locks`, `failed_coa_jobs`, `failed_jobs`, `job_batches`, `jobs`, `migrations`, `password_reset_tokens`, `sessions`.
 
@@ -49,7 +49,36 @@ Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `p
 | `radreply_old` | `distributed` | `subscriber_id` | `102` | Retained pre-swap rollback table |
 | `radpostauth` | `distributed` | `username` | `154` | Active post-auth table (`+50` rows post-swap) |
 | `radpostauth_old` | `reference` | `<none>` | `104` | Retained pre-swap rollback table |
-| `billing_audit_logs` | `reference` | `<none>` | `6` | Re-evaluate distribution key during P0-14 window |
+| `billing_audit_logs` | `reference` | `<none>` | `6` | Global hash-chain (`prev_hash`→`hash_signature`), **no `tenant_id` column** (§1.5) |
+
+### 1.5 Pre-Flight Verified Node Versions & `public.billing_audit_logs` Schema (`2026-12-20`)
+
+#### Cluster vs Test Node Parity
+| Node | Compose Image | PostgreSQL | Citus Extension | Role / Topology |
+|---|---|---|---|---|
+| `citus_master` | `citusdata/citus:12.1.3-alpine` | `16.2` | `12.1-1` (`Citus 12.1.3`, Alpine `gcc 13.2.1`) | Coordinator (`nodeid=1`, `primary`) |
+| `citus_worker_1` | `citusdata/citus:12.1.3-alpine` | `16.2` | `12.1-1` (`Citus 12.1.3`, Alpine `gcc 13.2.1`) | Worker (`nodeid=3`, `primary`) |
+| `citus_worker_2` | `citusdata/citus:12.1.3-alpine` | `16.2` | `12.1-1` (`Citus 12.1.3`, Alpine `gcc 13.2.1`) | Worker (`nodeid=4`, `primary`) |
+| `isp_test_citus` | `citusdata/citus:12.1` (Debian) | `16.6` (Debian) | `12.1-1` (`Citus 12.1.6`, Debian `gcc 12.2.0`) | **Single-node** (`1` active node; NO workers) |
+
+- **Dry-run feasibility on `isp_test_citus`:**
+  - **Safe to dry-run:** Citus upgrade/RLS `CREATE POLICY` syntax tests (simplified policy vs `nullif(...)` + `run_command_on_shards`), shadow-table swaps, and `billing_audit_logs` DDL tests.
+  - **NOT sufficient alone:** Cannot validate multi-worker `pg_dist_authinfo`, cross-node shard propagation, `citus.enable_version_checks`, 2PC writes, or Alpine vs Debian collation differences. Before upgrading live `citus_master`, run the dry-run on a **disposable 3-node `citusdata/citus:<target>-alpine` clone** restored from the `0600` pre-flight `pg_dump`.
+- **Citus distributed-table RLS upgrade nuance:** Citus supports RLS on distributed tables starting in Citus `11.0+` (and `12/13/14`), *but* fails with `SQLSTATE[XX000]: unrecognized node type: 13` when `CREATE POLICY` uses parse-tree nodes/expressions its distributed planner/DDL serializer cannot rewrite (or when coordinator/worker extension binaries drift). The pre-upgrade dry-run must test: (1) upgrading coordinator + both workers to identical Citus `12.1.x` / `13.x` PG `16` Alpine binaries, (2) simplified `tenant_id = current_setting('app.current_tenant_id', true)::int` policies (avoiding complex `nullif`/subqueries) with `citus.enable_ddl_propagation = off` + `run_command_on_shards(...)` if needed, or (3) **architectural alternative:** keep compensating `TenantScope` + `isp_app` `NOBYPASSRLS` (or evaluate `citus_schema_distribute` per tenant tier).
+
+#### Exact `public.billing_audit_logs` Schema (Read-Only Verified)
+- **Table:** `reference`, `coloc_id=1`, `shards=1`, **`288 kB`**, **`6` exact rows**, owner `isp_admin`, **`0` foreign keys** (inbound or outbound).
+- **Columns (`13` — NO `tenant_id` column):**
+  `id` (`bigint NOT NULL`, `nextval('billing_audit_logs_id_seq')`), `event_id` (`uuid NOT NULL`), `event_type` (`varchar(64) NOT NULL`), `entity_type` (`varchar(64) NOT NULL`), `entity_id` (`varchar(128) NOT NULL`), `actor_type` (`varchar(64) NOT NULL`), `actor_id` (`varchar(128) NOT NULL`), `prev_state` (`jsonb`), `new_state` (`jsonb`), `ip_address` (`varchar(45)`), `hash_signature` (`char(64) NOT NULL`), `prev_hash` (`char(64) NOT NULL`), `created_at` (`timestamp(0) without time zone NOT NULL DEFAULT CURRENT_TIMESTAMP`).
+- **Indexes (`5`):**
+  - `billing_audit_logs_pkey`: `UNIQUE (id)`
+  - `billing_audit_logs_event_id_unique`: `UNIQUE (event_id)`
+  - `billing_audit_logs_event_type_index`: `(event_type)`
+  - `billing_audit_logs_entity_type_index`: `(entity_type)`
+  - `billing_audit_logs_entity_id_index`: `(entity_id)`
+- **Grants:** `isp_admin` (`SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER`); `isp_app` (**append-only `INSERT, SELECT` only**).
+
+> **Pre-flight catch:** Because `billing_audit_logs` has **no `tenant_id` column**, enforces global `PRIMARY KEY (id)` + `UNIQUE (event_id)`, and maintains a global `prev_hash -> hash_signature` chain, directly calling `create_distributed_table('billing_audit_logs_v2', 'tenant_id')` would **fail immediately**. See corrected Phase C options below.
 
 ---
 
@@ -60,7 +89,7 @@ While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following lay
 2. **Engine-level `FORCE RLS` (`27/27/27`):** Active on **ALL `27`** non-auth local non-Citus tenant tables (`4` original + `18` Wave A + `5` Wave B; only `users` excluded for pre-auth lookup). Verified via `ROLLBACK` proof under `isp_app` (`unset -> 0` across all probed tables, `ledger_entries` t1=`7`, t2=`0`, cross-tenant `INSERT` blocked with SQLSTATE `42501`), read-only audit (`/tmp/p0_14_post_23_local_rls.log`), and restore drill (`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, EXIT=0`).
 3. **Zero hardcoded tenant fallbacks (`132/132` eliminated):** **`0`** `?? 1` / `: 1` tenant fallbacks remain anywhere across `backend/app/` (`4bfbec4d`, `b4f14726`, `7aed2058`, `b11dec0a`), permanently guarded by `StrictTenantFallbackGuardTest`.
 4. **Fail-closed authorization:** `49/49` Filament resource Policies, `5/5` custom Pages, `2/2` Widgets, `18` hardened API routes, `13/13` M2M routes behind `auth.m2m`, and `POST /api/v1/auth/login` rejecting null-tenant non-`SuperAdmin` accounts (`403`).
-5. **Full regression green:** `718/718` (`72,638` assertions, `0` failures/errors/skipped/deprecations) on `PHP 8.3.38`; `composer audit --locked` & unlocked both `0`; `Trivy` `0`; `Semgrep p/php` `0`; `ShellCheck` `0`.
+5. **Full regression green:** Full suite `723/723` (`72,848` assertions, `0` failures/errors/skipped/deprecations) on `PHP 8.3.38` (`b99cae9d`) + `30/30` `FieldMobile` suite (`7ce16ebb`); `composer audit --locked` & unlocked both `0`; `Trivy` `0`; `Semgrep p/php` `0`; `ShellCheck` `0` (`28/28`).
 
 ---
 
@@ -94,12 +123,13 @@ While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following lay
   3. Applied `ENABLE` + `FORCE ROW LEVEL SECURITY` + fail-closed `tenant_rls` (`USING` + `WITH CHECK`) across all `23` tables atomically inside `BEGIN; ... COMMIT;`.
   4. Verified live: `02_verify_p0_14_citus_rls_audit.sh` -> **`27/27/27`** local `FORCE RLS` (only `users` excluded); `01_verify_restore_drill.sh` -> **`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, elapsed=4s, EXIT=0`**; `isp_app` `ROLLBACK` proof (`unset=0`, `ledger_entries t1=7, t2=0`, cross-tenant `INSERT` blocked `SQLSTATE 42501`); HTTP smoke `/up=200`, `/admin/login=200`, `/api/v1/cpe/alarms/active=401`, `/api/v1/ipdr/ingest=503`.
 
-### Phase C — Citus Distributed-Table RLS & Re-Sharding (`billing_audit_logs` & `invoices`)
-1. **Option 1 (Preferred long-term):** Upgrade Citus cluster (`12.1.3` → latest supported release with distributed-table RLS support) on a staging clone first; verify `CREATE POLICY` succeeds across `pg_dist_partition` tables without `unrecognized node type: 13`, run `PostgresRlsIsolationTest` + Part 10 wire RADIUS benchmark (`p50 < 10ms`).
-2. **Option 2 (If staying on Citus `12.1.3` during re-sharding):** Keep compensating `TenantScope` + `ResolvesStrictTenantContext` + `isp_app`, and re-shard `billing_audit_logs` (`reference` → `distributed` on `tenant_id`, colocated with group `4`) via atomic shadow-table swap:
-   - Create `billing_audit_logs_v2` matching exact columns, indexes, constraints, and append-only `isp_app` grants (`INSERT, SELECT` ONLY — zero `UPDATE`/`DELETE`).
-   - Distribute `billing_audit_logs_v2` on `tenant_id` (`colocate_with => 'payments'`).
-   - Inside a brief write-quiesce transaction: copy rows (`INSERT INTO ... SELECT ...`), verify exact row count parity, and atomically rename:
+### Phase C — Citus Distributed-Table RLS & `billing_audit_logs` / `invoices` Decision
+1. **Option 1 (Preferred long-term — test on disposable 3-node Alpine clone FIRST):** Upgrade `citus_master`, `citus_worker_1`, and `citus_worker_2` together to identical Citus `12.1.x` / `13.x` PG `16` Alpine binaries (never leave coordinator/worker versions mismatched; keep `citus.enable_version_checks = on`). Test whether simplified `CREATE POLICY` (`tenant_id = current_setting('app.current_tenant_id', true)::int`) succeeds on `pg_dist_partition` tables (or via `citus.enable_ddl_propagation = off` + `run_command_on_shards(...)`) without `unrecognized node type: 13`, then run `PostgresRlsIsolationTest` + Part 10 wire RADIUS benchmark (`p50 < 10ms`).
+2. **Option 2A (Recommended for `billing_audit_logs` if global hash-chain is preserved):** Keep `billing_audit_logs` as a **global append-only `reference` table** (`isp_app`: `INSERT, SELECT` only). Preserves `PRIMARY KEY (id)`, `UNIQUE (event_id)`, global `prev_hash -> hash_signature` tamper-evidence, and zero downtime/breaking schema change (at `6` rows / `288 kB`, reference replication overhead is negligible).
+3. **Option 2B (Only if tenant-sharding `billing_audit_logs` is explicitly mandated in a Category C window):** Requires an additive migration + writer update **before** shadow-table swap:
+   - Create `billing_audit_logs_v2` adding `tenant_id integer NOT NULL`, replacing single-column unique keys with Citus-compatible composite `PRIMARY KEY (tenant_id, id)` and `UNIQUE (tenant_id, event_id)`, recreating `event_type`/`entity_type`/`entity_id` indexes, preserving `isp_app` `INSERT, SELECT` only (no `UPDATE`/`DELETE`), and switching `prev_hash` chaining to per-tenant.
+   - Distribute `billing_audit_logs_v2` on `tenant_id` (`colocate_with => 'payments'`, `128` shards).
+   - Inside a brief write-quiesce transaction: backfill/copy all `6` rows with verified `tenant_id`, verify exact row-count parity, and atomically rename:
      ```sql
      BEGIN;
      ALTER TABLE billing_audit_logs RENAME TO billing_audit_logs_old;
@@ -107,7 +137,7 @@ While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following lay
      COMMIT;
      ```
    - Retain `billing_audit_logs_old` for rollback soak.
-3. **Evaluate `invoices` (`coloc_id=2`, `subscriber_id`):** Keep colocated with `subscribers`/`ont_devices`/`payment_webhooks`/`btrc_audit_logs` (optimal for single-subscriber invoice lookup) unless multi-tenant cross-subscriber billing analytics requires `tenant_id` colocation (document decision before swapping).
+4. **Evaluate `invoices` (`coloc_id=2`, `subscriber_id`):** Keep colocated with `subscribers`/`ont_devices`/`payment_webhooks`/`btrc_audit_logs` (optimal for single-subscriber invoice lookup) unless multi-tenant cross-subscriber billing analytics requires `tenant_id` colocation (document decision before swapping).
 
 ### Phase D — Verification & `<1s` Rollback
 - **Verify:**
