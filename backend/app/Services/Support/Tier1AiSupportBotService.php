@@ -12,6 +12,7 @@ use App\Services\Radius\RadiusCoaService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * Release 2.3: Tier-1 AI Autonomous Support Bot (WhatsApp & Web Copilot)
@@ -172,9 +173,14 @@ class Tier1AiSupportBotService
             $diagnosis = "⚠️ Low optical light detected ({$rxPower} dBm). Physical fiber bend or connector dust likely.";
             $action = 'DISPATCH_FIELD_TECH';
 
+            $subscriberTenantId = (int) $subscriber->tenant_id;
+            if ($subscriberTenantId <= 0) {
+                throw new InvalidArgumentException("Subscriber {$subscriber->subscriber_id} is missing a valid tenant_id.");
+            }
+
             // Auto-create trouble ticket adhering to schema
             Ticket::withoutGlobalScopes()->create([
-                'tenant_id' => $subscriber->tenant_id ?? 1,
+                'tenant_id' => $subscriberTenantId,
                 'ticket_number' => 'TICK-'.strtoupper(Str::random(8)),
                 'subscriber_id' => $subscriber->subscriber_id,
                 'category' => 'optical_fiber',

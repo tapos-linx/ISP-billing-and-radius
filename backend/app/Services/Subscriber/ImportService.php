@@ -9,6 +9,7 @@ use App\Models\Subscriber;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * Phase 5: Bulk Subscriber Import Service
@@ -19,6 +20,16 @@ use Illuminate\Support\Str;
  */
 class ImportService
 {
+    private function requireTenantId(): int
+    {
+        $tenantId = app(TenantContext::class)->getTenantId();
+        if ($tenantId === null || $tenantId <= 0) {
+            throw new RuntimeException('Tenant context is required for subscriber import operations.');
+        }
+
+        return $tenantId;
+    }
+
     /**
      * Supported duplicate detection fields.
      *
@@ -36,7 +47,7 @@ class ImportService
      */
     public function createBatch(array $fileInfo): ImportBatch
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         return ImportBatch::create([
             'tenant_id' => $tenantId,
@@ -105,7 +116,7 @@ class ImportService
      */
     public function importRows(array $rows, bool $migrationMode = false): array
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
         $imported = 0;
         $failed = 0;
         $errors = [];

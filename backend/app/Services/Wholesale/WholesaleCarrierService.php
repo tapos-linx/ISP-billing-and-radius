@@ -12,6 +12,7 @@ use App\Models\WholesaleCarrier;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * P2-5: Carrier Wholesale Interconnect & L2TP LAC/LNS Tunnel Invoicing Service
@@ -120,9 +121,14 @@ class WholesaleCarrierService
             'due_date' => Carbon::now()->addDays(15),
         ]);
 
+        $carrierTenantId = (int) $carrier->tenant_id;
+        if ($carrierTenantId <= 0) {
+            throw new InvalidArgumentException("Wholesale carrier {$carrier->id} is missing a valid tenant_id.");
+        }
+
         // Post to General Ledger
         $this->ledgerService->recordJournalEntry(
-            tenantId: (int) ($carrier->tenant_id ?? 1),
+            tenantId: $carrierTenantId,
             referenceType: 'wholesale_invoice',
             referenceId: $invoice->invoice_id,
             debitAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,

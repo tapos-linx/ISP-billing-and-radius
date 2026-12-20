@@ -42,7 +42,10 @@ class DisasterRecoveryDrillService
             throw new InvalidArgumentException("Unsupported DR drill type: {$drillType}");
         }
 
-        $tenantId = $options['tenant_id'] ?? 1;
+        $tenantId = isset($options['tenant_id']) ? (int) $options['tenant_id'] : 0;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('Explicit tenant_id is required to execute a DR drill.');
+        }
         $primaryRegion = $options['primary_region'] ?? 'dc1-dhaka';
         $secondaryRegion = $options['secondary_region'] ?? 'dc2-chattogram';
         $drillName = sprintf('DR-%s-%s', strtoupper(str_replace('_', '-', $drillType)), now()->format('Ymd-His'));

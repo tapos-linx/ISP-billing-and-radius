@@ -6,6 +6,7 @@ namespace App\Services\Branding;
 
 use App\Models\Branding;
 use App\Services\Tenant\TenantContext;
+use RuntimeException;
 
 /**
  * Phase 7: White-label Branding Service
@@ -15,12 +16,22 @@ use App\Services\Tenant\TenantContext;
  */
 class BrandingService
 {
+    private function requireTenantId(): int
+    {
+        $tenantId = app(TenantContext::class)->getTenantId();
+        if ($tenantId === null || $tenantId <= 0) {
+            throw new RuntimeException('Tenant context is required for branding operations.');
+        }
+
+        return $tenantId;
+    }
+
     /**
      * Get branding configuration for the current tenant.
      */
     public function getBranding(): Branding
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         /** @var Branding $branding */
         $branding = Branding::forTenant($tenantId);
@@ -48,7 +59,7 @@ class BrandingService
      */
     public function updateBranding(array $data): Branding
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         /** @var Branding $branding */
         $branding = Branding::forTenant($tenantId);

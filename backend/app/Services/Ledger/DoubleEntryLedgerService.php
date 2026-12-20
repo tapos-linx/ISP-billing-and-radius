@@ -19,6 +19,16 @@ use RuntimeException;
 
 class DoubleEntryLedgerService
 {
+    private function requireInvoiceTenantId(Invoice $invoice): int
+    {
+        $tenantId = (int) $invoice->tenant_id;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException("Invoice {$invoice->invoice_id} is missing a valid tenant_id.");
+        }
+
+        return $tenantId;
+    }
+
     /**
      * Record invoice issuance in the general ledger:
      * DR: Accounts Receivable (Total BDT)
@@ -42,10 +52,12 @@ class DoubleEntryLedgerService
                 throw new InvalidArgumentException("Invoice total ({$totalBdt}) must equal subtotal ({$subtotalBdt}) + VAT ({$vatBdt})");
             }
 
+            $tenantId = $this->requireInvoiceTenantId($invoice);
+
             // Create JournalEntry record
             JournalEntry::create([
                 'journal_entry_id' => $journalId,
-                'tenant_id' => $invoice->tenant_id ?: 1,
+                'tenant_id' => $tenantId,
                 'reference_type' => 'invoice_issuance',
                 'reference_id' => $invoice->invoice_id,
                 'description' => "Invoice #{$invoice->invoice_id} issuance to subscriber",
@@ -58,7 +70,7 @@ class DoubleEntryLedgerService
                 'account_id' => $arAccount->id,
                 'invoice_id' => $invoice->invoice_id,
                 'subscriber_id' => $invoice->subscriber_id,
-                'tenant_id' => $invoice->tenant_id ?: 1,
+                'tenant_id' => $tenantId,
                 'debit_bdt' => $totalBdt,
                 'credit_bdt' => 0.00,
                 'description' => "Invoice #{$invoice->invoice_id} issuance to subscriber",
@@ -71,7 +83,7 @@ class DoubleEntryLedgerService
                 'account_id' => $revAccount->id,
                 'invoice_id' => $invoice->invoice_id,
                 'subscriber_id' => $invoice->subscriber_id,
-                'tenant_id' => $invoice->tenant_id ?: 1,
+                'tenant_id' => $tenantId,
                 'debit_bdt' => 0.00,
                 'credit_bdt' => $subtotalBdt,
                 'description' => "Broadband subscription revenue for invoice #{$invoice->invoice_id}",
@@ -85,7 +97,7 @@ class DoubleEntryLedgerService
                     'account_id' => $vatAccount->id,
                     'invoice_id' => $invoice->invoice_id,
                     'subscriber_id' => $invoice->subscriber_id,
-                    'tenant_id' => $invoice->tenant_id ?: 1,
+                    'tenant_id' => $tenantId,
                     'debit_bdt' => 0.00,
                     'credit_bdt' => $vatBdt,
                     'description' => "NBR 5% Mushak-6.3 VAT on invoice #{$invoice->invoice_id}",
@@ -197,10 +209,12 @@ class DoubleEntryLedgerService
                 throw new InvalidArgumentException('Payment amount must be greater than zero.');
             }
 
+            $tenantId = $this->requireInvoiceTenantId($invoice);
+
             // Create JournalEntry record
             JournalEntry::create([
                 'journal_entry_id' => $journalId,
-                'tenant_id' => $invoice->tenant_id ?: 1,
+                'tenant_id' => $tenantId,
                 'reference_type' => 'payment_settlement',
                 'reference_id' => $payment->payment_id,
                 'description' => "MFS settlement ({$payment->gateway} - {$payment->trx_id}) for invoice #{$invoice->invoice_id}",
@@ -214,7 +228,7 @@ class DoubleEntryLedgerService
                 'invoice_id' => $invoice->invoice_id,
                 'payment_id' => $payment->payment_id,
                 'subscriber_id' => $invoice->subscriber_id,
-                'tenant_id' => $invoice->tenant_id ?: 1,
+                'tenant_id' => $tenantId,
                 'debit_bdt' => $amountBdt,
                 'credit_bdt' => 0.00,
                 'description' => "MFS settlement ({$payment->gateway} - {$payment->trx_id}) for invoice #{$invoice->invoice_id}",
@@ -228,7 +242,7 @@ class DoubleEntryLedgerService
                 'invoice_id' => $invoice->invoice_id,
                 'payment_id' => $payment->payment_id,
                 'subscriber_id' => $invoice->subscriber_id,
-                'tenant_id' => $invoice->tenant_id ?: 1,
+                'tenant_id' => $tenantId,
                 'debit_bdt' => 0.00,
                 'credit_bdt' => $amountBdt,
                 'description' => "Relieve Accounts Receivable for settled invoice #{$invoice->invoice_id}",

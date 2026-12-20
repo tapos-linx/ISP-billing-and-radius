@@ -210,9 +210,13 @@ class StripeGateway implements PaymentGatewayInterface
                 $subscriberId = (string) $invoice->subscriber_id;
             }
 
+            if (! $invoice || (int) $invoice->tenant_id <= 0) {
+                throw new InvalidArgumentException("Stripe webhook invoice '{$invoiceId}' not found or missing tenant_id.");
+            }
+
             $payment = Payment::withoutGlobalScopes()->create([
                 'payment_id' => (string) Str::uuid(),
-                'tenant_id' => $invoice ? (int) $invoice->tenant_id : 1,
+                'tenant_id' => (int) $invoice->tenant_id,
                 'subscriber_id' => $subscriberId,
                 'invoice_id' => $invoiceId,
                 'gateway' => 'stripe',
@@ -224,13 +228,11 @@ class StripeGateway implements PaymentGatewayInterface
                 'created_at' => Carbon::now(),
             ]);
 
-            if ($invoice) {
-                $invoice->status = 'paid';
-                $invoice->save();
+            $invoice->status = 'paid';
+            $invoice->save();
 
-                // Double entry: DR Cash/Bank (1010), CR Accounts Receivable (1100)
-                $this->ledgerService->recordPaymentSettlement($invoice, $payment);
-            }
+            // Double entry: DR Cash/Bank (1010), CR Accounts Receivable (1100)
+            $this->ledgerService->recordPaymentSettlement($invoice, $payment);
 
             // Extend subscriber expiration & activate
             $subscriber = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subscriberId)->first();

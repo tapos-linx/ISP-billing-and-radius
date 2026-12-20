@@ -12,6 +12,7 @@ use App\Models\SlaBreach;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * P2-1: Enterprise SLA Monitoring & Automated Penalty Credit Service
@@ -119,9 +120,14 @@ class EnterpriseSlaService
 
             $creditNoteId = (int) $cn->id;
 
+            $circuitTenantId = (int) $circuit->tenant_id;
+            if ($circuitTenantId <= 0) {
+                throw new InvalidArgumentException("Enterprise circuit {$circuit->circuit_id} is missing a valid tenant_id.");
+            }
+
             // Post double-entry journal: DR Revenue (4000) / CR Accounts Receivable (1100)
             $this->ledgerService->recordJournalEntry(
-                tenantId: $circuit->tenant_id ?: 1,
+                tenantId: $circuitTenantId,
                 referenceType: 'sla_breach_penalty',
                 referenceId: $circuit->circuit_id,
                 debitAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,

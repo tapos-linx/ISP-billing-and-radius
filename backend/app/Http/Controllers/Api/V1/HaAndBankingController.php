@@ -110,6 +110,7 @@ class HaAndBankingController extends Controller
             'weight' => 'nullable|integer',
         ]);
 
+        $validated['tenant_id'] = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $node = $this->anycastService->registerNode($validated);
 
         return response()->json([
@@ -186,6 +187,7 @@ class HaAndBankingController extends Controller
     public function executeDrill(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'tenant_id' => 'nullable|integer',
             'drill_type' => 'required|string',
             'initiated_by' => 'required|string',
             'primary_region' => 'nullable|string',
@@ -193,6 +195,8 @@ class HaAndBankingController extends Controller
             'simulated_rto_seconds' => 'nullable|numeric|min:0',
             'simulated_rpo_seconds' => 'nullable|numeric|min:0',
         ]);
+
+        $validated['tenant_id'] = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
 
         $drill = $this->drService->executeDrill(
             $validated['drill_type'],

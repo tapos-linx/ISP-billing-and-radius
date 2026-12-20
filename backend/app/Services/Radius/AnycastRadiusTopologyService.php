@@ -8,6 +8,7 @@ use App\Models\AnycastHealthCheck;
 use App\Models\AnycastNode;
 use App\Services\Audit\BillingAuditService;
 use Illuminate\Database\Eloquent\Collection;
+use InvalidArgumentException;
 
 /**
  * P2-9: Multi-Region Multi-Cluster RADIUS Anycast Topology Service
@@ -25,8 +26,13 @@ class AnycastRadiusTopologyService
      */
     public function registerNode(array $data): AnycastNode
     {
+        $tenantId = isset($data['tenant_id']) ? (int) $data['tenant_id'] : 0;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('Explicit tenant_id is required to register an Anycast node.');
+        }
+
         return AnycastNode::create([
-            'tenant_id' => $data['tenant_id'] ?? 1,
+            'tenant_id' => $tenantId,
             'node_code' => $data['node_code'],
             'region' => $data['region'],
             'pop_name' => $data['pop_name'],

@@ -10,6 +10,7 @@ use App\Services\Tenant\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use League\Csv\Writer;
+use RuntimeException;
 
 /**
  * Phase 5: Bulk Subscriber Export Service
@@ -19,6 +20,16 @@ use League\Csv\Writer;
  */
 class ExportService
 {
+    private function requireTenantId(): int
+    {
+        $tenantId = app(TenantContext::class)->getTenantId();
+        if ($tenantId === null || $tenantId <= 0) {
+            throw new RuntimeException('Tenant context is required for subscriber export operations.');
+        }
+
+        return $tenantId;
+    }
+
     /**
      * Supported export formats.
      *
@@ -37,7 +48,7 @@ class ExportService
      */
     public function createBatch(array $filters = [], string $format = 'csv'): ExportBatch
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         return ExportBatch::create([
             'tenant_id' => $tenantId,

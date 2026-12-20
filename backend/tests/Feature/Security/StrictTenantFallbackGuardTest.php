@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Security;
 
+use App\Actions\Noc\ForceDisconnectPppoeAction;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
 use App\Http\Controllers\Api\V1\CreditRiskController;
@@ -22,15 +23,25 @@ use App\Http\Controllers\Api\V1\SaasSubscriptionController;
 use App\Http\Controllers\Api\V1\SipSignalingController;
 use App\Http\Controllers\Api\V1\VendorCertCenterController;
 use App\Models\User;
+use App\Services\Branding\BrandingService;
+use App\Services\ClickHouse\ClickHouseService;
+use App\Services\Operations\DisasterRecoveryDrillService;
+use App\Services\Radius\AnycastRadiusTopologyService;
 use App\Services\Rbac\RbacService;
+use App\Services\Reseller\ProfitabilityService;
+use App\Services\Subscriber\ExportService;
+use App\Services\Subscriber\ImportService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
+use RuntimeException;
 use SplFileInfo;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\AuthenticatesApiUsers;
@@ -38,8 +49,8 @@ use Tests\TestCase;
 
 /**
  * Permanent repo-wide regression guard asserting ZERO hardcoded `?? 1` / `: 1` tenant
- * fallbacks across the ENTIRE app/Http/Controllers/ and app/Filament/ trees, plus
- * runtime fail-closed 403/422 behavior for null-tenant, missing-context, and IDOR requests.
+ * fallbacks across ALL of backend/app/ (Controllers, Filament, Services, Actions,
+ * Console, Jobs, Models, Providers, etc.), plus runtime fail-closed assertions.
  */
 class StrictTenantFallbackGuardTest extends TestCase
 {
@@ -74,42 +85,91 @@ class StrictTenantFallbackGuardTest extends TestCase
         return $user;
     }
 
-    public function test_entire_http_controllers_and_filament_trees_have_zero_hardcoded_tenant_fallbacks(): void
+    public function test_entire_backend_app_tree_has_zero_hardcoded_tenant_fallbacks(): void
     {
-        $roots = [
-            'Http/Controllers' => 40,
-            'Filament' => 50,
-        ];
-
         $pattern = '/tenant.*(\?\?|:\s*)\s*1\b|tenant_id.*default\(1\)/';
-        foreach ($roots as $subdir => $minExpected) {
-            $root = app_path($subdir);
-            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root));
-            $scanned = 0;
+        $root = app_path();
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root));
+        $scanned = 0;
 
-            /** @var SplFileInfo $file */
-            foreach ($iterator as $file) {
-                if (! $file->isFile() || $file->getExtension() !== 'php') {
+        /** @var SplFileInfo $file */
+        foreach ($iterator as $file) {
+            if (! $file->isFile() || $file->getExtension() !== 'php') {
+                continue;
+            }
+            $rel = ltrim(str_replace(app_path(), '', $file->getPathname()), DIRECTORY_SEPARATOR);
+            $lines = file($file->getPathname()) ?: [];
+            foreach ($lines as $i => $line) {
+                $trimmed = ltrim($line);
+                if (str_starts_with($trimmed, '//') || str_starts_with($trimmed, '*') || str_starts_with($trimmed, '/*')) {
                     continue;
                 }
-                $rel = ltrim(str_replace(app_path(), '', $file->getPathname()), DIRECTORY_SEPARATOR);
-                $lines = file($file->getPathname()) ?: [];
-                foreach ($lines as $i => $line) {
-                    $trimmed = ltrim($line);
-                    if (str_starts_with($trimmed, '//') || str_starts_with($trimmed, '*') || str_starts_with($trimmed, '/*')) {
-                        continue;
-                    }
-                    $this->assertDoesNotMatchRegularExpression(
-                        $pattern,
-                        $line,
-                        sprintf('Hardcoded tenant fallback found at %s:%d', $rel, $i + 1)
-                    );
-                }
-                $scanned++;
+                $this->assertDoesNotMatchRegularExpression(
+                    $pattern,
+                    $line,
+                    sprintf('Hardcoded tenant fallback found at %s:%d', $rel, $i + 1)
+                );
             }
-
-            $this->assertGreaterThan($minExpected, $scanned, "Expected to scan the full app/{$subdir}/ tree");
+            $scanned++;
         }
+
+        $this->assertGreaterThan(300, $scanned, 'Expected to scan the entire backend/app/ tree');
+    }
+
+    public function test_wave3_services_action_and_command_fail_closed_without_tenant_id(): void
+    {
+        app(TenantContext::class)->reset();
+
+        $runtimeCalls = [
+            fn () => app(BrandingService::class)->getBranding(),
+            fn () => app(ProfitabilityService::class)->getAllResellerProfitability(),
+            fn () => app(ImportService::class)->createBatch(['file_name' => 'a.csv', 'file_path' => '/tmp/a.csv']),
+            fn () => app(ExportService::class)->createBatch(),
+        ];
+
+        foreach ($runtimeCalls as $idx => $call) {
+            try {
+                $call();
+                $this->fail("Expected RuntimeException for missing TenantContext call #{$idx}");
+            } catch (RuntimeException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $invalidArgCalls = [
+            fn () => app(ClickHouseService::class)->insertIpdrBatch([['username' => 'u1', 'framed_ip' => '100.64.0.1']]),
+            fn () => app(AnycastRadiusTopologyService::class)->registerNode([
+                'node_code' => 'N1',
+                'region' => 'dhaka',
+                'pop_name' => 'POP1',
+                'vip_ipv4' => '10.0.0.1',
+                'physical_ip' => '10.0.0.2',
+            ]),
+            fn () => app(DisasterRecoveryDrillService::class)->executeDrill('citus_worker_loss', 'tester'),
+            fn () => app(ForceDisconnectPppoeAction::class)->execute(
+                username: 'pppoe_u1',
+                subscriberId: (string) Str::uuid(),
+                reason: 'test',
+                userContext: ['user_id' => 42, 'permissions' => ['noc.disconnect_session']]
+            ),
+        ];
+
+        foreach ($invalidArgCalls as $idx => $call) {
+            try {
+                $call();
+                $this->fail("Expected InvalidArgumentException for missing tenant_id call #{$idx}");
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $exitCode = Artisan::call('carrier:onboard-hardware', [
+            '--type' => 'mikrotik',
+            '--ip' => '10.200.9.1',
+            '--secret' => 'SecretPass#123',
+        ]);
+        $this->assertSame(1, $exitCode);
+        $this->assertStringContainsString('--tenant-id', Artisan::output());
     }
 
     public function test_refactored_controllers_fail_closed_for_null_tenant_and_super_admin_missing_context(): void

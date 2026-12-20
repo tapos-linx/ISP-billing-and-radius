@@ -10,6 +10,7 @@ use App\Models\Subscriber;
 use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Phase 6: Reseller Profitability & Commission Service
@@ -20,6 +21,16 @@ use Illuminate\Support\Facades\DB;
  */
 class ProfitabilityService
 {
+    private function requireTenantId(): int
+    {
+        $tenantId = app(TenantContext::class)->getTenantId();
+        if ($tenantId === null || $tenantId <= 0) {
+            throw new RuntimeException('Tenant context is required for profitability reporting.');
+        }
+
+        return $tenantId;
+    }
+
     /**
      * Get profitability summary for a reseller wallet over a period.
      *
@@ -30,7 +41,7 @@ class ProfitabilityService
         ?Carbon $from = null,
         ?Carbon $to = null
     ): array {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         $wallet = ResellerWallet::withoutGlobalScopes()->where('wallet_id', $walletId)->first();
 
@@ -93,7 +104,7 @@ class ProfitabilityService
         ?Carbon $from = null,
         ?Carbon $to = null
     ): array {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         $wallet = ResellerWallet::withoutGlobalScopes()->where('wallet_id', $walletId)->first();
 
@@ -141,7 +152,7 @@ class ProfitabilityService
      */
     public function getMonthlyTrend(string $walletId, int $months = 6): array
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         $wallet = ResellerWallet::withoutGlobalScopes()->where('wallet_id', $walletId)->first();
 
@@ -183,7 +194,7 @@ class ProfitabilityService
      */
     public function getAllResellerProfitability(?Carbon $from = null, ?Carbon $to = null): array
     {
-        $tenantId = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = $this->requireTenantId();
 
         $wallets = ResellerWallet::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
