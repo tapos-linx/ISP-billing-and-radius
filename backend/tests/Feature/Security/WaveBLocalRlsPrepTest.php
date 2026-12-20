@@ -15,6 +15,7 @@ use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Tests\TestCase;
@@ -119,5 +120,22 @@ class WaveBLocalRlsPrepTest extends TestCase
         });
 
         $this->assertSame('1', $capturedGuc);
+    }
+
+    public function test_backup_command_works_when_backup_runs_lacks_updated_at_column(): void
+    {
+        Schema::partialMock()
+            ->shouldReceive('hasColumn')
+            ->once()
+            ->with('backup_runs', 'updated_at')
+            ->andReturn(false);
+
+        $exitCode = Artisan::call('ops:backup-database', ['--tenant-id' => 1, '--dry-run' => true]);
+        $this->assertSame(0, $exitCode);
+
+        $latest = DB::table('backup_runs')->where('tenant_id', 1)->orderByDesc('id')->first();
+        $this->assertNotNull($latest);
+        $this->assertSame('completed', $latest->status);
+        $this->assertNull($latest->updated_at);
     }
 }

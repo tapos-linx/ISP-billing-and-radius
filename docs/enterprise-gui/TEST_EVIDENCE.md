@@ -423,4 +423,5 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
 - **Read-only audit (`/tmp/p0_14_post_23_local_rls.log`):** `distributed: 19 (0 RLS)`, `reference: 13 (0 RLS)`, **`local_non_citus: 37 (27/27/27 FORCE RLS)`**; only `users` excluded.
 - **Restore drill (`01_verify_restore_drill.sh`):** **`PASS`** (`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, elapsed=4s, EXIT=0`).
 - **Live HTTP smoke:** `/up` → **`200`**, `/admin/login` → **`200`**, `/api/v1/cpe/alarms/active` → **`401`**, `/api/v1/ipdr/ingest` → **`503`**.
-- **Schema drift follow-up:** `citus_master.backup_runs` lacks `updated_at` column referenced by `RunEncryptedBackupCommand`.
+- **Schema drift fixed (`backup_runs.updated_at`):** Guarded `updated_at` writes in `RunEncryptedBackupCommand.php` via `Schema::hasColumn('backup_runs', 'updated_at')`, added `updated_at` to `infra/init-citus-subscribers.sql`, and added regression coverage in `WaveBLocalRlsPrepTest.php`.
+- **Post-Wave-B Full PHPUnit (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`, `/tmp/phpunit_post_d4b45772.log`):** **`OK (723 tests, 72,848 assertions)`** — **`0` failures, `0` errors, `0` skipped, `0` PHPUnit deprecations** (`01:43.943`, `185.00 MB`, `EXIT=0`); `PHPStan L8` **`0` errors**; `Pint --test` **`PASS` (`946` files)**.

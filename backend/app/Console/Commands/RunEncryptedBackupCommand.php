@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -31,20 +32,25 @@ class RunEncryptedBackupCommand extends Command
 
         $runUuid = (string) Str::uuid();
         $startTime = now();
+        $hasUpdatedAt = Schema::hasColumn('backup_runs', 'updated_at');
 
         $this->info("Starting Encrypted Backup Run: {$runUuid} (tenant {$tenantId})");
 
-        DB::transaction(function () use ($tenantId, $runUuid, $startTime): void {
+        DB::transaction(function () use ($tenantId, $runUuid, $startTime, $hasUpdatedAt): void {
             DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
 
-            DB::table('backup_runs')->insert([
+            $insertData = [
                 'tenant_id' => $tenantId,
                 'run_uuid' => $runUuid,
                 'status' => 'running',
                 'started_at' => $startTime,
                 'created_at' => $startTime,
-                'updated_at' => $startTime,
-            ]);
+            ];
+            if ($hasUpdatedAt) {
+                $insertData['updated_at'] = $startTime;
+            }
+
+            DB::table('backup_runs')->insert($insertData);
         });
 
         $backupDir = storage_path('app/backups');
@@ -89,32 +95,40 @@ class RunEncryptedBackupCommand extends Command
             $bytesSize = file_exists($filePath) ? filesize($filePath) : 0;
             $checksum = file_exists($filePath) ? hash_file('sha256', $filePath) : '';
 
-            DB::transaction(function () use ($tenantId, $runUuid, $filePath, $checksum, $bytesSize): void {
+            DB::transaction(function () use ($tenantId, $runUuid, $filePath, $checksum, $bytesSize, $hasUpdatedAt): void {
                 DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
 
-                DB::table('backup_runs')->where('run_uuid', $runUuid)->update([
+                $updateData = [
                     'status' => 'completed',
                     'file_path' => $filePath,
                     'checksum_sha256' => $checksum,
                     'bytes_size' => $bytesSize,
                     'completed_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                ];
+                if ($hasUpdatedAt) {
+                    $updateData['updated_at'] = now();
+                }
+
+                DB::table('backup_runs')->where('run_uuid', $runUuid)->update($updateData);
             });
 
             $this->info("Backup completed successfully! Size: {$bytesSize} bytes, SHA-256: {$checksum}");
 
             return Command::SUCCESS;
         } catch (Throwable $e) {
-            DB::transaction(function () use ($tenantId, $runUuid, $e): void {
+            DB::transaction(function () use ($tenantId, $runUuid, $e, $hasUpdatedAt): void {
                 DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
 
-                DB::table('backup_runs')->where('run_uuid', $runUuid)->update([
+                $failData = [
                     'status' => 'failed',
                     'error_message' => $e->getMessage(),
                     'completed_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                ];
+                if ($hasUpdatedAt) {
+                    $failData['updated_at'] = now();
+                }
+
+                DB::table('backup_runs')->where('run_uuid', $runUuid)->update($failData);
             });
 
             $this->error("Backup run failed: {$e->getMessage()}");
