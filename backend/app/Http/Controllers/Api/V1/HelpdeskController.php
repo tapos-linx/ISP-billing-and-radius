@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
 use App\Services\Helpdesk\TicketService;
@@ -23,6 +24,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class HelpdeskController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected TicketService $ticketService,
         protected TenantContext $tenantContext
@@ -161,11 +164,11 @@ class HelpdeskController extends Controller
 
     public function cannedReplies(): JsonResponse
     {
-        $tenantId = $this->tenantContext->getTenantId();
+        $tenantId = $this->resolveStrictTenantId();
 
         return response()->json([
             'status' => 'success',
-            'data' => $this->ticketService->getCannedReplies($tenantId ?? 1),
+            'data' => $this->ticketService->getCannedReplies($tenantId),
         ]);
     }
 }

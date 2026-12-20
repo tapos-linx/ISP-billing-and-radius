@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\BranchResource;
 use App\Http\Resources\Api\V1\DistributionBoxResource;
@@ -17,7 +18,6 @@ use App\Models\SubscriberMoveHistory;
 use App\Models\Subzone;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
-use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,8 +34,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class GeographicHierarchyController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
-        private readonly TenantContext $tenantContext,
         private readonly RbacService $rbacService
     ) {}
 
@@ -117,7 +118,7 @@ class GeographicHierarchyController extends Controller
             'metadata' => ['nullable', 'array'],
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $zone = DB::transaction(function () use ($tenantId, $data) {
             return Zone::create(array_merge($data, ['tenant_id' => $tenantId]));
@@ -245,7 +246,7 @@ class GeographicHierarchyController extends Controller
             'metadata' => ['nullable', 'array'],
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $subzone = DB::transaction(function () use ($tenantId, $data) {
             return Subzone::create(array_merge($data, ['tenant_id' => $tenantId]));
@@ -377,7 +378,7 @@ class GeographicHierarchyController extends Controller
             'metadata' => ['nullable', 'array'],
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $branch = DB::transaction(function () use ($tenantId, $data) {
             return Branch::create(array_merge($data, ['tenant_id' => $tenantId]));
@@ -515,7 +516,7 @@ class GeographicHierarchyController extends Controller
             'metadata' => ['nullable', 'array'],
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $box = DB::transaction(function () use ($tenantId, $data) {
             return DistributionBox::create(array_merge($data, ['tenant_id' => $tenantId]));
@@ -711,7 +712,7 @@ class GeographicHierarchyController extends Controller
             'scheduled_at' => ['nullable', 'date'],
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $subscriber = Subscriber::find($data['subscriber_id']);
         if ($subscriber === null) {

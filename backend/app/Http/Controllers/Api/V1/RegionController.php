@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Region;
 use App\Services\Monitoring\RegionalMonitoringService;
@@ -22,6 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class RegionController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected RegionalMonitoringService $monitoringService,
         protected TenantContext $tenantContext
@@ -104,7 +107,7 @@ class RegionController extends Controller
             'captured_at' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $snapshot = $this->monitoringService->captureSnapshot($tenantId, $data);
 
@@ -136,7 +139,7 @@ class RegionController extends Controller
      */
     public function listSnapshots(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $snapshots = $this->monitoringService->listSnapshots($tenantId, [
             'region_id' => $request->query('region_id'),
@@ -160,7 +163,7 @@ class RegionController extends Controller
      */
     public function listAlerts(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $alerts = $this->monitoringService->listAlerts($tenantId, [
             'region_id' => $request->query('region_id'),
@@ -214,7 +217,7 @@ class RegionController extends Controller
      */
     public function autoResolveAlerts(): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $resolved = $this->monitoringService->autoResolveAlerts($tenantId);
 
@@ -246,7 +249,7 @@ class RegionController extends Controller
             'started_at' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $incident = $this->monitoringService->createCrossRegionIncident([
             'tenant_id' => $tenantId,
@@ -282,7 +285,7 @@ class RegionController extends Controller
      */
     public function listIncidents(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $incidents = $this->monitoringService->listIncidents($tenantId, [
             'status' => $request->query('status'),
@@ -350,7 +353,7 @@ class RegionController extends Controller
             'forecasted_at' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $forecast = $this->monitoringService->generateForecast([
             'tenant_id' => $tenantId,
@@ -387,7 +390,7 @@ class RegionController extends Controller
      */
     public function listForecasts(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $forecasts = $this->monitoringService->listForecasts($tenantId, [
             'region_id' => $request->query('region_id'),
@@ -413,7 +416,7 @@ class RegionController extends Controller
      */
     public function dashboard(): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $dashboard = $this->monitoringService->getRegionalDashboard($tenantId);
 

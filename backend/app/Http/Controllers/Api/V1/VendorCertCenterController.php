@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Tenant\TenantContext;
 use App\Services\Vendor\VendorCertCenterService;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class VendorCertCenterController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected VendorCertCenterService $vendorService,
         protected TenantContext $tenantContext
@@ -48,7 +51,7 @@ class VendorCertCenterController extends Controller
             'notes' => ['sometimes', 'string'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $certification = $this->vendorService->registerCertification($tenantId, $data);
 
@@ -88,7 +91,7 @@ class VendorCertCenterController extends Controller
             'status' => ['sometimes', 'string', 'max:32'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $assessment = $this->vendorService->assessCompliance($tenantId, $data);
 
@@ -128,7 +131,7 @@ class VendorCertCenterController extends Controller
             'follow_up_date' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $audit = $this->vendorService->recordAudit($tenantId, $data);
 
@@ -169,7 +172,7 @@ class VendorCertCenterController extends Controller
             'executive_summary' => ['sometimes', 'string'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $scorecard = $this->vendorService->createScorecard($tenantId, $data);
 
@@ -194,7 +197,7 @@ class VendorCertCenterController extends Controller
      */
     public function expiring(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
         $days = (int) $request->query('days', 30);
 
         $result = $this->vendorService->getExpiringCertifications($tenantId, $days);
@@ -211,7 +214,7 @@ class VendorCertCenterController extends Controller
      */
     public function dashboard(string $vendorId): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $result = $this->vendorService->getVendorDashboard($tenantId, $vendorId);
 

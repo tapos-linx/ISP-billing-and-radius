@@ -7,14 +7,20 @@ namespace Tests\Feature\Security;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
 use App\Http\Controllers\Api\V1\CreditRiskController;
+use App\Http\Controllers\Api\V1\EnterpriseAndVoipController;
+use App\Http\Controllers\Api\V1\FaultCorrelationController;
 use App\Http\Controllers\Api\V1\FieldAndCpeController;
 use App\Http\Controllers\Api\V1\FinancialAnomalyController;
 use App\Http\Controllers\Api\V1\FinOpsAndBiController;
 use App\Http\Controllers\Api\V1\FraudDetectionController;
 use App\Http\Controllers\Api\V1\FundTransferController;
 use App\Http\Controllers\Api\V1\HaAndBankingController;
+use App\Http\Controllers\Api\V1\HelpdeskController;
 use App\Http\Controllers\Api\V1\NetworkAndFieldIntelligenceController;
+use App\Http\Controllers\Api\V1\RegionController;
 use App\Http\Controllers\Api\V1\SaasSubscriptionController;
+use App\Http\Controllers\Api\V1\SipSignalingController;
+use App\Http\Controllers\Api\V1\VendorCertCenterController;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
@@ -31,9 +37,9 @@ use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
 
 /**
- * Permanent regression guard asserting ZERO hardcoded `?? 1` / `: 1` tenant fallbacks
- * across the entire app/Filament/ tree and all hardened API controllers, plus runtime
- * fail-closed 403 behavior for null-tenant and cross-tenant IDOR requests.
+ * Permanent repo-wide regression guard asserting ZERO hardcoded `?? 1` / `: 1` tenant
+ * fallbacks across the ENTIRE app/Http/Controllers/ and app/Filament/ trees, plus
+ * runtime fail-closed 403/422 behavior for null-tenant, missing-context, and IDOR requests.
  */
 class StrictTenantFallbackGuardTest extends TestCase
 {
@@ -68,48 +74,41 @@ class StrictTenantFallbackGuardTest extends TestCase
         return $user;
     }
 
-    public function test_hardened_controllers_and_entire_filament_tree_have_zero_hardcoded_tenant_fallbacks(): void
+    public function test_entire_http_controllers_and_filament_trees_have_zero_hardcoded_tenant_fallbacks(): void
     {
-        $hardenedFiles = [
-            'Http/Controllers/Api/V1/FieldAndCpeController.php',
-            'Http/Controllers/Api/V1/FinOpsAndBiController.php',
-            'Http/Controllers/Api/V1/NetworkAndFieldIntelligenceController.php',
-            'Http/Controllers/Api/V1/CreditRiskController.php',
-            'Http/Controllers/Api/V1/FinancialAnomalyController.php',
-            'Http/Controllers/Api/V1/FraudDetectionController.php',
-            'Http/Controllers/Api/V1/CommercialAndResellerController.php',
-            'Http/Controllers/Api/V1/SaasSubscriptionController.php',
-            'Http/Controllers/Api/V1/BankReconciliationController.php',
-            'Http/Controllers/Api/V1/FundTransferController.php',
-            'Http/Controllers/Api/V1/HaAndBankingController.php',
+        $roots = [
+            'Http/Controllers' => 40,
+            'Filament' => 50,
         ];
 
-        $filamentRoot = app_path('Filament');
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($filamentRoot));
-        $scannedFilament = 0;
-
-        /** @var SplFileInfo $file */
-        foreach ($iterator as $file) {
-            if (! $file->isFile() || $file->getExtension() !== 'php') {
-                continue;
-            }
-            $relative = ltrim(str_replace(app_path(), '', $file->getPathname()), DIRECTORY_SEPARATOR);
-            $hardenedFiles[] = $relative;
-            $scannedFilament++;
-        }
-
-        $this->assertGreaterThan(50, $scannedFilament, 'Expected to scan the full app/Filament/ tree');
-
         $pattern = '/tenant.*(\?\?|:\s*)\s*1\b|tenant_id.*default\(1\)/';
-        foreach (array_unique($hardenedFiles) as $rel) {
-            $lines = file(app_path($rel)) ?: [];
-            foreach ($lines as $i => $line) {
-                $this->assertDoesNotMatchRegularExpression(
-                    $pattern,
-                    $line,
-                    sprintf('Hardcoded tenant fallback found at %s:%d', $rel, $i + 1)
-                );
+        foreach ($roots as $subdir => $minExpected) {
+            $root = app_path($subdir);
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root));
+            $scanned = 0;
+
+            /** @var SplFileInfo $file */
+            foreach ($iterator as $file) {
+                if (! $file->isFile() || $file->getExtension() !== 'php') {
+                    continue;
+                }
+                $rel = ltrim(str_replace(app_path(), '', $file->getPathname()), DIRECTORY_SEPARATOR);
+                $lines = file($file->getPathname()) ?: [];
+                foreach ($lines as $i => $line) {
+                    $trimmed = ltrim($line);
+                    if (str_starts_with($trimmed, '//') || str_starts_with($trimmed, '*') || str_starts_with($trimmed, '/*')) {
+                        continue;
+                    }
+                    $this->assertDoesNotMatchRegularExpression(
+                        $pattern,
+                        $line,
+                        sprintf('Hardcoded tenant fallback found at %s:%d', $rel, $i + 1)
+                    );
+                }
+                $scanned++;
             }
+
+            $this->assertGreaterThan($minExpected, $scanned, "Expected to scan the full app/{$subdir}/ tree");
         }
     }
 
@@ -157,6 +156,10 @@ class StrictTenantFallbackGuardTest extends TestCase
             fn () => app(BankReconciliationController::class)->importCsv($importReq),
             fn () => app(FundTransferController::class)->initiate($transferReq),
             fn () => app(HaAndBankingController::class)->generateClearingBatch($clearingReq),
+            fn () => app(RegionController::class)->dashboard(),
+            fn () => app(VendorCertCenterController::class)->dashboard('vendor-1'),
+            fn () => app(FaultCorrelationController::class)->index(Request::create('/api/v1/fault-correlations')),
+            fn () => app(HelpdeskController::class)->cannedReplies(),
         ];
 
         foreach ($calls as $idx => $call) {
@@ -165,6 +168,31 @@ class StrictTenantFallbackGuardTest extends TestCase
                 $this->fail("Expected HTTP 403 for null-tenant call #{$idx}");
             } catch (HttpException $e) {
                 $this->assertSame(403, $e->getStatusCode());
+            }
+        }
+
+        // Unauthenticated M2M callbacks return 422 when explicit tenant_id is omitted (never fall back to 1)
+        Auth::forgetUser();
+        $m2mCalls = [
+            fn () => app(SipSignalingController::class)->authorizeInvite(Request::create('/api/v1/sip/authorize-invite', 'POST', [
+                'call_id' => 'call-strict-1',
+                'caller_e164' => '+8801700000001',
+                'callee_e164' => '+8801700000002',
+            ])),
+            fn () => app(EnterpriseAndVoipController::class)->ingestVoipCdr(Request::create('/api/v1/voip/cdrs', 'POST', [
+                'caller_e164' => '+8801700000001',
+                'callee_e164' => '+8801700000002',
+                'started_at' => now()->subMinute()->toDateTimeString(),
+                'ended_at' => now()->toDateTimeString(),
+            ])),
+        ];
+
+        foreach ($m2mCalls as $idx => $call) {
+            try {
+                $call();
+                $this->fail("Expected HTTP 422 for unauthenticated M2M call missing tenant_id #{$idx}");
+            } catch (HttpException $e) {
+                $this->assertSame(422, $e->getStatusCode());
             }
         }
 

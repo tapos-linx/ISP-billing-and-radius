@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Subscriber;
 use App\Services\Bandwidth\FupManagementService;
@@ -23,6 +24,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class TrafficAndAaaController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected FupManagementService $fupService,
         protected TimeOfDayBoostService $boostService,
@@ -170,7 +173,7 @@ class TrafficAndAaaController extends Controller
 
         $binding = $this->cgnatService->allocatePortBlock(
             subscriberId: $validated['subscriber_id'],
-            tenantId: 1,
+            tenantId: $this->resolveStrictTenantId($request),
             privateIp: $validated['private_ip'],
             publicIp: $validated['public_ip'],
             portCount: (int) ($validated['port_count'] ?? 1000)

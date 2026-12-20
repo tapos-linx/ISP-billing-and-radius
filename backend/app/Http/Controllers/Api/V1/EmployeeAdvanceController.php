@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\EmployeeAdvance;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EmployeeAdvanceController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         private readonly RbacService $rbacService,
         private readonly DoubleEntryLedgerService $ledgerService
@@ -79,9 +82,11 @@ class EmployeeAdvanceController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        $employeeTenantId = $this->resolveStrictTenantId($request, $employee->tenant_id);
+
         // Create the advance record
         $advance = EmployeeAdvance::create([
-            'tenant_id' => (int) ($employee->tenant_id ?? 1),
+            'tenant_id' => $employeeTenantId,
             'employee_id' => $employee->id,
             'advance_amount_bdt' => $validated['advance_amount_bdt'],
             'interest_rate_percent' => $validated['interest_rate_percent'] ?? 0.00,
@@ -97,7 +102,7 @@ class EmployeeAdvanceController extends Controller
         // CR: Revenue account for advance issuance
         try {
             $this->ledgerService->recordJournalEntry(
-                tenantId: (int) ($employee->tenant_id ?? 1),
+                tenantId: $employeeTenantId,
                 referenceType: 'employee_advance_issuance',
                 referenceId: (string) $advance->id,
                 debitAccountCode: '1100',       // Accounts Receivable

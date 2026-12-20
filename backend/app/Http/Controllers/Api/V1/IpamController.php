@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller as BaseController;
 use App\Models\IpAssignmentHistory;
 use App\Models\IpPool;
@@ -26,6 +27,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class IpamController extends BaseController
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         private readonly RbacService $rbacService,
         private readonly IpamAllocatorService $allocatorService,
@@ -73,7 +76,7 @@ class IpamController extends BaseController
 
         $poolId = (int) $validated['pool_id'];
         $subscriberId = (string) $validated['subscriber_id'];
-        $tenantId = (int) ($validated['tenant_id'] ?? ($user->tenant_id ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
 
         // Verify the pool belongs to the user's tenant (or superadmin)
         /** @var IpPool|null $pool */
@@ -128,7 +131,7 @@ class IpamController extends BaseController
             'framed_ip' => ['required', 'ip'],
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? ($user->tenant_id ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $subscriberId = (string) $validated['subscriber_id'];
         $framedIp = (string) $validated['framed_ip'];
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Network\FaultCorrelationService;
 use App\Services\Tenant\TenantContext;
@@ -21,6 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FaultCorrelationController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected FaultCorrelationService $correlationService,
         protected TenantContext $tenantContext
@@ -42,7 +45,7 @@ class FaultCorrelationController extends Controller
             'ai_analysis' => ['sometimes', 'string'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $correlation = $this->correlationService->correlate($tenantId, [
             'tenant_id' => $tenantId,
@@ -78,7 +81,7 @@ class FaultCorrelationController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $correlations = $this->correlationService->listCorrelations($tenantId, [
             'status' => $request->query('status'),
@@ -103,7 +106,7 @@ class FaultCorrelationController extends Controller
      */
     public function show(string $correlationId): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $correlation = $this->correlationService->getCorrelation($tenantId, $correlationId);
 
@@ -175,7 +178,7 @@ class FaultCorrelationController extends Controller
      */
     public function evaluateRules(): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $result = $this->correlationService->evaluateRules($tenantId);
 
