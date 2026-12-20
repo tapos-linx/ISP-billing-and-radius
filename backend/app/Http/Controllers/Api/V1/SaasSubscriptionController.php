@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\SaasPlan;
 use App\Services\Saas\SaasSubscriptionService;
@@ -22,6 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SaasSubscriptionController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected SaasSubscriptionService $saasService,
         protected TenantContext $tenantContext
@@ -110,7 +113,7 @@ class SaasSubscriptionController extends Controller
             'metadata' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
         $subscription = $this->saasService->subscribe($tenantId, $data);
 
         return response()->json([
@@ -143,7 +146,7 @@ class SaasSubscriptionController extends Controller
             'metadata' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) $this->resolveStrictTenantId();
 
         $usageData = [
             'subscription_id' => $subscriptionId,
@@ -177,7 +180,7 @@ class SaasSubscriptionController extends Controller
      */
     public function generateInvoice(string $subscriptionId): JsonResponse
     {
-        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) $this->resolveStrictTenantId();
         $result = $this->saasService->generateInvoice($tenantId, $subscriptionId);
 
         return response()->json([
@@ -196,7 +199,7 @@ class SaasSubscriptionController extends Controller
             'cancel_reason' => ['required', 'string', 'max:256'],
         ]);
 
-        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) $this->resolveStrictTenantId();
         $subscription = $this->saasService->cancelSubscription($tenantId, $subscriptionId, $data['cancel_reason']);
 
         if ($subscription === null) {
@@ -228,7 +231,7 @@ class SaasSubscriptionController extends Controller
             'period' => ['required', 'string', 'max:32'],
         ]);
 
-        $tenantId = (string) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = (string) $this->resolveStrictTenantId();
         $result = $this->saasService->getUsageReport($tenantId, $subscriptionId, $data['period']);
 
         return response()->json([

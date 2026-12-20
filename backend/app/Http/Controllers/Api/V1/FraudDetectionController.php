@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Fraud\FraudDetectionService;
 use App\Services\Tenant\TenantContext;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FraudDetectionController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected FraudDetectionService $fraudService,
         protected TenantContext $tenantContext
@@ -34,7 +37,7 @@ class FraudDetectionController extends Controller
             'subscriber_id' => ['required', 'string', 'max:64'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $result = $this->fraudService->evaluateRisk($tenantId, $data['subscriber_id']);
 
@@ -71,7 +74,7 @@ class FraudDetectionController extends Controller
             'financial_impact_bdt' => ['sometimes', 'numeric'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $case = $this->fraudService->createCase($tenantId, $data);
 
@@ -96,7 +99,7 @@ class FraudDetectionController extends Controller
      */
     public function indexCases(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $cases = $this->fraudService->listOpenCases($tenantId, [
             'case_type' => $request->query('case_type'),
@@ -165,7 +168,7 @@ class FraudDetectionController extends Controller
             'window_end' => ['required', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $check = $this->fraudService->recordVelocityCheck($tenantId, $data);
 

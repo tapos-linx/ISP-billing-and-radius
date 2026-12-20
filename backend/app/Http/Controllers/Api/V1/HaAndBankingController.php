@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Audit\AuditChainVerificationService;
 use App\Services\Operations\DisasterRecoveryDrillService;
@@ -18,6 +19,8 @@ use Illuminate\Http\Response;
  */
 class HaAndBankingController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected DirectDebitClearingService $clearingService,
         protected AnycastRadiusTopologyService $anycastService,
@@ -44,7 +47,7 @@ class HaAndBankingController extends Controller
         ]);
 
         $batch = $this->clearingService->generateBatch(
-            $validated['tenant_id'] ?? 1,
+            $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null),
             $validated['clearing_type'],
             $validated['invoice_ids'],
             $validated['originator_info'],

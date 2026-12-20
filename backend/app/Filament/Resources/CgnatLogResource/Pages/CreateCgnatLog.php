@@ -62,7 +62,15 @@ class CreateCgnatLog extends CreateRecord
 
     protected function mutateCreatedRecord(CgnatBinding $record): void
     {
-        $record->tenant_id = app(TenantContext::class)->getTenantId() ?? 1;
+        $tenantId = app(TenantContext::class)->getTenantId()
+            ?? (auth()->user()?->tenant_id !== null ? (int) auth()->user()->tenant_id : null)
+            ?? (filament()->getTenant() !== null ? (int) filament()->getTenant()->getKey() : null);
+
+        if ($tenantId === null || $tenantId <= 0) {
+            abort(403, 'Tenant context is required.');
+        }
+
+        $record->tenant_id = $tenantId;
 
         // If subscriber_id is not provided, attempt to resolve from context or set null
         if (! filled($record->subscriber_id)) {

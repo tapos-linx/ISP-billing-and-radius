@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Models\BankStatementLine;
 use App\Services\Billing\BankReconciliationService;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +21,8 @@ use Illuminate\Support\Str;
  */
 class BankReconciliationController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     protected BankReconciliationService $bankService;
 
     public function __construct(
@@ -50,7 +53,7 @@ class BankReconciliationController extends Controller
             'format' => 'required|string|in:standard_csv,bkash_csv,nagad_csv,sslcommerz_csv,cash_ledger,reseller_csv',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $gateway = $validated['gateway'];
         $format = $validated['format'];
 

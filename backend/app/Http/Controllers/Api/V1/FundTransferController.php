@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\FundTransferResource;
 use App\Models\FundTransfer;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class FundTransferController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(protected FundTransferService $service) {}
 
     /**
@@ -43,7 +46,7 @@ final class FundTransferController extends Controller
         ]);
 
         $user = Auth::user();
-        $tenantId = (int) ($request->query('tenant_id', $user->tenant_id ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
 
         try {
             $transfer = $this->service->initiate(

@@ -266,7 +266,13 @@ class LedgerAccountResource extends Resource
                         ->color('info')
                         ->action(function ($records) {
                             $firstRecord = $records->first();
-                            $tenantId = $firstRecord->tenant_id ?? 1;
+                            $tenantId = $firstRecord?->tenant_id !== null
+                                ? (int) $firstRecord->tenant_id
+                                : (auth()->user()?->tenant_id !== null ? (int) auth()->user()->tenant_id : null);
+
+                            if ($tenantId === null || $tenantId <= 0) {
+                                abort(403, 'Tenant context is required.');
+                            }
                             $journalIds = LedgerEntry::whereIn('account_id', $records->pluck('id'))
                                 ->where('tenant_id', $tenantId)
                                 ->distinct('journal_entry_id')

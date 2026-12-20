@@ -9,6 +9,7 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\Tenant;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
@@ -59,6 +60,43 @@ class JournalEntryResource extends Resource
     public static function canDeleteAny(): bool
     {
         return false;
+    }
+
+    /**
+     * Fail-closed tenant resolution with zero hardcoded fallback.
+     */
+    private static function resolveStrictTenantId(mixed $requestedTenantId = null): int
+    {
+        $user = auth()->user();
+        $filamentTenant = function_exists('filament') ? filament()->getTenant() : null;
+        $raw = $requestedTenantId ?? request()->query('tenant_id') ?? request()->input('tenant_id');
+        $explicit = is_numeric($raw) ? (int) $raw : null;
+
+        if ($user === null) {
+            abort(403, 'Authentication required.');
+        }
+
+        $isSuperAdmin = app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+        if (! $isSuperAdmin) {
+            if ($user->tenant_id === null) {
+                abort(403, 'Tenant context is required.');
+            }
+            if ($explicit !== null && $explicit !== (int) $user->tenant_id) {
+                abort(403, 'Cross-tenant access denied.');
+            }
+
+            return (int) $user->tenant_id;
+        }
+
+        $resolved = $explicit
+            ?? ($filamentTenant !== null ? (int) $filamentTenant->getKey() : null)
+            ?? ($user->tenant_id !== null ? (int) $user->tenant_id : null);
+
+        if ($resolved === null || $resolved <= 0) {
+            abort(403, 'Tenant context is required.');
+        }
+
+        return $resolved;
     }
 
     public static function form(Form $form): Form
@@ -229,7 +267,7 @@ class JournalEntryResource extends Resource
 
                         try {
                             $journalId = $ledgerService->recordJournalEntry(
-                                tenantId: $data['tenant_id'] ?? 1,
+                                tenantId: self::resolveStrictTenantId($data['tenant_id'] ?? null),
                                 referenceType: $data['reference_type'],
                                 referenceId: $data['invoice_id'] ?? Str::uuid()->toString(),
                                 debitAccountCode: $data['debit_account_code'],
@@ -423,7 +461,7 @@ class JournalEntryResource extends Resource
                     ->color('success')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $tenantId = request()->tenant_id ?? 1;
+                        $tenantId = self::resolveStrictTenantId();
                         $pnl = $ledgerService->getProfitAndLoss($tenantId);
 
                         Notification::make()
@@ -445,7 +483,7 @@ class JournalEntryResource extends Resource
                     ->color('primary')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $tenantId = request()->tenant_id ?? 1;
+                        $tenantId = self::resolveStrictTenantId();
                         $bs = $ledgerService->getBalanceSheet($tenantId);
 
                         // Basic check: Assets = Liabilities + Equity
@@ -471,7 +509,7 @@ class JournalEntryResource extends Resource
                     ->color('info')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $tenantId = request()->tenant_id ?? 1;
+                        $tenantId = self::resolveStrictTenantId();
                         $cf = $ledgerService->getCashFlow($tenantId);
 
                         Notification::make()
@@ -493,7 +531,7 @@ class JournalEntryResource extends Resource
                     ->color('success')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $tenantId = request()->tenant_id ?? 1;
+                        $tenantId = self::resolveStrictTenantId();
                         $report = $ledgerService->getArAging($tenantId);
 
                         Notification::make()
@@ -518,7 +556,7 @@ class JournalEntryResource extends Resource
                     ->color('warning')
                     ->action(function (): array {
                         $ledgerService = app(DoubleEntryLedgerService::class);
-                        $tenantId = request()->tenant_id ?? 1;
+                        $tenantId = self::resolveStrictTenantId();
                         $report = $ledgerService->getApAging($tenantId);
 
                         Notification::make()

@@ -199,7 +199,13 @@ class IpPoolResource extends Resource
                         $service = app(IpamAllocatorService::class);
                         try {
                             $subscriberId = (string) (auth()->id() ?? 0);
-                            $tenantId = $record->tenant_id ?? 1;
+                            $tenantId = $record->tenant_id !== null
+                                ? (int) $record->tenant_id
+                                : (auth()->user()?->tenant_id !== null ? (int) auth()->user()->tenant_id : null);
+
+                            if ($tenantId === null || $tenantId <= 0) {
+                                abort(403, 'Tenant context is required.');
+                            }
                             $ip = $service->allocateNextIp($record->id, $subscriberId, $tenantId);
                             Notification::make()
                                 ->title('IP Allocated')

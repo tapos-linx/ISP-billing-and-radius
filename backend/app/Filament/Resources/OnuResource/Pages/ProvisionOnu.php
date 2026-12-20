@@ -123,7 +123,15 @@ class ProvisionOnu extends CreateRecord
     {
         // Set default values for provisioning
         $data['status'] = 'provisioning';
-        $data['tenant_id'] = auth()->user()->tenant_id ?? 1;
+        $tenantId = auth()->user()?->tenant_id !== null
+            ? (int) auth()->user()->tenant_id
+            : (filament()->getTenant() !== null ? (int) filament()->getTenant()->getKey() : null);
+
+        if ($tenantId === null || $tenantId <= 0) {
+            abort(403, 'Tenant context is required.');
+        }
+
+        $data['tenant_id'] = $tenantId;
 
         // Auto-fill vendor from selected OLT
         if (empty($data['vendor']) && ! empty($data['olt_id'])) {

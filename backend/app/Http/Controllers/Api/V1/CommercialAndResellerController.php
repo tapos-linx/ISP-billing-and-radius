@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Billing\SelfSignupService;
 use App\Services\Compliance\EkycVerificationService;
@@ -25,6 +26,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  */
 class CommercialAndResellerController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected LeadManagementService $leadService,
         protected EkycVerificationService $ekycService,
@@ -51,7 +54,7 @@ class CommercialAndResellerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $lead = $this->leadService->createLead($tenantId, $validated);
 
         return response()->json([
@@ -138,7 +141,7 @@ class CommercialAndResellerController extends Controller
             'customer_signature_path' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $ecaf = $this->ekycService->submitEcaf($tenantId, $validated);
 
         return response()->json([
@@ -168,7 +171,7 @@ class CommercialAndResellerController extends Controller
 
     public function getResellerWallet(Request $request, int $resellerId): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
         $wallet = $this->resellerService->getOrCreateWallet($tenantId, $resellerId);
 
         return response()->json([
@@ -247,7 +250,7 @@ class CommercialAndResellerController extends Controller
             'tenant_id' => 'nullable|integer',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $result = $this->signupService->applyPromotion($validated['promo_code'], (float) $validated['plan_amount_bdt'], $tenantId);
 
         return response()->json([
@@ -266,7 +269,7 @@ class CommercialAndResellerController extends Controller
             'promo_code' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $result = $this->signupService->registerSelfSubscriber($tenantId, $validated);
 
         return response()->json($result, 201);

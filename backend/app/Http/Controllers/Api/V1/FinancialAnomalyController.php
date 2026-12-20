@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Finance\FinancialAnomalyService;
 use App\Services\Tenant\TenantContext;
@@ -22,6 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FinancialAnomalyController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected FinancialAnomalyService $financeService,
         protected TenantContext $tenantContext
@@ -45,7 +48,7 @@ class FinancialAnomalyController extends Controller
             'notification_channels' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $rule = $this->financeService->createRule($tenantId, $data);
 
@@ -70,7 +73,7 @@ class FinancialAnomalyController extends Controller
      */
     public function detect(): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $result = $this->financeService->detectAnomalies($tenantId);
 
@@ -102,7 +105,7 @@ class FinancialAnomalyController extends Controller
             'detected_at' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $anomaly = $this->financeService->recordAnomaly($tenantId, $data);
 
@@ -177,7 +180,7 @@ class FinancialAnomalyController extends Controller
             'resolved_at' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $tracker = $this->financeService->trackLeakage($tenantId, $data);
 
@@ -216,7 +219,7 @@ class FinancialAnomalyController extends Controller
             'resolved_at' => ['sometimes', 'date'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $gap = $this->financeService->reconcileGap($tenantId, $data);
 
@@ -240,7 +243,7 @@ class FinancialAnomalyController extends Controller
      */
     public function indexAnomalies(Request $request): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $anomalies = $this->financeService->listOpenAnomalies($tenantId, [
             'severity' => $request->query('severity'),

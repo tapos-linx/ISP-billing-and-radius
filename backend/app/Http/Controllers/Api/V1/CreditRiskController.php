@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Credit\CreditRiskService;
 use App\Services\Tenant\TenantContext;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class CreditRiskController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected CreditRiskService $creditService,
         protected TenantContext $tenantContext
@@ -34,7 +37,7 @@ class CreditRiskController extends Controller
             'subscriber_id' => ['required', 'string', 'max:64'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $result = $this->creditService->calculateScore($tenantId, $data['subscriber_id']);
 
@@ -58,7 +61,7 @@ class CreditRiskController extends Controller
      */
     public function profile(string $subscriberId): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $profile = $this->creditService->getProfile($tenantId, $subscriberId);
 
@@ -100,7 +103,7 @@ class CreditRiskController extends Controller
             'acknowledged_by' => ['sometimes', 'string', 'max:64'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $alert = $this->creditService->createAlert($tenantId, $data);
 
@@ -159,7 +162,7 @@ class CreditRiskController extends Controller
             'details' => ['sometimes', 'array'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $pattern = $this->creditService->recordPaymentBehavior($tenantId, $data);
 
@@ -193,7 +196,7 @@ class CreditRiskController extends Controller
             'priority' => ['sometimes', 'integer'],
         ]);
 
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $strategy = $this->creditService->setCollectionStrategy($tenantId, $data);
 
@@ -217,7 +220,7 @@ class CreditRiskController extends Controller
      */
     public function strategies(): JsonResponse
     {
-        $tenantId = (int) ($this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId();
 
         $strategies = $this->creditService->listStrategies($tenantId);
         $data = [];
