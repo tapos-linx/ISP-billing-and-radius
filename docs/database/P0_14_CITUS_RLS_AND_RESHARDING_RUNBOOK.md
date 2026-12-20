@@ -80,9 +80,16 @@ While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following lay
 3. Confirm restore viability into disposable DB on `isp_test_citus` via `./scripts/backup/01_verify_restore_drill.sh`.
 
 ### Phase B — Local Non-Citus `FORCE RLS` Expansion (Pre-Upgrade Quick Win)
-1. After verifying each of the `23` candidate local tables (excluding `users`) has `tenant_id` populated (`0` NULL rows) and `app.current_tenant_id` set in all writers/readers (queues, Filament, API):
-   - Apply forward-only migration enabling `ENABLE` + `FORCE ROW LEVEL SECURITY` and the standard fail-closed `tenant_rls` policy (`nullif(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::text = current_setting('app.current_tenant_id', true)`).
-   - Run `ROLLBACK` proof as `isp_app` on each table (unset -> `0` rows; tenant `1` -> only tenant `1` rows).
+- **Wave B Code Prep COMPLETE (`2026-12-20`, verified by `WaveBLocalRlsPrepTest`):** All `5` previously unguarded local tables now carry fail-closed `app.current_tenant_id` GUC binding and/or `TenantScope` + `BelongsToTenant`:
+  - `backup_runs`: `RunEncryptedBackupCommand` requires `--tenant-id=<id>` (or active `TenantContext`, else exit `1`), wraps INSERT/UPDATEs in `DB::transaction()` with `set_config('app.current_tenant_id', ?, true)`.
+  - `noc_action_audits`: `ForceDisconnectSessionJob` rejects `$tenantId <= 0`, binds `TenantContext`, wraps INSERT in `DB::transaction()` with `set_config('app.current_tenant_id', ?, true)`.
+  - `payment_webhook_logs`: `WebhookIdempotencyService::recordSuccess()` rejects `$tenantId <= 0`, wraps `updateOrInsert` in `DB::transaction()` with `set_config('app.current_tenant_id', ?, true)`.
+  - `ledger_entries`: `LedgerEntry` now includes `BelongsToTenant` + `TenantScope` + `'tenant_id' => 'integer'` cast; `DoubleEntryLedgerService` (all 3 writers) and `FundTransferService::createLedgerEntries()` set `set_config('app.current_tenant_id', ?, true)` inside transactions; `LedgerEntryResource::reverseEntry` fails closed (`abort_if($tenantId <= 0, 403)`).
+  - `ticket_slas`: `TicketSla` now includes `tenant_id` (`$fillable` + `integer` cast), `BelongsToTenant`, and `TenantScope`.
+- **Combined `23`-Table Category B Execution (awaiting operator approval):**
+  1. All `23` candidate local tables (excluding `users`) have `tenant_id NOT NULL` and `0` NULL rows (`ledger_entries` = `7` rows; other `22` = `0` rows).
+  2. Apply forward-only migration enabling `ENABLE` + `FORCE ROW LEVEL SECURITY` and the standard fail-closed `tenant_rls` policy (`nullif(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::text = current_setting('app.current_tenant_id', true)`).
+  3. Run `ROLLBACK` proof as `isp_app` on each table (unset -> `0` rows; tenant `1` -> only tenant `1` rows).
 
 ### Phase C — Citus Distributed-Table RLS & Re-Sharding (`billing_audit_logs` & `invoices`)
 1. **Option 1 (Preferred long-term):** Upgrade Citus cluster (`12.1.3` → latest supported release with distributed-table RLS support) on a staging clone first; verify `CREATE POLICY` succeeds across `pg_dist_partition` tables without `unrecognized node type: 13`, run `PostgresRlsIsolationTest` + Part 10 wire RADIUS benchmark (`p50 < 10ms`).

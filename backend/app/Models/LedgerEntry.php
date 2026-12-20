@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
+use App\Models\Scopes\TenantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class LedgerEntry extends Model
 {
+    use BelongsToTenant;
+
     protected $table = 'ledger_entries';
 
     public $timestamps = false;
@@ -28,11 +32,17 @@ class LedgerEntry extends Model
     ];
 
     protected $casts = [
+        'tenant_id' => 'integer',
         'debit_bdt' => 'float',
         'credit_bdt' => 'float',
         'posted_at' => 'datetime',
         'created_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new TenantScope);
+    }
 
     public function account(): BelongsTo
     {

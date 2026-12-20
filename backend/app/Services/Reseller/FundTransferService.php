@@ -154,6 +154,13 @@ class FundTransferService
      */
     private function createLedgerEntries(FundTransfer $transfer, ResellerWallet $fromWallet, ResellerWallet $toWallet, float $amountBdt): void
     {
+        $tenantId = (int) $transfer->tenant_id;
+        if ($tenantId <= 0) {
+            throw new \InvalidArgumentException('Fund transfer is missing a positive tenant_id.');
+        }
+
+        DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
+
         $account = LedgerAccount::withoutGlobalScopes()->where('code', '1010')->firstOrCreate(
             ['code' => '1010'],
             ['name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit']

@@ -234,10 +234,12 @@ class LedgerEntryResource extends Resource
                     ->color('warning')
                     ->action(function (LedgerEntry $record) {
                         $ledgerService = app(DoubleEntryLedgerService::class);
+                        $tenantId = (int) $record->tenant_id;
+                        abort_if($tenantId <= 0, 403, 'Ledger entry is missing a valid tenant_id.');
 
                         try {
                             $journalId = $ledgerService->recordJournalEntry(
-                                tenantId: $record->tenant_id,
+                                tenantId: $tenantId,
                                 referenceType: 'reversing_entry',
                                 referenceId: (string) ($record->journal_entry_id ?? Str::uuid()->toString()),
                                 debitAccountCode: $record->credit_account_code ?? '1100',

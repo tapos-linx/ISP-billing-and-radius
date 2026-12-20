@@ -53,6 +53,7 @@ class DoubleEntryLedgerService
             }
 
             $tenantId = $this->requireInvoiceTenantId($invoice);
+            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
 
             // Create JournalEntry record
             JournalEntry::create([
@@ -141,6 +142,10 @@ class DoubleEntryLedgerService
             if (! Tenant::withoutGlobalScopes()->where('id', $tenantId)->exists()) {
                 throw new InvalidArgumentException("tenant_id mismatch: tenant {$tenantId} does not exist.");
             }
+            if ($tenantId <= 0) {
+                throw new InvalidArgumentException('tenant_id must be a positive integer.');
+            }
+            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
 
             $debitAccount = LedgerAccount::where('code', $debitAccountCode)->firstOrFail();
             $creditAccount = LedgerAccount::where('code', $creditAccountCode)->firstOrFail();
@@ -210,6 +215,7 @@ class DoubleEntryLedgerService
             }
 
             $tenantId = $this->requireInvoiceTenantId($invoice);
+            DB::select("SELECT set_config('app.current_tenant_id', ?, true)", [(string) $tenantId]);
 
             // Create JournalEntry record
             JournalEntry::create([
