@@ -22,6 +22,8 @@ elif [ -f "${SECRETS_DIR}/radius_status_secret" ]; then
 fi
 if [ "${DB_USERNAME}" = "isp_app" ] && [ -f "${SECRETS_DIR}/app_db_password.txt" ]; then
     DB_PASSWORD=$(cat "${SECRETS_DIR}/app_db_password.txt" | tr -d '\r\n')
+elif [ "${DB_USERNAME}" = "freeradius_app" ] && [ -f "${SECRETS_DIR}/freeradius_db_password.txt" ]; then
+    DB_PASSWORD=$(cat "${SECRETS_DIR}/freeradius_db_password.txt" | tr -d '\r\n')
 elif [ -f "${SECRETS_DIR}/db_password.txt" ]; then
     DB_PASSWORD=$(cat "${SECRETS_DIR}/db_password.txt" | tr -d '\r\n')
 elif [ -f "${SECRETS_DIR}/db_password" ]; then
