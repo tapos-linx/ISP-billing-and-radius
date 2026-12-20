@@ -9,6 +9,7 @@ use App\Filament\BankReconciliation\Pages\ImportBankStatementPage;
 use App\Filament\Pages\NocCommandCenter;
 use App\Filament\Widgets\AiCopilotDrawerWidget;
 use App\Filament\Widgets\NocTelemetryStripWidget;
+use App\Http\Middleware\BindFilamentTenantPostgresGuc;
 use App\Models\Tenant;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -37,6 +38,9 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->brandName(config('app.name', 'ISP Billing'))
             ->tenant(Tenant::class)
+            ->tenantMiddleware([
+                BindFilamentTenantPostgresGuc::class,
+            ], isPersistent: true)
             ->brandLogo(asset('images/sb-networks-logo.svg'))
             ->brandLogoHeight('2.75rem')
             ->favicon(asset('images/sb-networks-favicon.svg'))

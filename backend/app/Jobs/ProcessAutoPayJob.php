@@ -140,11 +140,22 @@ class ProcessAutoPayJob implements ShouldQueue
                     $token->last_retry_at = $now;
                     $token->save();
 
-                    // FreeRADIUS sync
-                    $password = (string) (DB::table('radcheck')
+                    // FreeRADIUS sync (fail closed — never fall back to a hardcoded password)
+                    $password = DB::table('radcheck')
                         ->where('subscriber_id', (string) $subscriber->subscriber_id)
                         ->where('attribute', 'Cleartext-Password')
-                        ->value('value') ?: 'Tapos@2026');
+                        ->value('value');
+
+                    if (! is_string($password) || $password === '') {
+                        Log::error('AutoPay aborted for subscriber: missing RADIUS Cleartext-Password.', [
+                            'subscriber_id' => (string) $subscriber->subscriber_id,
+                            'tenant_id' => $tenantId,
+                        ]);
+
+                        throw new \RuntimeException(
+                            "Missing RADIUS Cleartext-Password for subscriber {$subscriber->subscriber_id}; refusing to sync fallback credential."
+                        );
+                    }
 
                     $radiusSync->syncSubscriber([
                         'subscriber_id' => (string) $subscriber->subscriber_id,

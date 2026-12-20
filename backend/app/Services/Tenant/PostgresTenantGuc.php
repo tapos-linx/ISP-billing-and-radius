@@ -86,6 +86,14 @@ final class PostgresTenantGuc
     }
 
     /**
+     * Alias for clear() — resets transaction-local or session tenant GUCs fail-closed.
+     */
+    public static function reset(?Connection $connection = null): void
+    {
+        self::clear($connection);
+    }
+
+    /**
      * Reset cached Citus capability detection (useful in tests).
      */
     public static function flushCache(): void

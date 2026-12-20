@@ -8,11 +8,20 @@ use App\Http\Middleware\AuthenticateApiToken;
 use App\Http\Middleware\BindOptionalApiToken;
 use App\Jobs\ExpireOverdueSubscribersJob;
 use App\Jobs\ExportSubscriberJob;
+use App\Jobs\ProcessAutoPayJob;
 use App\Jobs\ReconcileMfsPaymentsJob;
 use App\Jobs\RestoreSubscriberOnPaymentJob;
 use App\Jobs\SendTransactionalNotificationJob;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\PaymentToken;
+use App\Models\Subscriber;
+use App\Services\Audit\BillingAuditService;
 use App\Services\Billing\DunningStateMachine;
+use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Radius\RadiusSyncService;
+use App\Services\Sms\SmsDeliveryService;
 use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use App\Services\Traffic\NetflowAnalysisService;
@@ -143,8 +152,8 @@ class Wave1DistributedRlsPrepTest extends TestCase
             try {
                 $invoke();
                 $this->fail("Expected InvalidArgumentException for Wave 1 job case #{$idx}");
-            } catch (InvalidArgumentException) {
-                $this->assertTrue(true);
+            } catch (InvalidArgumentException $e) {
+                $this->assertNotSame('', $e->getMessage());
             }
         }
     }
@@ -184,5 +193,68 @@ class Wave1DistributedRlsPrepTest extends TestCase
                 "Expected {$relative} to invoke PostgresTenantGuc::set()."
             );
         }
+    }
+
+    #[Test]
+    public function process_auto_pay_fails_closed_without_hardcoded_password_fallback(): void
+    {
+        $source = (string) file_get_contents(base_path('app/Jobs/ProcessAutoPayJob.php'));
+        $legacySecret = 'Tapos'.'@2026';
+        $this->assertStringNotContainsString($legacySecret, $source);
+
+        $tenantId = 91255;
+        $subId = (string) Str::uuid();
+        $invId = (string) Str::uuid();
+        $username = 'autopay_nopw_'.Str::lower(Str::random(6));
+
+        Subscriber::withoutGlobalScopes()->create([
+            'subscriber_id' => $subId,
+            'tenant_id' => $tenantId,
+            'username' => $username,
+            'status' => 'active',
+            'auto_pay_enabled' => true,
+            'expires_at' => now()->subDay(),
+        ]);
+
+        Invoice::withoutGlobalScopes()->create([
+            'invoice_id' => $invId,
+            'tenant_id' => $tenantId,
+            'subscriber_id' => $subId,
+            'amount_bdt' => 1000.00,
+            'total_bdt' => 1000.00,
+            'status' => 'unpaid',
+            'due_date' => now()->subDay(),
+            'issued_at' => now()->subDays(10),
+        ]);
+
+        PaymentToken::withoutGlobalScopes()->create([
+            'token_id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'subscriber_id' => $subId,
+            'gateway' => 'bkash',
+            'customer_token' => 'cus_'.Str::random(10),
+            'payment_method_token' => 'pm_'.Str::random(10),
+            'card_brand' => 'visa',
+            'card_last4' => '4242',
+            'exp_month' => 12,
+            'exp_year' => 2030,
+            'is_default' => true,
+            'status' => 'active',
+            'retry_count' => 0,
+        ]);
+
+        $result = (new ProcessAutoPayJob)->handle(
+            app(DoubleEntryLedgerService::class),
+            app(RadiusSyncService::class),
+            app(RadiusCoaService::class),
+            app(BillingAuditService::class),
+            app(SmsDeliveryService::class)
+        );
+
+        $this->assertGreaterThanOrEqual(1, $result['failed']);
+        $this->assertSame(0, DB::table('radcheck')->where('username', $username)->count());
+        $this->assertSame(0, Payment::withoutGlobalScopes()->where('invoice_id', $invId)->count());
+        $this->assertSame('unpaid', Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->value('status'));
+        $this->assertNull(app(TenantContext::class)->getTenantId());
     }
 }
