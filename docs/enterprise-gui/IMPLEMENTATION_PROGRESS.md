@@ -284,6 +284,12 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Auto-discovery guard:** Added `FilamentPageAccessTest.php` auto-discovering all custom Filament pages under `app/Filament/` and asserting every one overrides `canAccess()` and fails closed for guests, unauthorized roles, and null-tenant users.
 - **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`930` files)**; PHPUnit (`FilamentPageAccessTest`, `PolicyCoverageTest` `49/49`, `BankReconciliationSecurityAndBeftnTest`, `GuiRoutesAndFinancialPoliciesTest`, `FiberPrismNocAndPortalTest`) **`26/26` (`387` assertions, `00:02.529`, `60.50 MB`)**.
 
+### 100% Filament Widget Authorization & Tenant Scoping (`2026-12-20`, `2/2` Widgets)
+- **Hardened:** `AiCopilotDrawerWidget.php` (fail-closed `canView()`, tenant ownership check on queried subscriber in `runDiagnostics()`, `abort_unless` on actions) and `NocTelemetryStripWidget.php` (fail-closed `canView()`, tenant-scoped `radacct`, `ont_devices` joined to `subscribers.tenant_id`, global Redis queue depth restricted to `SuperAdmin`).
+- **Auto-discovery guard:** Added `FilamentWidgetAccessTest.php` (`20/20`, `309` assertions, `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`931` files)** on `PHP 8.3.38`).
+- **Read-only API audit (`339` routes):** `294` auth+RBAC, `12` auth-only (no role/permission middleware), `33` no auth middleware (mix of intentional `/health`, `/metrics`, HMAC webhooks vs unauthenticated operational/read gaps queued for review).
+
+
 
 
 

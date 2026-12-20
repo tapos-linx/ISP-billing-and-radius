@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **100% Fail-Closed Filament Widget Authorization (`2/2` Widgets) + API Route Audit** — Hardened `AiCopilotDrawerWidget` (fail-closed `canView()`, tenant ownership check in `runDiagnostics()`) and `NocTelemetryStripWidget` (fail-closed `canView()`, tenant-scoped `radacct` & `ont_devices` via `subscribers` join, global Redis queue depth `SuperAdmin`-only). Added auto-discovering `FilamentWidgetAccessTest.php`. Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`931` files)**, PHPUnit **`20/20` (`309` assertions, `00:01.610`)**. Completed read-only audit of `339` API routes (`294` auth+RBAC, `12` auth-only, `33` no auth middleware).
+- **`f9ace7f9`** — `fix(security,gui): enforce fail-closed canAccess() across 5/5 custom Filament pages`
+
 - **100% Fail-Closed Custom Filament Page Authorization (`5/5` Pages)** — Hardened `NocCommandCenter.php` (fail-closed `canAccess()`, tenant-scoped `getAlarmQuery()`/`acknowledgeAlarm()`/`bulkAcknowledge()`), `IpamDashboard.php` (fixed vulnerable `canViewAny(): true`, delegated CRUD to `IpPoolPolicy`, added tenant-scoped `getEloquentQuery()`), and `IpamDashboard/Pages/IndexPage.php` (`canAccess()`). Added auto-discovering `FilamentPageAccessTest.php`. Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`930` files)**, PHPUnit **`26/26` (`387` assertions, `00:02.529`)**.
 - **`278f1112`** — `fix(finops,security): harden BankReconciliation pages (no ?? 1), add BeftnBatchResource + Policy (49/49)`
 
