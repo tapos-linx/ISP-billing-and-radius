@@ -289,6 +289,16 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Auto-discovery guard:** Added `FilamentWidgetAccessTest.php` (`20/20`, `309` assertions, `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`931` files)** on `PHP 8.3.38`).
 - **Read-only API audit (`339` routes):** `294` auth+RBAC, `12` auth-only (no role/permission middleware), `33` no auth middleware (mix of intentional `/health`, `/metrics`, HMAC webhooks vs unauthenticated operational/read gaps queued for review).
 
+### Part 5 P0 #10 — Customer & Reseller Mobile Support (`2026-12-20`)
+- **Added / Updated (zero new npm dependencies — `Trivy 0 HIGH/CRITICAL` preserved):**
+  - `mobile/types/reseller-api.ts`: typed contracts matching `CommercialAndResellerController` & `ResellerWallet`/`ResellerTransaction`.
+  - `mobile/services/api.ts`: env-driven `EXPO_PUBLIC_API_URL` origin normalization, `buildAuthHeaders()` Bearer helper, and typed `getResellerWallet`, `getResellerTransactions`, `topupResellerWallet`, and `debitResellerActivation` methods.
+  - `mobile/screens/LoginScreen.tsx`: role-aware (`subscriber` / `reseller`) Bearer API token sign-in with API URL, token visibility toggle, reseller ID / optional tenant ID validation, and inline error states.
+  - `mobile/screens/ResellerDashboardScreen.tsx`: prepaid wallet balance, credit limit & commission rate, pull-to-refresh, Quick Subscriber Activation form, Wallet Top-Up form (client-side validation, loading/success/error states), Recent Transactions list, and Sign Out.
+  - `mobile/screens/DashboardScreen.tsx` & `mobile/App.tsx`: optional `onLogout` button and role-aware state navigation clearing the Bearer token on sign-out.
+- **Verification:** `npm run typecheck` (`tsc --noEmit`): **`0` errors**; `npx expo export --platform android --clear`: **`PASS` (`693` modules, `9548ms`, Hermes HBC `1.7MB`, temp `.expo`/`dist` removed)**; `Trivy` `mobile/package-lock.json` (`HIGH,CRITICAL`): **`0` vulnerabilities**.
+- **Remaining gap (honestly `[PARTIAL]`):** No automated mobile unit-test runner (Jest/RNTL) or live Android/iOS device E2E test is configured yet; backend token issuance uses pre-issued Bearer API tokens (no password `/api/v1/auth/login` endpoint yet).
+
 
 
 
