@@ -133,6 +133,7 @@ class RunContainerlabDrillCommand extends Command
         $this->info('[5/5] Streaming Virtual CHR NetFlow & Accounting Records into ClickHouse IPDR...');
         $ipdrRecord = [
             'event_time' => Carbon::now()->toDateTimeString(),
+            'tenant_id' => (int) $subscriber->tenant_id,
             'username' => $username,
             'framed_ip' => $subscriber->ip_address,
             'nas_ip' => '172.20.20.10',

@@ -119,4 +119,8 @@ return [
         'password' => env('CLICKHOUSE_PASSWORD', ''),
     ],
 
+    'm2m_ingest' => [
+        'secret' => $resolveSecret('m2m_ingest_secret', env('M2M_INGEST_SECRET')),
+    ],
+
 ];

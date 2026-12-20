@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,7 @@ use Tests\TestCase;
 class HaAndBankingTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use AuthenticatesM2mRequests;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -167,7 +169,7 @@ class HaAndBankingTest extends TestCase
             'replication_lag_seconds' => 0.1,
             'bgp_session_up' => true,
             'packet_loss_pct' => 0.0,
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $healthResp->assertStatus(200);
         $this->assertTrue($healthResp->json('health_check.is_healthy'));
@@ -179,7 +181,7 @@ class HaAndBankingTest extends TestCase
             'replication_lag_seconds' => 14.0,
             'bgp_session_up' => false,
             'packet_loss_pct' => 5.0,
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $degradedResp->assertStatus(200);
         $this->assertFalse($degradedResp->json('health_check.is_healthy'));

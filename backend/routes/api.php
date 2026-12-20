@@ -146,8 +146,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     Route::get('/hotspot/profiles', [HotspotVoucherController::class, 'indexProfiles'])->middleware('throttle:public-api');
     Route::get('/hotspot/vouchers/{code}', [HotspotVoucherController::class, 'getVoucher'])->middleware('throttle:public-api');
     Route::get('/hotspot/vouchers/{code}/receipt', [HotspotVoucherController::class, 'renderReceipt'])->middleware('throttle:public-api');
-    Route::post('/hotspot/vouchers/auth-verify', [HotspotVoucherController::class, 'authVerify'])->middleware('throttle:public-webhook');
-    Route::post('/hotspot/vouchers/{code}/consume', [HotspotVoucherController::class, 'consumeQuota'])->middleware('throttle:public-webhook');
+    Route::post('/hotspot/vouchers/auth-verify', [HotspotVoucherController::class, 'authVerify'])->middleware(['auth.m2m', 'throttle:public-webhook']);
+    Route::post('/hotspot/vouchers/{code}/consume', [HotspotVoucherController::class, 'consumeQuota'])->middleware(['auth.m2m', 'throttle:public-webhook']);
     Route::get('/hotspot/portal', [CommercialAndResellerController::class, 'renderCaptivePortal'])->middleware('throttle:public-api');
     Route::get('/hotspot/wispr', [CommercialAndResellerController::class, 'getWisprXml'])->middleware('throttle:public-api');
 
@@ -157,7 +157,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/search', [IpdrController::class, 'search'])->middleware('permission:reports.audit');
     });
     // Public IPDR ingest (external telemetry collector)
-    Route::post('/ipdr/ingest', [IpdrController::class, 'ingest'])->middleware('throttle:public-webhook');
+    Route::post('/ipdr/ingest', [IpdrController::class, 'ingest'])->middleware(['auth.m2m', 'throttle:public-webhook']);
 
     // P0: Billing Lifecycle (Pro-Rata, Credit Notes, Refunds & Dunning) — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('billing')->group(function (): void {
@@ -221,7 +221,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/cgnat/correlate', [TrafficAndAaaController::class, 'correlateCgnat'])->middleware('permission:ip_pools.view');
     });
     // Public NetFlow ingest webhook (machine-to-machine telemetry; auth pending)
-    Route::post('/netflow/ingest', [TrafficAndAaaController::class, 'ingestNetflow'])->middleware('throttle:public-webhook');
+    Route::post('/netflow/ingest', [TrafficAndAaaController::class, 'ingestNetflow'])->middleware(['auth.m2m', 'throttle:public-webhook']);
     // NetFlow breakdown — Authenticated + RBAC
     Route::get('/netflow/breakdown', [TrafficAndAaaController::class, 'getTrafficBreakdown'])->middleware(['auth.token', 'throttle:api-v1', 'permission:subscribers.view']);
 
@@ -234,7 +234,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/alarms/{id}/resolve', [FieldAndCpeController::class, 'resolveParentAlarm'])->middleware('permission:nas.manage');
     });
     // Public CPE alarm webhook (external device callbacks; auth pending)
-    Route::post('/cpe/alarms/event', [FieldAndCpeController::class, 'handleAlarmEvent'])->middleware('throttle:public-webhook');
+    Route::post('/cpe/alarms/event', [FieldAndCpeController::class, 'handleAlarmEvent'])->middleware(['auth.m2m', 'throttle:public-webhook']);
     // Active CPE alarms — Authenticated + RBAC
     Route::get('/cpe/alarms/active', [FieldAndCpeController::class, 'getActiveAlarms'])->middleware(['auth.token', 'throttle:api-v1', 'permission:nas.view']);
 
@@ -353,7 +353,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/circuits/{id}/calculate-95th', [EnterpriseAndVoipController::class, 'calculate95thPercentile'])->middleware('permission:reports.audit');
     });
     // Public enterprise circuit sample upload (OLT/device callback)
-    Route::post('/enterprise/circuits/{id}/samples', [EnterpriseAndVoipController::class, 'recordBandwidthSample'])->middleware('throttle:public-webhook');
+    Route::post('/enterprise/circuits/{id}/samples', [EnterpriseAndVoipController::class, 'recordBandwidthSample'])->middleware(['auth.m2m', 'throttle:public-webhook']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('wholesale')->group(function (): void {
         Route::post('/carriers', [EnterpriseAndVoipController::class, 'registerCarrier'])->middleware('permission:ip_pools.manage');
@@ -365,7 +365,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/trunks', [EnterpriseAndVoipController::class, 'registerSipTrunk'])->middleware('permission:ip_pools.manage');
     });
     // Public VoIP CDR ingest (switch/CDR collector callback)
-    Route::post('/voip/cdrs', [EnterpriseAndVoipController::class, 'ingestVoipCdr'])->middleware('throttle:public-webhook');
+    Route::post('/voip/cdrs', [EnterpriseAndVoipController::class, 'ingestVoipCdr'])->middleware(['auth.m2m', 'throttle:public-webhook']);
 
     // Phase 3 (P2 Batch 2): Network Intelligence, BGP/IXP, DNS Sinkhole, OTDR & AI Forecasting — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/bgp')->group(function (): void {
@@ -373,14 +373,14 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/ratios', [NetworkAndFieldIntelligenceController::class, 'getPeeringRatios'])->middleware('permission:metrics.view');
     });
     // Public BGP telemetry (peer router callback)
-    Route::post('/network/bgp/peers/{id}/telemetry', [NetworkAndFieldIntelligenceController::class, 'recordBgpTelemetry'])->middleware('throttle:public-webhook');
+    Route::post('/network/bgp/peers/{id}/telemetry', [NetworkAndFieldIntelligenceController::class, 'recordBgpTelemetry'])->middleware(['auth.m2m', 'throttle:public-webhook']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/dns')->group(function (): void {
         Route::post('/rules', [NetworkAndFieldIntelligenceController::class, 'addSinkholeRule'])->middleware('permission:ip_pools.manage');
         Route::get('/compliance', [NetworkAndFieldIntelligenceController::class, 'getDnsCompliance'])->middleware('permission:reports.audit');
     });
     // Public DNS query evaluation (resolver callback)
-    Route::post('/network/dns/evaluate', [NetworkAndFieldIntelligenceController::class, 'evaluateDnsQuery'])->middleware('throttle:public-webhook');
+    Route::post('/network/dns/evaluate', [NetworkAndFieldIntelligenceController::class, 'evaluateDnsQuery'])->middleware(['auth.m2m', 'throttle:public-webhook']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/otdr')->group(function (): void {
         Route::post('/analyze', [NetworkAndFieldIntelligenceController::class, 'analyzeOtdrTrace'])->middleware('permission:nas.view');
@@ -411,7 +411,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/status', [HaAndBankingController::class, 'getAnycastTopology'])->middleware('permission:ip_pools.view');
     });
     // Public anycast health check (anycast node callback)
-    Route::post('/anycast/nodes/{code}/health', [HaAndBankingController::class, 'recordAnycastHealth'])->middleware('throttle:public-webhook');
+    Route::post('/anycast/nodes/{code}/health', [HaAndBankingController::class, 'recordAnycastHealth'])->middleware(['auth.m2m', 'throttle:public-webhook']);
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('dr')->group(function (): void {
         Route::post('/drills', [HaAndBankingController::class, 'executeDrill'])->middleware('permission:reports.audit');
@@ -424,9 +424,9 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
 
     // Release 2.0 (Epic 2): SIP Signaling Bridge (FreeSWITCH ESL / Kamailio API)
     Route::prefix('sip')->group(function (): void {
-        Route::post('/authorize-invite', [SipSignalingController::class, 'authorizeInvite'])->middleware('throttle:public-webhook');
-        Route::post('/process-bye', [SipSignalingController::class, 'processBye'])->middleware('throttle:public-webhook');
-        Route::post('/release-reservation', [SipSignalingController::class, 'releaseReservation'])->middleware('throttle:public-webhook');
+        Route::post('/authorize-invite', [SipSignalingController::class, 'authorizeInvite'])->middleware(['auth.m2m', 'throttle:public-webhook']);
+        Route::post('/process-bye', [SipSignalingController::class, 'processBye'])->middleware(['auth.m2m', 'throttle:public-webhook']);
+        Route::post('/release-reservation', [SipSignalingController::class, 'releaseReservation'])->middleware(['auth.m2m', 'throttle:public-webhook']);
     });
 
     // Phase 6: Multi-Tenant Scoped & RBAC Protected Endpoints

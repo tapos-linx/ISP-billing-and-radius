@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -22,6 +23,7 @@ use Tests\TestCase;
  */
 class SipSignalingBridgeTest extends TestCase
 {
+    use AuthenticatesM2mRequests;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -71,7 +73,7 @@ class SipSignalingBridgeTest extends TestCase
             'caller_e164' => '+8801700000001',
             'callee_e164' => '+8801812345678',
             'subscriber_id' => (string) $sub->subscriber_id,
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $inviteResp->assertStatus(200);
         $this->assertTrue($inviteResp->json('authorized'));
@@ -98,7 +100,7 @@ class SipSignalingBridgeTest extends TestCase
             'answered_at' => $answered->toDateTimeString(),
             'ended_at' => $ended->toDateTimeString(),
             'disposition' => 'ANSWERED',
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $byeResp->assertStatus(200);
         $this->assertEquals('settled', $byeResp->json('summary.status'));
@@ -146,7 +148,7 @@ class SipSignalingBridgeTest extends TestCase
             'caller_e164' => '+8801700000002',
             'callee_e164' => '+8801899999999',
             'subscriber_id' => (string) $sub->subscriber_id,
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $inviteResp->assertStatus(402);
         $this->assertFalse($inviteResp->json('authorized'));

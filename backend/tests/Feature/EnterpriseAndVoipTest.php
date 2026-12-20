@@ -16,6 +16,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -24,6 +25,7 @@ use Tests\TestCase;
 class EnterpriseAndVoipTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use AuthenticatesM2mRequests;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -167,7 +169,7 @@ class EnterpriseAndVoipTest extends TestCase
                 'in_mbps' => 45.0 + ($i % 10),
                 'out_mbps' => 40.0 + ($i % 8),
                 'sampled_at' => $baseTime->copy()->addMinutes($i * 5)->toIso8601String(),
-            ])->assertStatus(201);
+            ], $this->m2mTokenHeaders())->assertStatus(201);
         }
 
         // Two top 5% burst samples (should be discarded by 95th percentile)
@@ -175,13 +177,13 @@ class EnterpriseAndVoipTest extends TestCase
             'in_mbps' => 85.0,
             'out_mbps' => 70.0,
             'sampled_at' => $baseTime->copy()->addMinutes(100)->toIso8601String(),
-        ])->assertStatus(201);
+        ], $this->m2mTokenHeaders())->assertStatus(201);
 
         $this->postJson("/api/v1/enterprise/circuits/{$circuit->circuit_id}/samples", [
             'in_mbps' => 95.0,
             'out_mbps' => 80.0,
             'sampled_at' => $baseTime->copy()->addMinutes(105)->toIso8601String(),
-        ])->assertStatus(201);
+        ], $this->m2mTokenHeaders())->assertStatus(201);
 
         // 3. Compute 95th percentile rate
         $calcResp = $this->postJson("/api/v1/enterprise/circuits/{$circuit->circuit_id}/calculate-95th", [
@@ -250,7 +252,7 @@ class EnterpriseAndVoipTest extends TestCase
             'answered_at' => $callAnswer->toIso8601String(),
             'ended_at' => $callEnd->toIso8601String(),
             'disposition' => 'ANSWERED',
-        ]);
+        ], $this->m2mTokenHeaders());
         $cdrResp1->assertStatus(201);
         $this->assertEquals(120, $cdrResp1->json('data.billable_seconds'));
         $this->assertEquals(0.60, $cdrResp1->json('data.rate_per_minute_bdt'));
@@ -271,7 +273,7 @@ class EnterpriseAndVoipTest extends TestCase
             'answered_at' => $callAnswerUsa->toIso8601String(),
             'ended_at' => $callEndUsa->toIso8601String(),
             'disposition' => 'ANSWERED',
-        ]);
+        ], $this->m2mTokenHeaders());
         $cdrResp2->assertStatus(201);
         $this->assertEquals(60, $cdrResp2->json('data.billable_seconds'));
         $this->assertEquals(1.50, $cdrResp2->json('data.rate_per_minute_bdt'));

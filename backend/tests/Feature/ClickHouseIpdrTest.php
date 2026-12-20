@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Services\ClickHouse\ClickHouseService;
 use App\Services\Rbac\RbacService;
 use Tests\Support\AuthenticatesApiUsers;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -15,6 +16,7 @@ use Tests\TestCase;
 class ClickHouseIpdrTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use AuthenticatesM2mRequests;
 
     protected function setUp(): void
     {
@@ -78,7 +80,7 @@ class ClickHouseIpdrTest extends TestCase
             ],
         ];
 
-        $response = $this->postJson('/api/v1/ipdr/ingest', $payload);
+        $response = $this->postJson('/api/v1/ipdr/ingest', $payload, $this->m2mTokenHeaders());
 
         $response->assertStatus(202)
             ->assertJsonPath('status', 'success')
@@ -119,7 +121,7 @@ class ClickHouseIpdrTest extends TestCase
                     'calling_station_id' => 'AA:11:22:33:44:55',
                 ],
             ],
-        ]);
+        ], $this->m2mTokenHeaders());
 
         // Search forensic record
         $response = $this->getJson('/api/v1/ipdr/search?ip=100.64.99.100');

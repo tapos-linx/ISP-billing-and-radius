@@ -386,3 +386,16 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
   - `npx expo export --platform android --clear`: **`PASS`** (`691` modules, `8838ms`, Hermes HBC `1.6MB`).
 - **P0-11 In-Memory SHA-256 Live-vs-Historical Check:** **`0 / 9`** live `/opt/isp-billing/infra/secrets/*.txt` matched `793` candidates from `ae59565f27`/`1303a7d9ba`/`2162ab93f8`/`b0fcdc1433` (`0` external provider key prefixes).
 - **Part 19 Verdict:** **Isolated Demo/Staging: `CONDITIONAL GO`** | **Production: `NO-GO (BLOCKED)`** *(pending only `P0-11` operator sign-off & `P0-14` Citus 12.1 RLS/re-sharding).*
+
+---
+
+## Post-`auth.m2m` & Zero-Tenant-Fallback Full Regression (`2026-12-20`)
+
+- **Full PHPUnit (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`, `/tmp/phpunit_post_m2m.log`):** **`713 / 713 (100%)`**, **`72,457` assertions**, `0` failures, `0` errors, `0` skipped, `56` PHPUnit deprecations (`01:38.482`, `175.00 MB`, `EXIT=0`).
+- **PHPStan Level 8:** **`[OK] No errors`**.
+- **Laravel Pint (`--test`):** **`PASS` (`937` files)**.
+- **New / Expanded Security Guards:**
+  - `M2mIngestAuthTest.php`: `503` fail-closed when `services.m2m_ingest.secret` unset/blank; `401` on missing/invalid token, invalid/expired/future/non-numeric HMAC across all `13/13` M2M routes (distinct `REMOTE_ADDR` per route preserving `30/min` `public-webhook` throttle); valid `X-Machine-Token` & valid HMAC-SHA256 pass (`200`/`202`); tampered body rejected (`401`).
+  - `StrictTenantFallbackGuardTest.php`: recursively scans **ALL of `backend/app/`** confirming **`0`** hardcoded `?? 1` / `: 1` tenant fallbacks (`132/132` eliminated across `4bfbec4d`, `b4f14726`, `7aed2058`, `b11dec0a`), plus runtime `403`/`422`/`RuntimeException`/`InvalidArgumentException`/exit-`1` checks.
+  - Caught & fixed `RunContainerlabDrillCommand.php:148` missing `tenant_id` (`(int) $subscriber->tenant_id`) in full suite run.
+- **Note on Live Deployment:** Configure `M2M_INGEST_SECRET` (or `/run/secrets/m2m_ingest_secret`) before routing live M2M telemetry/SIP/hotspot traffic through `auth.m2m` (middleware fails closed with `503` when unset).
