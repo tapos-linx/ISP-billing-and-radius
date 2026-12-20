@@ -7,9 +7,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Contracts\Payments\WebhookIdempotencyInterface;
 use App\Http\Controllers\Controller;
 use App\Jobs\RestoreSubscriberOnPaymentJob;
-use App\Models\Invoice;
 use App\Models\Subscriber;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\PreAuthTenantResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,40 +70,50 @@ class SslCommerzWebhookController extends Controller
             ], 409);
         }
 
-        // 2. Resolve invoice_id and subscriber_id (support value_a as either invoice or subscriber)
+        // 2. Resolve invoice_id, subscriber_id, and tenant_id via SECURITY DEFINER pre-auth resolvers
         $invoiceId = null;
         $subscriberId = null;
+        $tenantId = null;
 
         if ($valA) {
-            $invCheck = DB::table('invoices')->where('invoice_id', $valA)->first();
-            if ($invCheck) {
+            $invTenant = PreAuthTenantResolver::resolveByInvoice($valA);
+            if ($invTenant !== null) {
                 $invoiceId = $valA;
-                $subscriberId = $valB ?: (string) ($invCheck->subscriber_id ?? '');
+                $tenantId = $invTenant;
+                $subscriberId = $valB ?: DB::transaction(function () use ($valA, $invTenant): string {
+                    PostgresTenantGuc::set($invTenant);
+
+                    return (string) (DB::table('invoices')
+                        ->where('invoice_id', $valA)
+                        ->where('tenant_id', $invTenant)
+                        ->value('subscriber_id') ?? '');
+                });
             } else {
                 $subscriberId = $valA;
                 $invoiceId = $valB;
             }
         } elseif ($valB) {
-            $invCheck = DB::table('invoices')->where('invoice_id', $valB)->first();
-            if ($invCheck) {
+            $invTenant = PreAuthTenantResolver::resolveByInvoice($valB);
+            if ($invTenant !== null) {
                 $invoiceId = $valB;
-                $subscriberId = (string) ($invCheck->subscriber_id ?? '');
+                $tenantId = $invTenant;
+                $subscriberId = DB::transaction(function () use ($valB, $invTenant): string {
+                    PostgresTenantGuc::set($invTenant);
+
+                    return (string) (DB::table('invoices')
+                        ->where('invoice_id', $valB)
+                        ->where('tenant_id', $invTenant)
+                        ->value('subscriber_id') ?? '');
+                });
             }
         }
 
-        // 3. Resolve tenant_id from invoice or subscriber
-        $tenantId = null;
-        if ($invoiceId) {
-            $invoice = Invoice::where('invoice_id', $invoiceId)->first();
-            if ($invoice) {
-                $tenantId = (int) $invoice->tenant_id;
-            }
+        // 3. Fallback tenant resolution if not resolved above
+        if ($tenantId === null && $invoiceId) {
+            $tenantId = PreAuthTenantResolver::resolveByInvoice($invoiceId);
         }
         if ($tenantId === null && $subscriberId) {
-            $subscriber = Subscriber::where('subscriber_id', $subscriberId)->first();
-            if ($subscriber) {
-                $tenantId = (int) $subscriber->tenant_id;
-            }
+            $tenantId = PreAuthTenantResolver::resolveBySubscriber($subscriberId);
         }
 
         if ($tenantId === null || $tenantId <= 0) {

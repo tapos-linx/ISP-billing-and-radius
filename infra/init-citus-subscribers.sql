@@ -641,6 +641,77 @@ CREATE TABLE IF NOT EXISTS ticket_canned_replies (
 -- This section is a reminder that these columns must exist for the DunningPipelineService to function.
 
 -- -----------------------------------------------------------------------------
+-- 21. Wave 1B Pre-Auth / Webhook / M2M Tenant Resolver Functions (SECURITY DEFINER)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.resolve_invoice_tenant_id(p_invoice_id uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT i.tenant_id
+    FROM public.invoices AS i
+    WHERE i.invoice_id = p_invoice_id
+    LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.resolve_subscriber_tenant_id(p_subscriber_id uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT s.tenant_id
+    FROM public.subscribers AS s
+    WHERE s.subscriber_id = p_subscriber_id
+    LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_invoice_subscriber_binding(p_invoice_id uuid, p_subscriber_id uuid)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT i.tenant_id
+    FROM public.invoices AS i
+    WHERE i.invoice_id = p_invoice_id
+      AND i.subscriber_id = p_subscriber_id
+    LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.resolve_voucher_tenant_id(p_code text)
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT v.tenant_id
+    FROM public.hotspot_vouchers AS v
+    WHERE v.code = p_code
+    LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_invoice_tenant_id(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.resolve_subscriber_tenant_id(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.verify_invoice_subscriber_binding(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.resolve_voucher_tenant_id(text) FROM PUBLIC;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'isp_app') THEN
+        GRANT EXECUTE ON FUNCTION public.resolve_invoice_tenant_id(uuid) TO isp_app;
+        GRANT EXECUTE ON FUNCTION public.resolve_subscriber_tenant_id(uuid) TO isp_app;
+        GRANT EXECUTE ON FUNCTION public.verify_invoice_subscriber_binding(uuid, uuid) TO isp_app;
+        GRANT EXECUTE ON FUNCTION public.resolve_voucher_tenant_id(text) TO isp_app;
+    END IF;
+END $$;
+
+-- -----------------------------------------------------------------------------
 -- End of init-citus-subscribers.sql
 -- Apply with: psql -h citus_master -U isp_admin -d isp_bss_oss -f init-citus-subscribers.sql
 -- =============================================================================
