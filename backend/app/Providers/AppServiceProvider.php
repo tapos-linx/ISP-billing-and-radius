@@ -13,6 +13,7 @@ use App\Models\AgentCommission;
 use App\Models\Attendance;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
+use App\Models\BeftnBatch;
 use App\Models\Branch;
 use App\Models\CgnatBinding;
 use App\Models\Designation;
@@ -60,6 +61,7 @@ use App\Policies\AgentPolicy;
 use App\Policies\AttendancePolicy;
 use App\Policies\BankStatementLinePolicy;
 use App\Policies\BankStatementPolicy;
+use App\Policies\BeftnBatchPolicy;
 use App\Policies\BranchPolicy;
 use App\Policies\CgnatBindingPolicy;
 use App\Policies\DesignationPolicy;
@@ -231,6 +233,7 @@ final class AppServiceProvider extends ServiceProvider
         // Fail-closed financial & immutable ledger policies
         Gate::policy(BankStatement::class, BankStatementPolicy::class);
         Gate::policy(BankStatementLine::class, BankStatementLinePolicy::class);
+        Gate::policy(BeftnBatch::class, BeftnBatchPolicy::class);
         Gate::policy(LedgerAccount::class, LedgerAccountPolicy::class);
         Gate::policy(LedgerEntry::class, LedgerEntryPolicy::class);
         Gate::policy(JournalEntry::class, JournalEntryPolicy::class);

@@ -7,6 +7,7 @@ namespace App\Filament\BankReconciliation\Pages;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
 use App\Services\Billing\BankReconciliationService;
+use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -43,6 +44,79 @@ class ImportBankStatementPage extends Page
     protected ?string $importedStatementId = null;
 
     protected ?Form $form = null;
+
+    /**
+     * Fail-closed role and tenant access gate.
+     */
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+        if ($user === null) {
+            return false;
+        }
+
+        $rbac = app(RbacService::class);
+        $role = $rbac->normalizeRole($user->role);
+
+        if ($role === RbacService::ROLE_SUPER_ADMIN) {
+            return true;
+        }
+
+        if (! in_array($role, [
+            RbacService::ROLE_TENANT_ADMIN,
+            RbacService::ROLE_BILLING_AUDITOR,
+            RbacService::ROLE_BILLING_CLERK,
+        ], true)) {
+            return false;
+        }
+
+        return $user->tenant_id !== null;
+    }
+
+    /**
+     * Strictly resolve active tenant ID without any hardcoded fallback.
+     */
+    public static function resolveTenantId(): int
+    {
+        $user = auth()->user();
+        if ($user === null) {
+            abort(403, 'Authentication required.');
+        }
+
+        $rbac = app(RbacService::class);
+        $role = $rbac->normalizeRole($user->role);
+
+        if ($role !== RbacService::ROLE_SUPER_ADMIN) {
+            if ($user->tenant_id === null) {
+                abort(403, 'Tenant context is required for bank statement import.');
+            }
+
+            return (int) $user->tenant_id;
+        }
+
+        $filamentTenant = function_exists('filament') ? filament()->getTenant() : null;
+        if ($filamentTenant !== null) {
+            return (int) $filamentTenant->getKey();
+        }
+
+        if ($user->tenant_id !== null) {
+            return (int) $user->tenant_id;
+        }
+
+        abort(403, 'Tenant context is required for bank statement import.');
+    }
+
+    private static function defaultFormTenantId(): ?int
+    {
+        $user = auth()->user();
+        if ($user !== null && $user->tenant_id !== null) {
+            return (int) $user->tenant_id;
+        }
+
+        $filamentTenant = function_exists('filament') ? filament()->getTenant() : null;
+
+        return $filamentTenant !== null ? (int) $filamentTenant->getKey() : null;
+    }
 
     public function formSchema(Form $form): Form
     {
@@ -91,7 +165,7 @@ class ImportBankStatementPage extends Page
                 TextInput::make('tenant_id')
                     ->label('Tenant ID')
                     ->numeric()
-                    ->default(1)
+                    ->default(fn (): ?int => self::defaultFormTenantId())
                     ->disabled(),
 
                 Select::make('status')
@@ -162,7 +236,7 @@ class ImportBankStatementPage extends Page
                         $gateway = $state['gateway'] ?? 'bank_transfer';
                         $file = $state['csv_file'] ?? null;
                         $format = $state['import_format'] ?? 'standard_csv';
-                        $tenantId = $state['tenant_id'] ?? 1;
+                        $tenantId = self::resolveTenantId();
 
                         if (! $file) {
                             Notification::make()
@@ -548,7 +622,7 @@ class ImportBankStatementPage extends Page
         try {
             $service = app(BankReconciliationService::class);
             $statement = $service->ingestStatement(
-                (int) ($state['tenant_id'] ?? 1),
+                self::resolveTenantId(),
                 $gateway,
                 'pending_account',
                 now()->format('Y-m-d'),

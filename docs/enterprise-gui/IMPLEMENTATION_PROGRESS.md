@@ -274,4 +274,10 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Real bug fixed:** Added missing `Olt::tenant(): BelongsTo` relation (`backend/app/Models/Olt.php`) after `TenStage5ResourcesIsolationTest` caught a Filament multi-tenancy `500` on `/admin/{tenant}/olts`.
 - **Verification (`PHP 8.3.38`):** `PHPStan L8` **`[OK] No errors`**; `Pint --test` **`PASS` (`923` files)**; `TenStage5ResourcesIsolationTest` **`46/46` (`131` assertions)** + `OltResourceTest`, `OltManagerServiceTest`, `PolicyCoverageTest` (`48/48`), `GuiRoutesAndFinancialPoliciesTest`, `FiberPrismNocAndPortalTest` (**`76/76` combined**). Part 5 P0 #7 honestly remains **`[MOCKED]`** while all 5 GPON drivers have `real_transport=False`.
 
+### Part 5 P0 #9 Security Hardening & `BeftnBatchResource` (`2026-12-20`, `49/49` Policies)
+- **Hardened:** Added fail-closed `canAccess()` (`SuperAdmin`, `TenantAdmin`, `BillingAuditor`, `BillingClerk`; null-tenant non-`SuperAdmin` denied) and removed all hardcoded `?? 1` / `->default(1)` `tenant_id` fallbacks in `BankReconciliationPage.php` and `ImportBankStatementPage.php` via strict `resolveTenantId()` (`abort(403)` on null).
+- **Added (zero DDL):** `BeftnBatchPolicy` + `BeftnBatchResource` (`Financial Accounting`, sort `4`, reusing `beftn_batches` + `DirectDebitClearingService`) + `BeftnBatch::tenant(): BelongsTo`. Supersedes stale BEFTN `[DESIGNED ONLY]` note (`DirectDebitClearingService` implements ISO 20022 XML, batching, and settlement returns; live bank SFTP/API transmission transport remains external `[BLOCKED]`/`[MOCKED]`).
+- **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`929` files)**; PHPUnit (`BankReconciliationSecurityAndBeftnTest`, `BankReconciliationTest`, `HaAndBankingTest`, `PolicyCoverageTest` `49/49`, `GuiRoutesAndFinancialPoliciesTest`) **`32/32` (`387` assertions, `00:03.753`, `64.50 MB`)**.
+
+
 
