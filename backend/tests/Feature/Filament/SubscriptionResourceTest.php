@@ -12,6 +12,7 @@ use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -63,7 +64,7 @@ class SubscriptionResourceTest extends TestCase
         return '/admin/'.$this->tenant->id.'/subscriptions';
     }
 
-    /** @test */
+    #[Test]
     public function tenant_can_view_subscribers()
     {
         $this->acting($this->user);
@@ -73,7 +74,7 @@ class SubscriptionResourceTest extends TestCase
         $this->get($this->listUrl())->assertStatus(200);
     }
 
-    /** @test */
+    #[Test]
     public function tenant_can_create_subscriber()
     {
         $this->acting($this->user);
@@ -98,7 +99,7 @@ class SubscriptionResourceTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function unauthorized_user_cannot_view_subscribers()
     {
         // A guest never reaches the resource: Filament's Authenticate
@@ -106,7 +107,7 @@ class SubscriptionResourceTest extends TestCase
         $this->get($this->listUrl())->assertRedirect();
     }
 
-    /** @test */
+    #[Test]
     public function tenant_cannot_see_another_tenants_subscriber()
     {
         $otherTenant = Tenant::factory()->create();
@@ -126,7 +127,7 @@ class SubscriptionResourceTest extends TestCase
         );
     }
 
-    /** @test */
+    #[Test]
     public function tenant_can_edit_own_subscriber()
     {
         $this->acting($this->user);
@@ -142,7 +143,7 @@ class SubscriptionResourceTest extends TestCase
         ]);
     }
 
-    /** @test */
+    #[Test]
     public function unauthorized_user_cannot_edit_subscriber()
     {
         // BillingClerk holds no subscribers.update permission.
@@ -155,7 +156,7 @@ class SubscriptionResourceTest extends TestCase
         $this->assertFalse(SubscriptionResource::canEdit($this->subscriber));
     }
 
-    /** @test */
+    #[Test]
     public function tenant_can_delete_own_subscriber()
     {
         $this->acting($this->user);
@@ -167,7 +168,7 @@ class SubscriptionResourceTest extends TestCase
         $this->assertDatabaseMissing('subscribers', ['subscriber_id' => $this->subscriber->subscriber_id]);
     }
 
-    /** @test */
+    #[Test]
     public function unauthorized_user_cannot_delete_subscriber()
     {
         $clerk = User::factory()->create([

@@ -23,6 +23,7 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use Tests\TestCase;
 
@@ -132,7 +133,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         );
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_tenant_a_cannot_see_tenant_b_in_table_queries(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -174,7 +175,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $response->assertDontSee('Record B');
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_tenant_a_cannot_edit_tenant_b_record(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -201,7 +202,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         );
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_bulk_actions_do_not_expose_tenant_b_records(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -253,7 +254,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         );
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_relationship_selectors_do_not_expose_tenant_b(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -282,7 +283,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         }
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_rbac_role_boundaries(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();

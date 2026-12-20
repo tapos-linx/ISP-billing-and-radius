@@ -399,3 +399,16 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
   - `StrictTenantFallbackGuardTest.php`: recursively scans **ALL of `backend/app/`** confirming **`0`** hardcoded `?? 1` / `: 1` tenant fallbacks (`132/132` eliminated across `4bfbec4d`, `b4f14726`, `7aed2058`, `b11dec0a`), plus runtime `403`/`422`/`RuntimeException`/`InvalidArgumentException`/exit-`1` checks.
   - Caught & fixed `RunContainerlabDrillCommand.php:148` missing `tenant_id` (`(int) $subscriber->tenant_id`) in full suite run.
 - **Note on Live Deployment:** Configure `M2M_INGEST_SECRET` (or `/run/secrets/m2m_ingest_secret`) before routing live M2M telemetry/SIP/hotspot traffic through `auth.m2m` (middleware fails closed with `503` when unset).
+
+---
+
+## Zero PHPUnit Deprecations & Fresh 4/4 Security Scanner Sweep (`2026-12-20`)
+
+- **All `56` PHPUnit Deprecations Eliminated (`56 → 0`, zero test weakening):** Migrated `/** @test */` → `#[Test]` across `6` files (`InteractsWithTenantQueueTest` `9`, `DemoSeederTest` `7`, `OltResourceTest` `6`, `OnuProvisioningResourceTest` `11`, `SubscriptionResourceTest` `8`, `WebhookSubscriptionResourceTest` `10`) and `/** @dataProvider resourceProvider */` → `#[DataProvider('resourceProvider')]` in `TenStage5ResourcesIsolationTest` (`5`).
+- **Full PHPUnit (`PHP 8.3.38`, `infra-laravel_app:latest`, `-d memory_limit=1G`, `/tmp/phpunit_zero_deprecations.log`):** **`OK (718 tests, 72,638 assertions)`** — **`0` failures, `0` errors, `0` skipped, `0` PHPUnit deprecations** (`01:37.504`, `177.00 MB`, `EXIT=0`).
+- **PHPStan Level 8:** **`[OK] No errors`** | **Laravel Pint (`--test`):** **`PASS` (`939` files)**.
+- **Fresh 4/4 Security Scanners:**
+  - `composer audit --locked --no-interaction`: **`0` advisories** (`backend/composer.lock` & live `/opt/isp-billing/backend/vendor/` on `laravel/framework v12.77.0`, `filament/filament v3.3.62`; *host workspace gitignored `backend/vendor/` is stale at `v11.57.1`/`v3.3.58`*).
+  - `Semgrep (p/php)`: **`0` findings** (`23` rules on `648` files in `backend/app`).
+  - `Trivy (HIGH,CRITICAL)`: **`0`** across `backend/composer.lock` (incl. dev), `ai_agent/requirements.txt`, and `mobile/package-lock.json`.
+  - `ShellCheck -S error`: **`0` errors (`27/27` scripts)**.

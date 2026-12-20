@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Component;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -94,7 +95,7 @@ class OnuProvisioningResourceTest extends TestCase
         return $onu;
     }
 
-    /** @test */
+    #[Test]
     public function policies_are_registered_and_consulted_via_gate(): void
     {
         $superAdmin = $this->superAdmin();
@@ -109,7 +110,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertFalse(Gate::allows('viewAny', Onu::class), 'TenantAdmin cannot viewAny Onu');
     }
 
-    /** @test */
+    #[Test]
     public function onu_resource_restricted_to_superadmin_and_tenant_admin(): void
     {
         $superAdmin = $this->superAdmin();
@@ -139,7 +140,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertFalse(OnuResource::canCreate(), 'TenantAdmin cannot create Onu');
     }
 
-    /** @test */
+    #[Test]
     public function vendor_filtering_only_allowed_vendors(): void
     {
         $superAdmin = $this->superAdmin();
@@ -179,7 +180,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertTrue($vendorFound, 'OnuResource vendor options must include BDCOM, CDATA, Huawei, VSOL, ZTE');
     }
 
-    /** @test */
+    #[Test]
     public function onu_provisioning_page_can_be_accessed_by_superadmin(): void
     {
         $superAdmin = $this->superAdmin();
@@ -204,7 +205,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertTrue(true, 'Provision page route exists for superadmin');
     }
 
-    /** @test */
+    #[Test]
     public function onu_replacement_page_can_be_accessed_by_superadmin(): void
     {
         $superAdmin = $this->superAdmin();
@@ -229,7 +230,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertTrue(true, 'Replacement page route exists for superadmin');
     }
 
-    /** @test */
+    #[Test]
     public function only_supported_vendors_are_accepted(): void
     {
         $superAdmin = $this->superAdmin();
@@ -267,7 +268,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertEquals($olt->olt_id, $onu->olt_id);
     }
 
-    /** @test */
+    #[Test]
     public function provisioning_page_uses_olt_manager_service_in_dry_run(): void
     {
         Config::set('network.dry_run', true);
@@ -314,7 +315,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertEquals('provisioned', $onu->status);
     }
 
-    /** @test */
+    #[Test]
     public function replacement_page_deprovisions_and_provisions(): void
     {
         Config::set('network.dry_run', true);
@@ -370,7 +371,7 @@ class OnuProvisioningResourceTest extends TestCase
         $this->assertEquals('SN-NEW-DEVICE', $onu->serial_number);
     }
 
-    /** @test */
+    #[Test]
     public function all_supported_vendors_have_drivers(): void
     {
         $manager = app(OltManagerService::class);
@@ -382,7 +383,7 @@ class OnuProvisioningResourceTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function unsupported_vendor_throws_exception(): void
     {
         $manager = app(OltManagerService::class);
@@ -392,7 +393,7 @@ class OnuProvisioningResourceTest extends TestCase
         $manager->getDriver('unsupported');
     }
 
-    /** @test */
+    #[Test]
     public function optical_diagnostics_work_in_dry_run(): void
     {
         Config::set('network.dry_run', true);

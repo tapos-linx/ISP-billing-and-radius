@@ -17,10 +17,10 @@
 | **PHPStan Level 8 (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`) | `[IMPLEMENTED & TESTED]` |
 | **Gitleaks (`billing-t-d`, post-`laravel.log` rotation)** | Operator-run tree scan (`114 -> 8` findings) | **`[TRIAGED]` `8` findings** (`6` `vendor/` false positives, `1` local gitignored `.env`, `1` `docs/network/MIKROTIK_INTEGRATION.md:90` confirmed **`<PLACEHOLDER>`** — regex false positive; note lines 28/32 also contain example RADIUS doc strings); prior VM history scan recorded `9` findings in `ae59565f27`, `1303a7d9ba`, `2162ab93f8`, `b0fcdc1433` | `[BLOCKED]` (Category B rotation) |
 | **Deterministic Secret Scan (prior VM checkpoint)** | `scripts/security/01_secret_scan.sh` | **`[PASS]` `0` hits** in tracked working tree | `[HISTORICAL CHECKPOINT]` |
-| **Composer Audit (prior VM checkpoint `b617c02`)** | `composer audit --no-interaction` | **`[PASS]` `0` advisories** (`laravel_bss_oss` lacks `composer` binary on `billing-t-d`) | `[HISTORICAL CHECKPOINT]` |
-| **ShellCheck (`billing-t-d`, live)** | `shellcheck -S error` on all `25` `scripts/**/*.sh` | **`[PASS]` `0` errors (`25/25` scripts)** | `[IMPLEMENTED & TESTED]` |
-| **Trivy (`billing-t-d`)** | Operator-run + `431ab55e` FS/dependency scan | **`[PASS]` `0` HIGH/CRITICAL repo-wide** (`ai_agent/backend`: **`0`**; `mobile/package-lock.json`: **`45 -> 39 -> 0`** via Expo SDK 57 / RN `0.86.3` / React `19.2.3`; `tsc --noEmit` PASS; `expo export android` PASS) | `[IMPLEMENTED & TESTED]` |
-| **Semgrep (`p/php`, `billing-t-d`)** | Operator-run SAST ruleset scan | **`[PASS]` `0` findings** (clean exit) | `[IMPLEMENTED & TESTED]` |
+| **Composer Audit (`billing-t-d`, live `2026-12-20`)** | `composer audit --locked --no-interaction` | **`[PASS]` `0` advisories** (`composer.lock` & `/opt/isp-billing/backend/vendor/` on `laravel/framework v12.77.0`, `filament/filament v3.3.62`; *host workspace gitignored `backend/vendor/` is stale at `v11.57.1`/`v3.3.58`, causing unlocked `composer audit` to report `91` advisories until `composer install` is run*) | `[IMPLEMENTED & TESTED]` (`--locked`) |
+| **ShellCheck (`billing-t-d`, live `2026-12-20`)** | `shellcheck -S error` on all `27` `scripts/**/*.sh` | **`[PASS]` `0` errors (`27/27` scripts)** | `[IMPLEMENTED & TESTED]` |
+| **Trivy (`billing-t-d`, live `2026-12-20`)** | `aquasec/trivy:latest fs --skip-db-update --scanners vuln --severity HIGH,CRITICAL` | **`[PASS]` `0` HIGH/CRITICAL across all 3 targets** (`backend/composer.lock` incl. dev: **`0`**, `ai_agent/requirements.txt`: **`0`**, `mobile/package-lock.json`: **`0`**) | `[IMPLEMENTED & TESTED]` |
+| **Semgrep (`p/php`, `billing-t-d`, live `2026-12-20`)** | `semgrep/semgrep:latest semgrep --config p/php --error /src` (`backend/app`) | **`[PASS]` `0` findings** (`23` rules on `648` files, clean exit) | `[IMPLEMENTED & TESTED]` |
 
 ---
 

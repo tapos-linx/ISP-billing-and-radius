@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Component;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -107,7 +108,7 @@ class OltResourceTest extends TestCase
         return $olt;
     }
 
-    /** @test */
+    #[Test]
     public function policies_are_registered_and_consulted_via_gate(): void
     {
         $superAdmin = $this->superAdmin();
@@ -127,7 +128,7 @@ class OltResourceTest extends TestCase
         $this->assertFalse(Gate::allows('viewAny', Olt::class), 'Reseller cannot viewAny Olt');
     }
 
-    /** @test */
+    #[Test]
     public function olt_resource_restricted_to_superadmin(): void
     {
         $superAdmin = $this->superAdmin();
@@ -157,7 +158,7 @@ class OltResourceTest extends TestCase
         $this->assertFalse(OltResource::canDeleteAny(), 'Reseller OltResource deleteAny must be SuperAdmin-only');
     }
 
-    /** @test */
+    #[Test]
     public function cross_tenant_olt_access_blocked(): void
     {
         $tenantAdmin = $this->tenantAdmin(); // tenant_id 2
@@ -168,7 +169,7 @@ class OltResourceTest extends TestCase
         $this->assertFalse(Gate::allows('create', Olt::class), 'Cross-tenant create must be blocked');
     }
 
-    /** @test */
+    #[Test]
     public function resource_structure_is_valid(): void
     {
         // Basic structural test - full form testing requires Filament test infrastructure
@@ -178,7 +179,7 @@ class OltResourceTest extends TestCase
         $this->assertTrue(method_exists(OltResource::class, 'getPages'));
     }
 
-    /** @test */
+    #[Test]
     public function sensitive_fields_use_password_masking(): void
     {
         $livewire = new class extends Component implements HasForms
@@ -210,7 +211,7 @@ class OltResourceTest extends TestCase
         $this->assertTrue($inputs['auth_secret']->isPassword(), 'auth_secret must use password masking');
     }
 
-    /** @test */
+    #[Test]
     public function sensitive_fields_never_exposed_in_table_columns(): void
     {
         $livewire = new class extends Component implements HasForms, HasTable
