@@ -162,6 +162,74 @@ Because live `freeradius_aaa` runs as **`isp_app`** (stateless queries without `
 
 *(Count reconciliation: Distributed `10 + 4 + 5 = 19`; Reference `5 + 4 + 4 = 13`; Total = **`32`**. Grants shorthand: `SIUD` = `SELECT,INSERT,UPDATE,DELETE`; `IS` = `INSERT,SELECT`.)*
 
+### 1.8 Wave 1 Pre-Rollout Audit & Exact Category B SQL (`2026-12-20`)
+
+#### Verified `SET` vs `SET LOCAL` Propagation on `citusdata/citus:12.1.3-alpine` (`PG 16.2`, 3 Nodes)
+- **Non-transactional session `SET` (`citus.propagate_set_commands = 'local'`):** `sub_sess_no_tx = 0`, `ref_sess_no_tx = 1` (**does NOT propagate to distributed workers**).
+- **Non-transactional session `SET` followed by `BEGIN; SELECT ...; COMMIT;` (without `SET LOCAL`):** `sub_sess_sess_in_tx = 0` (**still does NOT propagate!**).
+- **Inside transaction with `SET LOCAL citus.propagate_set_commands = 'local'; SET LOCAL app.current_tenant_id = '1';`:** `sub_sess_tx_setlocal = 2`, `ref_sess_tx_setlocal = 1` (**WORKS!**).
+- **Session `SET citus.propagate_set_commands = 'local'` + `BEGIN; SET LOCAL app.current_tenant_id = '1';`:** `sub_sess_prop_sess_setlocal_tx = 2` (**WORKS!**).
+
+#### Code-Prep Hardening Completed (Category A — Verified `33/33`, `69,208` Assertions)
+- **`AuthenticateApiToken::terminate()` & `BindOptionalApiToken::terminate()`:** Always call `$this->tenantContext->reset()` on request termination so pooled/long-running workers never leak tenant context.
+- **Jobs hardened with `DB::transaction()` + `PostgresTenantGuc::set($tenantId)` + explicit `tenant_id` scoping + `finally` reset:** `ProcessAutoPayJob`, `ExpireOverdueSubscribersJob`, `ReconcileMfsPaymentsJob` *(also fixed Citus `0A000` cross-table `whereNotExists` join!)*, `RestoreSubscriberOnPaymentJob`, `SendTransactionalNotificationJob`, `ExportSubscriberJob`.
+- **Webhooks & M2M hardened:** `MfsWebhookController` (`PostgresTenantGuc::set($tenantId)` inside settlement `DB::transaction`), `SslCommerzWebhookController` (`PostgresTenantGuc::set($tenantId)` + `tenant_id` filter on `invoices`/`subscribers`), `NetflowAnalysisService::ingestFlows()` (per-tenant grouped `DB::transaction()` + `PostgresTenantGuc::set()` + fail-closed `<= 0`).
+- **Pre-Rollout Gate Note (Why Wave 1 Splits into `1A` vs `1B`):**
+  - **Wave 1A (`11` tables — Safe Immediate Category B Candidate):** `cgnat_pba_logs`, `copilot_diagnostic_logs`, `device_health_metrics`, `ip_allocations`, `netflow_records`, `notification_logs`, `hotspot_profiles`, `ip_pools`, `notification_templates`, `tariffs`, `wireguard_peers`.
+  - **Wave 1B (`4` tables — Require Pre-Resolution Helper Before Live `FORCE RLS`):** `subscribers`, `invoices`, `payments` (unauthenticated MFS/SSLCommerz webhooks look up `tenant_id` from `invoice_id`/`subscriber_id` before knowing the tenant), and `hotspot_vouchers` (M2M `auth-verify`/`consume` look up by `code` without a `tenant_id` param). Also verify HTTP/Filament controllers serving Wave 1A/1B execute distributed reads/writes inside `DB::transaction()` calling `PostgresTenantGuc::set()` before flipping live `FORCE RLS`, because Citus `12.1.3` does **not** propagate non-transactional session `SET`.
+
+#### Exact Category B Forward SQL (Variant C1 — All `15` Wave 1 Tables; Execute Only After Pre-Flight `0600` Backup & Approval)
+```sql
+BEGIN;
+DO $$
+DECLARE
+  t text;
+  wave1 text[] := ARRAY[
+    -- Wave 1A (11 tables)
+    'cgnat_pba_logs','copilot_diagnostic_logs','device_health_metrics',
+    'ip_allocations','netflow_records','notification_logs',
+    'hotspot_profiles','ip_pools','notification_templates','tariffs','wireguard_peers',
+    -- Wave 1B (4 tables — enable ONLY after pre-resolution/transaction wrap verified)
+    'hotspot_vouchers','invoices','payments','subscribers'
+  ];
+BEGIN
+  FOREACH t IN ARRAY wave1 LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_rls ON public.%I', t);
+    EXECUTE format(
+      $pol$CREATE POLICY tenant_rls ON public.%I FOR ALL
+           USING (tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1))
+           WITH CHECK (tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1))$pol$,
+      t
+    );
+  END LOOP;
+END $$;
+COMMIT;
+```
+
+#### Exact `<1s` Rollback SQL (All `15` Wave 1 Tables)
+```sql
+BEGIN;
+DO $$
+DECLARE
+  t text;
+  wave1 text[] := ARRAY[
+    'cgnat_pba_logs','copilot_diagnostic_logs','device_health_metrics',
+    'ip_allocations','netflow_records','notification_logs',
+    'hotspot_profiles','ip_pools','notification_templates','tariffs','wireguard_peers',
+    'hotspot_vouchers','invoices','payments','subscribers'
+  ];
+BEGIN
+  FOREACH t IN ARRAY wave1 LOOP
+    EXECUTE format('DROP POLICY IF EXISTS tenant_rls ON public.%I', t);
+    EXECUTE format('ALTER TABLE public.%I NO FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE public.%I DISABLE ROW LEVEL SECURITY', t);
+  END LOOP;
+END $$;
+COMMIT;
+```
+
 ---
 
 ## 2. Verified Defense-in-Depth Currently Active (Compensating Controls)

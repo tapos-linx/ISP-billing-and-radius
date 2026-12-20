@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -28,35 +29,51 @@ final class ReconcileMfsPaymentsJob implements ShouldQueue
 
     public function handle(): void
     {
-        $this->bindTenantContext();
+        $this->withTenantContext(function (): void {
+            DB::transaction(function (): void {
+                PostgresTenantGuc::set($this->tenantId);
 
-        $unreconciled = DB::table('payment_webhooks')
-            ->where('hmac_verified', true)
-            ->where('payment_webhooks.tenant_id', $this->tenantId)
-            ->whereNotExists(function ($query) {
-                $query->select(DB::raw(1))
-                    ->from('invoices')
-                    ->whereColumn('invoices.invoice_id', 'payment_webhooks.invoice_id')
-                    ->where('invoices.tenant_id', $this->tenantId)
-                    ->where('invoices.status', 'paid');
-            })
-            ->limit(500)
-            ->get();
+                $webhooks = DB::table('payment_webhooks')
+                    ->where('hmac_verified', true)
+                    ->where('tenant_id', $this->tenantId)
+                    ->whereNotNull('invoice_id')
+                    ->limit(500)
+                    ->get();
 
-        foreach ($unreconciled as $webhook) {
-            DB::table('invoices')
-                ->where('invoice_id', $webhook->invoice_id)
-                ->where('status', 'unpaid')
-                ->update([
-                    'status' => 'paid',
-                    'paid_at' => $webhook->processed_at ?? now(),
-                ]);
+                if ($webhooks->isEmpty()) {
+                    return;
+                }
 
-            Log::info('ReconcileMfsPaymentsJob settled pending invoice', [
-                'invoice_id' => $webhook->invoice_id,
-                'trx_id' => $webhook->trx_id,
-                'tenant_id' => $this->tenantId,
-            ]);
-        }
+                $paidInvoiceIds = DB::table('invoices')
+                    ->where('tenant_id', $this->tenantId)
+                    ->where('status', 'paid')
+                    ->whereIn('invoice_id', $webhooks->pluck('invoice_id')->all())
+                    ->pluck('invoice_id')
+                    ->all();
+
+                $paidLookup = array_flip($paidInvoiceIds);
+
+                foreach ($webhooks as $webhook) {
+                    if (isset($paidLookup[$webhook->invoice_id])) {
+                        continue;
+                    }
+
+                    DB::table('invoices')
+                        ->where('invoice_id', $webhook->invoice_id)
+                        ->where('tenant_id', $this->tenantId)
+                        ->where('status', 'unpaid')
+                        ->update([
+                            'status' => 'paid',
+                            'paid_at' => $webhook->processed_at ?? now(),
+                        ]);
+
+                    Log::info('ReconcileMfsPaymentsJob settled pending invoice', [
+                        'invoice_id' => $webhook->invoice_id,
+                        'trx_id' => $webhook->trx_id,
+                        'tenant_id' => $this->tenantId,
+                    ]);
+                }
+            });
+        });
     }
 }

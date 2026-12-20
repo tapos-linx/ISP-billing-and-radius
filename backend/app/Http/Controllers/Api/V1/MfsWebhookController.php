@@ -14,6 +14,7 @@ use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -169,7 +170,7 @@ final class MfsWebhookController extends Controller
         // P0 Fix: Resolve tenant_id from invoice/subscriber BEFORE any DB operations.
         // This validates invoice→subscriber binding and establishes tenant context.
         $tenantId = $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
-        if ($tenantId === null) {
+        if ($tenantId === null || $tenantId <= 0) {
             $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'rejected']);
             Log::warning('MFS Webhook rejected: unable to resolve tenant from invoice/subscriber', [
                 'gateway' => $gateway,
@@ -185,6 +186,8 @@ final class MfsWebhookController extends Controller
         $this->tenantContext->setSuperAdmin(false);
 
         $subscriber = DB::transaction(function () use ($data, $gateway, $request, $tenantId) {
+            PostgresTenantGuc::set($tenantId);
+
             // 1. Fetch & Settle Invoice (tenant-scoped via global scope)
             $invoice = Invoice::where('invoice_id', $data['invoice_id'])->first();
             if ($invoice) {

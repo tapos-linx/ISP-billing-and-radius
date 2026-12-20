@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Contracts\Billing\DunningStateMachineInterface;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,34 +35,40 @@ class RestoreSubscriberOnPaymentJob implements ShouldQueue
 
     public function handle(DunningStateMachineInterface $dunningService): void
     {
-        $this->bindTenantContext();
+        $this->withTenantContext(function () use ($dunningService): void {
+            $startTime = microtime(true);
 
-        $startTime = microtime(true);
+            DB::transaction(function (): void {
+                PostgresTenantGuc::set($this->tenantId);
 
-        // 1. Mark invoice as paid
-        DB::table('invoices')
-            ->where('invoice_id', $this->invoiceId)
-            ->update([
-                'status' => 'paid',
-                'paid_at' => now(),
-            ]);
+                // 1. Mark invoice as paid
+                DB::table('invoices')
+                    ->where('invoice_id', $this->invoiceId)
+                    ->where('tenant_id', $this->tenantId)
+                    ->update([
+                        'status' => 'paid',
+                        'paid_at' => now(),
+                    ]);
 
-        // 2. Extend subscriber expiration by 30 days
-        DB::table('subscribers')
-            ->where('subscriber_id', $this->subscriberId)
-            ->update([
-                'expires_at' => now()->addDays(30),
-                'grace_until' => null,
-            ]);
+                // 2. Extend subscriber expiration by 30 days
+                DB::table('subscribers')
+                    ->where('subscriber_id', $this->subscriberId)
+                    ->where('tenant_id', $this->tenantId)
+                    ->update([
+                        'expires_at' => now()->addDays(30),
+                        'grace_until' => null,
+                    ]);
+            });
 
-        // 3. Transition dunning state back to 'active' (removes walled garden + kicks CoA session)
-        $dunningService->transition(
-            $this->subscriberId,
-            'active',
-            "Payment received via {$this->gateway} for invoice {$this->invoiceId} (BDT {$this->amountBdt})"
-        );
+            // 3. Transition dunning state back to 'active' (removes walled garden + kicks CoA session)
+            $dunningService->transition(
+                $this->subscriberId,
+                'active',
+                "Payment received via {$this->gateway} for invoice {$this->invoiceId} (BDT {$this->amountBdt})"
+            );
 
-        $elapsedMs = round((microtime(true) - $startTime) * 1000, 2);
-        Log::info("RestoreSubscriberOnPaymentJob unblocked {$this->subscriberId} in {$elapsedMs}ms (<3s SLA) for tenant {$this->tenantId}");
+            $elapsedMs = round((microtime(true) - $startTime) * 1000, 2);
+            Log::info("RestoreSubscriberOnPaymentJob unblocked {$this->subscriberId} in {$elapsedMs}ms (<3s SLA) for tenant {$this->tenantId}");
+        });
     }
 }

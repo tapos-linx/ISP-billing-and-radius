@@ -8,6 +8,7 @@ use App\Services\Notifications\Contracts\NotificationDriverInterface;
 use App\Services\Notifications\Drivers\SmtpEmailDriver;
 use App\Services\Notifications\Drivers\SslWirelessSmsDriver;
 use App\Services\Notifications\Drivers\WhatsAppCloudDriver;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -51,24 +52,34 @@ class SendTransactionalNotificationJob implements ShouldQueue
                 $externalId = $driver->send($this->recipient, $this->content, $this->subject);
 
                 if ($this->logId) {
-                    DB::table('notification_logs')
-                        ->where('id', $this->logId)
-                        ->update([
-                            'status' => 'sent',
-                            'external_id' => $externalId,
-                            'sent_at' => now(),
-                            'updated_at' => now(),
-                        ]);
+                    DB::transaction(function () use ($externalId): void {
+                        PostgresTenantGuc::set($this->tenantId);
+
+                        DB::table('notification_logs')
+                            ->where('id', $this->logId)
+                            ->where('tenant_id', $this->tenantId)
+                            ->update([
+                                'status' => 'sent',
+                                'external_id' => $externalId,
+                                'sent_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                    });
                 }
             } catch (Throwable $e) {
                 if ($this->logId) {
-                    DB::table('notification_logs')
-                        ->where('id', $this->logId)
-                        ->update([
-                            'status' => 'failed',
-                            'error_message' => $e->getMessage(),
-                            'updated_at' => now(),
-                        ]);
+                    DB::transaction(function () use ($e): void {
+                        PostgresTenantGuc::set($this->tenantId);
+
+                        DB::table('notification_logs')
+                            ->where('id', $this->logId)
+                            ->where('tenant_id', $this->tenantId)
+                            ->update([
+                                'status' => 'failed',
+                                'error_message' => $e->getMessage(),
+                                'updated_at' => now(),
+                            ]);
+                    });
                 }
                 throw $e;
             }

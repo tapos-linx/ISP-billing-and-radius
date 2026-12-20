@@ -13,6 +13,8 @@ use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Sms\SmsDeliveryService;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -92,8 +94,15 @@ class ProcessAutoPayJob implements ShouldQueue
             $chargeSuccess = $this->executeTokenCharge($token, $unpaidInvoice);
 
             if ($chargeSuccess) {
+                $tenantId = (int) $subscriber->tenant_id;
                 DB::beginTransaction();
                 try {
+                    if ($tenantId <= 0) {
+                        throw new \InvalidArgumentException('Auto-pay subscriber tenant_id must be a positive integer.');
+                    }
+                    PostgresTenantGuc::set($tenantId);
+                    app(TenantContext::class)->setTenantId($tenantId);
+
                     $amount = (float) ($unpaidInvoice->total_bdt ?: $unpaidInvoice->amount_bdt);
                     $trxId = 'AUTOPAY-'.strtoupper(Str::random(10));
 
@@ -176,6 +185,8 @@ class ProcessAutoPayJob implements ShouldQueue
                     DB::rollBack();
                     Log::error('AutoPay settlement failure: '.$e->getMessage());
                     $failed++;
+                } finally {
+                    app(TenantContext::class)->reset();
                 }
             } else {
                 // Charge failed: increment retry count

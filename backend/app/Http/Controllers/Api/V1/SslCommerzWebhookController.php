@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\RestoreSubscriberOnPaymentJob;
 use App\Models\Invoice;
 use App\Models\Subscriber;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -105,7 +106,7 @@ class SslCommerzWebhookController extends Controller
             }
         }
 
-        if ($tenantId === null) {
+        if ($tenantId === null || $tenantId <= 0) {
             Log::error('SSLCOMMERZ IPN rejected: unable to resolve tenant', ['tran_id' => $tranId]);
 
             return response()->json([
@@ -116,6 +117,8 @@ class SslCommerzWebhookController extends Controller
 
         // 4. Database transaction to record log, payment, and immediate settlement
         DB::transaction(function () use ($tranId, $payload, $subscriberId, $invoiceId, $amount, $tenantId): void {
+            PostgresTenantGuc::set($tenantId);
+
             $this->idempotencyService->recordSuccess(
                 'sslcommerz',
                 $tranId,
@@ -139,6 +142,7 @@ class SslCommerzWebhookController extends Controller
 
                 DB::table('invoices')
                     ->where('invoice_id', $invoiceId)
+                    ->where('tenant_id', $tenantId)
                     ->update([
                         'status' => 'paid',
                         'paid_at' => now(),
@@ -146,6 +150,7 @@ class SslCommerzWebhookController extends Controller
 
                 DB::table('subscribers')
                     ->where('subscriber_id', $subscriberId)
+                    ->where('tenant_id', $tenantId)
                     ->update([
                         'status' => 'active',
                         'dunning_state' => 'active',
