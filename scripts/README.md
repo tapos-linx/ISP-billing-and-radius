@@ -1,11 +1,11 @@
 # Operational & Audit Scripts Inventory (`scripts/`)
 
-**Last Verified (`billing-t-d`):** 2026-12-19  
-**Total Scripts:** `57` (`27` `.sh`, `15` `.py`, `15` `.ps1`)  
-**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`27/27 PASS`, `0 FAIL`** (`scripts/vibe-deploy.sh:70` fixed; `scripts/backup/01_verify_restore_drill.sh` and `scripts/performance/01_part10_lab_benchmark.sh` added & verified with `bash -n` + `shellcheck -S error`).
+**Last Verified (`billing-t-d`):** 2026-12-20  
+**Total Scripts:** `58` (`28` `.sh`, `15` `.py`, `15` `.ps1`)  
+**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`28/28 PASS`, `0 FAIL`** (`shellcheck -S error`: **`28/28 PASS`**).
 
 All Bash scripts maintained under this repository should follow `AGENTS.md`:
-`#!/usr/bin/env bash`, `set -Eeuo pipefail`, dependency checks, zero hardcoded secrets, non-destructive defaults, `--help`, `--dry-run`, timeouts, `bash -n`, and `shellcheck` (note: `shellcheck` is currently `[BLOCKED]` / missing on `billing-t-d`).
+`#!/usr/bin/env bash`, `set -Eeuo pipefail`, dependency checks, zero hardcoded secrets, non-destructive defaults, `--help`, `--dry-run`, timeouts, `bash -n`, and `shellcheck`.
 
 ## Safety Classifications (Category A / B / C)
 - **Category A (Read-Only / Non-Destructive Local Verify):** Inspects repository, runtime, or runs isolated/mocked verification without mutating shared containers, DBs, or secrets.
@@ -37,6 +37,11 @@ All Bash scripts maintained under this repository should follow `AGENTS.md`:
 | `scripts/security/02_redis_secret_hardening.sh` | Prepares/audits Redis secret file hardening | `docker`, `redis-cli`, `openssl` | **Category B** | `PASS` |
 | `scripts/security/03_check_ai_providers.sh` | Checks AI provider env var presence without printing keys | `bash` | **Category A** | `PASS` |
 | `scripts/security/04_harden_redis_configs.sh` | Updates Compose Redis configs to move `requirepass` to `0600` runtime conf & `noeviction` | `docker`, `python3` | **Category B** | `PASS` |
+
+### `scripts/database/`
+| Script | Purpose | Dependencies | Safety Class | `bash -n` |
+|---|---|---|---|---|
+| `scripts/database/02_verify_p0_14_citus_rls_audit.sh` | Strictly read-only P0-14 Citus RLS, sharding, local-table gap, and `*_old`/`billing_audit_logs` audit (`--help`, `--dry-run`, `--log-file`) | `docker`, `psql`, `timeout` | **Category A** | `PASS` (`shellcheck -S error` `0`) |
 
 ### `scripts/backup/`
 | Script | Purpose | Dependencies | Safety Class | `bash -n` |
