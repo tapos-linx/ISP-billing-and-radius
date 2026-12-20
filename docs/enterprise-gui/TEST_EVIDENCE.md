@@ -412,3 +412,15 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
   - `Semgrep (p/php)`: **`0` findings** (`23` rules on `648` files in `backend/app`).
   - `Trivy (HIGH,CRITICAL)`: **`0`** across `backend/composer.lock` (incl. dev), `ai_agent/requirements.txt`, and `mobile/package-lock.json`.
   - `ShellCheck -S error`: **`0` errors (`27/27` scripts)**.
+
+---
+
+## Live `27/27/27` Local Non-Citus `FORCE RLS` Verification (`2026-12-20`, `/opt/isp-billing` at `490710cf`)
+
+- **Runtime sync & PSR-4 autoload:** `/opt/isp-billing` fast-forwarded `2a9d5d6b -> 490710cf`, `composer dump-autoload --strict-psr` (`7495` classes, `0` warnings), `php artisan optimize:clear`, DB role `isp_app | false | false`.
+- **Pre-flight backup:** `/tmp/pre_local_rls_23_20261220_200528.sql` (`0600`, `104K`).
+- **`isp_app` `ROLLBACK` isolation proof:** unset GUC → `0` rows (`ledger_entries`, `backup_runs`, `noc_action_audits`, `payment_webhook_logs`, `ticket_slas`, `cash_collections`, `webhook_subscriptions`); `ledger_entries` GUC=`1` → **`7`**, GUC=`2` → **`0`**; cross-tenant `INSERT` into `backup_runs` blocked by `WITH CHECK` (**`SQLSTATE 42501`**).
+- **Read-only audit (`/tmp/p0_14_post_23_local_rls.log`):** `distributed: 19 (0 RLS)`, `reference: 13 (0 RLS)`, **`local_non_citus: 37 (27/27/27 FORCE RLS)`**; only `users` excluded.
+- **Restore drill (`01_verify_restore_drill.sh`):** **`PASS`** (`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, elapsed=4s, EXIT=0`).
+- **Live HTTP smoke:** `/up` → **`200`**, `/admin/login` → **`200`**, `/api/v1/cpe/alarms/active` → **`401`**, `/api/v1/ipdr/ingest` → **`503`**.
+- **Schema drift follow-up:** `citus_master.backup_runs` lacks `updated_at` column referenced by `RunEncryptedBackupCommand`.

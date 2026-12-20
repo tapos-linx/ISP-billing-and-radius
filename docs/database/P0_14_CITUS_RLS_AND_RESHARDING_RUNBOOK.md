@@ -14,8 +14,8 @@
 |---|---:|---:|---:|---:|
 | **`distributed`** (`partmethod = h`) | **`19`** | `0` | `0` | `0` |
 | **`reference`** (`partmethod = n`, `coloc_id=1`, `shards=1`) | **`13`** | `0` | `0` | `0` |
-| **`local_non_citus`** | **`37`** | **`4`** | **`4`** | **`4`** |
-| **Total (`public`)** | **`69`** | **`4`** | **`4`** | **`4`** |
+| **`local_non_citus`** | **`37`** | **`27`** | **`27`** | **`27`** |
+| **Total (`public`)** | **`69`** | **`27`** | **`27`** | **`27`** |
 
 ### 1.1 Distributed Tables (`19` — Engine-Blocked in Citus 12.1)
 Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `pg_dist_partition` with **`unrecognized node type: 13`**.
@@ -32,10 +32,12 @@ Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `p
 - `hotspot_profiles`, `ip_pools`, `ledger_accounts`, `nas`, `notification_templates`, `radgroupcheck`, `radgroupreply`, `radpostauth_old` (**`104` exact rows**, `8192 bytes`), `radusergroup`, `tariffs`, `tenants`, `wireguard_peers`
 
 ### 1.3 Local Non-Citus Tables (`37`)
-- **Enforced `ENABLE + FORCE RLS` + fail-closed `tenant_rls` (`4/4/4`):** `dunning_events`, `olts`, `onus`, `tickets`.
-- **Local tables WITH `tenant_id` column missing `FORCE RLS` (`24`):**
-  - *Candidate batch for pre-upgrade `FORCE RLS` (`23`):* `backup_runs`, `capacity_forecasts`, `cash_collections`, `cash_shifts`, `cgnat_bindings`, `credit_notes`, `data_topups`, `dial_plan_rates`, `field_technicians`, `fup_quotas`, `ip_assignment_history`, `ledger_entries`, `network_alarms`, `network_devices`, `noc_action_audits`, `otdr_traces`, `payment_webhook_logs`, `ticket_canned_replies`, `ticket_comments`, `ticket_slas`, `time_of_day_profiles`, `voip_cdrs`, `webhook_subscriptions`.
-  - *Auth lookup table (requires explicit pre-auth lookup design before RLS):* `users` (`est=1`, queried by email/hashed `api_token` before tenant context exists).
+- **Enforced `ENABLE + FORCE RLS` + fail-closed `tenant_rls` (`27/27/27` — LIVE on `citus_master`, `2026-12-20`):**
+  - *Original `4`:* `dunning_events`, `olts`, `onus`, `tickets`.
+  - *Wave A (`18`, applied `2026-12-20`):* `capacity_forecasts`, `cash_collections`, `cash_shifts`, `cgnat_bindings`, `credit_notes`, `data_topups`, `dial_plan_rates`, `field_technicians`, `fup_quotas`, `ip_assignment_history`, `network_alarms`, `network_devices`, `otdr_traces`, `ticket_canned_replies`, `ticket_comments`, `time_of_day_profiles`, `voip_cdrs`, `webhook_subscriptions`.
+  - *Wave B (`5`, code-prepped `490710cf` & applied `2026-12-20`):* `backup_runs`, `noc_action_audits`, `payment_webhook_logs`, `ledger_entries` (`7` rows), `ticket_slas`.
+  - *(Note: `citus_master.backup_runs` lacks an `updated_at` column compared to `RunEncryptedBackupCommand` — non-blocking schema drift follow-up.)*
+- **Auth lookup table excluded intentionally (`1`):** `users` (`est=1`, queried by email/hashed `api_token` before tenant context exists).
 - **Global/framework tables without `tenant_id` (`9`):** `cache`, `cache_locks`, `failed_coa_jobs`, `failed_jobs`, `job_batches`, `jobs`, `migrations`, `password_reset_tokens`, `sessions`.
 
 ### 1.4 Special Exact Row Counts (Legacy AAA Shadow Tables & Audit Log)
@@ -55,7 +57,7 @@ Citus `12.1.3` rejects `CREATE POLICY` on distributed and reference tables in `p
 
 While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following layers are implemented and verified:
 1. **Least-privilege DB role (`isp_app`):** `LOGIN NOSUPERUSER NOBYPASSRLS` propagated across `citus_master`, `citus_worker_1`, `citus_worker_2` via `pg_dist_authinfo` (`nodeid=0`). Live `laravel_bss_oss` & `freeradius_aaa` run as `isp_app | f | f`.
-2. **Engine-level `FORCE RLS` (`4/4/4`):** Active on `dunning_events`, `olts`, `onus`, and `tickets` (verified via `ROLLBACK` proof under `isp_app`: unset returns `0` rows).
+2. **Engine-level `FORCE RLS` (`27/27/27`):** Active on **ALL `27`** non-auth local non-Citus tenant tables (`4` original + `18` Wave A + `5` Wave B; only `users` excluded for pre-auth lookup). Verified via `ROLLBACK` proof under `isp_app` (`unset -> 0` across all probed tables, `ledger_entries` t1=`7`, t2=`0`, cross-tenant `INSERT` blocked with SQLSTATE `42501`), read-only audit (`/tmp/p0_14_post_23_local_rls.log`), and restore drill (`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, EXIT=0`).
 3. **Zero hardcoded tenant fallbacks (`132/132` eliminated):** **`0`** `?? 1` / `: 1` tenant fallbacks remain anywhere across `backend/app/` (`4bfbec4d`, `b4f14726`, `7aed2058`, `b11dec0a`), permanently guarded by `StrictTenantFallbackGuardTest`.
 4. **Fail-closed authorization:** `49/49` Filament resource Policies, `5/5` custom Pages, `2/2` Widgets, `18` hardened API routes, `13/13` M2M routes behind `auth.m2m`, and `POST /api/v1/auth/login` rejecting null-tenant non-`SuperAdmin` accounts (`403`).
 5. **Full regression green:** `718/718` (`72,638` assertions, `0` failures/errors/skipped/deprecations) on `PHP 8.3.38`; `composer audit --locked` & unlocked both `0`; `Trivy` `0`; `Semgrep p/php` `0`; `ShellCheck` `0`.
@@ -86,10 +88,11 @@ While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following lay
   - `payment_webhook_logs`: `WebhookIdempotencyService::recordSuccess()` rejects `$tenantId <= 0`, wraps `updateOrInsert` in `DB::transaction()` with `set_config('app.current_tenant_id', ?, true)`.
   - `ledger_entries`: `LedgerEntry` now includes `BelongsToTenant` + `TenantScope` + `'tenant_id' => 'integer'` cast; `DoubleEntryLedgerService` (all 3 writers) and `FundTransferService::createLedgerEntries()` set `set_config('app.current_tenant_id', ?, true)` inside transactions; `LedgerEntryResource::reverseEntry` fails closed (`abort_if($tenantId <= 0, 403)`).
   - `ticket_slas`: `TicketSla` now includes `tenant_id` (`$fillable` + `integer` cast), `BelongsToTenant`, and `TenantScope`.
-- **Combined `23`-Table Category B Execution (awaiting operator approval):**
-  1. All `23` candidate local tables (excluding `users`) have `tenant_id NOT NULL` and `0` NULL rows (`ledger_entries` = `7` rows; other `22` = `0` rows).
-  2. Apply forward-only migration enabling `ENABLE` + `FORCE ROW LEVEL SECURITY` and the standard fail-closed `tenant_rls` policy (`nullif(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::text = current_setting('app.current_tenant_id', true)`).
-  3. Run `ROLLBACK` proof as `isp_app` on each table (unset -> `0` rows; tenant `1` -> only tenant `1` rows).
+- **Combined `23`-Table Category B Execution — COMPLETED (`2026-12-20`):**
+  1. `/opt/isp-billing` synced to `490710cf`, `composer dump-autoload --strict-psr` (`7495` classes, `0` warnings), `php artisan optimize:clear`.
+  2. `0600` schema backup saved to `/tmp/pre_local_rls_23_20261220_200528.sql` (`104K`).
+  3. Applied `ENABLE` + `FORCE ROW LEVEL SECURITY` + fail-closed `tenant_rls` (`USING` + `WITH CHECK`) across all `23` tables atomically inside `BEGIN; ... COMMIT;`.
+  4. Verified live: `02_verify_p0_14_citus_rls_audit.sh` -> **`27/27/27`** local `FORCE RLS` (only `users` excluded); `01_verify_restore_drill.sh` -> **`tables=69, rls_policies=27, rls_enabled=27, rls_forced=27, elapsed=4s, EXIT=0`**; `isp_app` `ROLLBACK` proof (`unset=0`, `ledger_entries t1=7, t2=0`, cross-tenant `INSERT` blocked `SQLSTATE 42501`); HTTP smoke `/up=200`, `/admin/login=200`, `/api/v1/cpe/alarms/active=401`, `/api/v1/ipdr/ingest=503`.
 
 ### Phase C — Citus Distributed-Table RLS & Re-Sharding (`billing_audit_logs` & `invoices`)
 1. **Option 1 (Preferred long-term):** Upgrade Citus cluster (`12.1.3` → latest supported release with distributed-table RLS support) on a staging clone first; verify `CREATE POLICY` succeeds across `pg_dist_partition` tables without `unrecognized node type: 13`, run `PostgresRlsIsolationTest` + Part 10 wire RADIUS benchmark (`p50 < 10ms`).
