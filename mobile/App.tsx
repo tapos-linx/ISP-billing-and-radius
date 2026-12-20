@@ -8,8 +8,13 @@ export default function App() {
   const [session, setSession] = useState<MobileSession | null>(null);
 
   const handleLogout = () => {
-    api.setAuthToken(null);
-    setSession(null);
+    void api
+      .logout()
+      .catch(() => undefined)
+      .finally(() => {
+        api.setAuthToken(null);
+        setSession(null);
+      });
   };
 
   if (!session) {

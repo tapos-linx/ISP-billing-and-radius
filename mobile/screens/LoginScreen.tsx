@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -20,26 +21,89 @@ export interface MobileSession {
   token: string;
   resellerId?: number;
   tenantId?: number;
+  userName?: string;
+  userEmail?: string;
 }
 
 interface LoginScreenProps {
   onAuthenticated: (session: MobileSession) => void;
 }
 
+type AuthMode = 'credentials' | 'token';
+
 function isValidHttpUrl(value: string): boolean {
   return /^https?:\/\/[^/\s]+/i.test(value.trim());
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => {
-  const [role, setRole] = useState<MobileUserRole>('subscriber');
+  const [authMode, setAuthMode] = useState<AuthMode>('credentials');
   const [apiOrigin, setApiOrigin] = useState<string>(api.getApiOrigin());
+
+  // Standard email/password mode
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [submitting, setSubmitting] = useState<boolean>(false);
+
+  // Optional pre-issued Bearer token mode
+  const [role, setRole] = useState<MobileUserRole>('subscriber');
   const [token, setToken] = useState<string>('');
   const [showToken, setShowToken] = useState<boolean>(false);
   const [resellerIdInput, setResellerIdInput] = useState<string>('');
   const [tenantIdInput, setTenantIdInput] = useState<string>('');
+
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = () => {
+  const handleCredentialLogin = async () => {
+    setError(null);
+
+    const cleanOrigin = apiOrigin.trim().replace(/\/+$/, '');
+    if (!isValidHttpUrl(cleanOrigin)) {
+      setError('Enter a valid API base URL starting with http:// or https://.');
+      return;
+    }
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setError('Enter a valid email address.');
+      return;
+    }
+
+    if (password.length === 0) {
+      setError('Enter your password.');
+      return;
+    }
+
+    api.setBaseUrl(cleanOrigin);
+    setSubmitting(true);
+
+    try {
+      const res = await api.login({
+        email: cleanEmail,
+        password,
+        device_name: `carrier-mobile-${Platform.OS}`,
+      });
+
+      const derivedRole: MobileUserRole =
+        res.user.role === 'ResellerAgent' ? 'reseller' : 'subscriber';
+
+      onAuthenticated({
+        role: derivedRole,
+        apiOrigin: api.getApiOrigin(),
+        token: res.token,
+        resellerId: derivedRole === 'reseller' ? res.user.id : undefined,
+        tenantId: res.user.tenant_id ?? undefined,
+        userName: res.user.name,
+        userEmail: res.user.email,
+      });
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Sign in failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleTokenLogin = () => {
     setError(null);
 
     const cleanOrigin = apiOrigin.trim().replace(/\/+$/, '');
@@ -88,6 +152,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
     });
   };
 
+  const handleSubmit = () => {
+    if (authMode === 'credentials') {
+      void handleCredentialLogin();
+    } else {
+      handleTokenLogin();
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -100,37 +172,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
             <Text style={styles.brandEyebrow}>CARRIER BSS / OSS</Text>
             <Text style={styles.brandTitle}>Mobile Portal Sign In</Text>
             <Text style={styles.brandSubtitle}>
-              Authenticate with a backend-issued Bearer API token and select your portal role.
+              Sign in with your account credentials or switch to a pre-issued Bearer API token.
             </Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.label}>Portal Mode</Text>
-            <View style={styles.roleRow}>
-              <TouchableOpacity
-                style={[styles.roleButton, role === 'subscriber' && styles.roleButtonActive]}
-                onPress={() => {
-                  setRole('subscriber');
-                  setError(null);
-                }}
-              >
-                <Text style={[styles.roleButtonText, role === 'subscriber' && styles.roleButtonTextActive]}>
-                  Subscriber
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.roleButton, role === 'reseller' && styles.roleButtonActive]}
-                onPress={() => {
-                  setRole('reseller');
-                  setError(null);
-                }}
-              >
-                <Text style={[styles.roleButtonText, role === 'reseller' && styles.roleButtonTextActive]}>
-                  Reseller Agent
-                </Text>
-              </TouchableOpacity>
-            </View>
-
             <Text style={styles.label}>API Base URL</Text>
             <TextInput
               style={styles.input}
@@ -146,44 +192,145 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
               Defaults from EXPO_PUBLIC_API_URL when configured.
             </Text>
 
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>Bearer API Token</Text>
-              <TouchableOpacity onPress={() => setShowToken((prev) => !prev)}>
-                <Text style={styles.toggleText}>{showToken ? 'Hide' : 'Show'}</Text>
+            <View style={styles.modeToggleRow}>
+              <TouchableOpacity
+                style={[styles.modeTab, authMode === 'credentials' && styles.modeTabActive]}
+                onPress={() => {
+                  setAuthMode('credentials');
+                  setError(null);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.modeTabText,
+                    authMode === 'credentials' && styles.modeTabTextActive,
+                  ]}
+                >
+                  Email & Password
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeTab, authMode === 'token' && styles.modeTabActive]}
+                onPress={() => {
+                  setAuthMode('token');
+                  setError(null);
+                }}
+              >
+                <Text style={[styles.modeTabText, authMode === 'token' && styles.modeTabTextActive]}>
+                  Use Pre-Issued API Token
+                </Text>
               </TouchableOpacity>
             </View>
-            <TextInput
-              style={styles.input}
-              value={token}
-              onChangeText={setToken}
-              placeholder="Paste issued API token"
-              placeholderTextColor="#64748b"
-              autoCapitalize="none"
-              autoCorrect={false}
-              secureTextEntry={!showToken}
-            />
 
-            {role === 'reseller' && (
+            {authMode === 'credentials' ? (
               <>
-                <Text style={styles.label}>Reseller ID</Text>
+                <Text style={styles.label}>Email Address</Text>
                 <TextInput
                   style={styles.input}
-                  value={resellerIdInput}
-                  onChangeText={setResellerIdInput}
-                  placeholder="e.g. 101"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="agent@isp.example"
                   placeholderTextColor="#64748b"
-                  keyboardType="number-pad"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
                 />
 
-                <Text style={styles.label}>Tenant ID (optional)</Text>
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>Password</Text>
+                  <TouchableOpacity onPress={() => setShowPassword((prev) => !prev)}>
+                    <Text style={styles.toggleText}>{showPassword ? 'Hide' : 'Show'}</Text>
+                  </TouchableOpacity>
+                </View>
                 <TextInput
                   style={styles.input}
-                  value={tenantIdInput}
-                  onChangeText={setTenantIdInput}
-                  placeholder="Derived from token if omitted"
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Enter your password"
                   placeholderTextColor="#64748b"
-                  keyboardType="number-pad"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry={!showPassword}
                 />
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>Portal Mode</Text>
+                <View style={styles.roleRow}>
+                  <TouchableOpacity
+                    style={[styles.roleButton, role === 'subscriber' && styles.roleButtonActive]}
+                    onPress={() => {
+                      setRole('subscriber');
+                      setError(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.roleButtonText,
+                        role === 'subscriber' && styles.roleButtonTextActive,
+                      ]}
+                    >
+                      Subscriber
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.roleButton, role === 'reseller' && styles.roleButtonActive]}
+                    onPress={() => {
+                      setRole('reseller');
+                      setError(null);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.roleButtonText,
+                        role === 'reseller' && styles.roleButtonTextActive,
+                      ]}
+                    >
+                      Reseller Agent
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.labelRow}>
+                  <Text style={styles.label}>Bearer API Token</Text>
+                  <TouchableOpacity onPress={() => setShowToken((prev) => !prev)}>
+                    <Text style={styles.toggleText}>{showToken ? 'Hide' : 'Show'}</Text>
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  style={styles.input}
+                  value={token}
+                  onChangeText={setToken}
+                  placeholder="Paste issued API token"
+                  placeholderTextColor="#64748b"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  secureTextEntry={!showToken}
+                />
+
+                {role === 'reseller' && (
+                  <>
+                    <Text style={styles.label}>Reseller ID</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={resellerIdInput}
+                      onChangeText={setResellerIdInput}
+                      placeholder="e.g. 101"
+                      placeholderTextColor="#64748b"
+                      keyboardType="number-pad"
+                    />
+
+                    <Text style={styles.label}>Tenant ID (optional)</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={tenantIdInput}
+                      onChangeText={setTenantIdInput}
+                      placeholder="Derived from token if omitted"
+                      placeholderTextColor="#64748b"
+                      keyboardType="number-pad"
+                    />
+                  </>
+                )}
               </>
             )}
 
@@ -193,10 +340,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
               </View>
             )}
 
-            <TouchableOpacity style={styles.submitButton} onPress={handleSubmit}>
-              <Text style={styles.submitButtonText}>
-                {role === 'reseller' ? 'Open Reseller Console' : 'Open Self-Care Dashboard'}
-              </Text>
+            <TouchableOpacity
+              style={[styles.submitButton, submitting && styles.buttonDisabled]}
+              onPress={handleSubmit}
+              disabled={submitting}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#f8fafc" />
+              ) : (
+                <Text style={styles.submitButtonText}>
+                  {authMode === 'credentials'
+                    ? 'Sign In'
+                    : role === 'reseller'
+                      ? 'Open Reseller Console'
+                      : 'Open Self-Care Dashboard'}
+                </Text>
+              )}
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -245,6 +404,34 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1e293b',
     padding: 18,
+  },
+  modeToggleRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+  },
+  modeTab: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+    backgroundColor: '#020617',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  modeTabActive: {
+    backgroundColor: '#1e3a8a',
+    borderColor: '#3b82f6',
+  },
+  modeTabText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  modeTabTextActive: {
+    color: '#f8fafc',
   },
   labelRow: {
     flexDirection: 'row',
@@ -323,6 +510,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 18,
+  },
+  buttonDisabled: {
+    opacity: 0.65,
   },
   submitButtonText: {
     color: '#f8fafc',

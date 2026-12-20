@@ -16,6 +16,10 @@ import {
   DeviceRegistrationRequest,
 } from '../types/selfcare-api';
 import {
+  AuthLoginRequest,
+  AuthLoginResponse,
+  AuthLogoutResponse,
+  AuthMeResponse,
   ResellerWalletResponse,
   ResellerTransactionsResponse,
   ResellerTransactionResponse,
@@ -63,6 +67,10 @@ export class SelfCareApiClient {
 
   public getResellerBaseUrl(): string {
     return `${this.apiOrigin}/api/v1/reseller`;
+  }
+
+  public getAuthBaseUrl(): string {
+    return `${this.apiOrigin}/api/v1/auth`;
   }
 
   public setBaseUrl(url: string): void {
@@ -123,6 +131,40 @@ export class SelfCareApiClient {
 
   private async requestReseller<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     return this.requestUrl<T>(`${this.getResellerBaseUrl()}${endpoint}`, options);
+  }
+
+  private async requestAuth<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    return this.requestUrl<T>(`${this.getAuthBaseUrl()}${endpoint}`, options);
+  }
+
+  // --- Token Authentication ---
+
+  /**
+   * Authenticates with email + password and stores the returned Bearer token.
+   */
+  public async login(payload: AuthLoginRequest): Promise<AuthLoginResponse> {
+    const res = await this.requestAuth<AuthLoginResponse>('/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    this.setAuthToken(res.token);
+    return res;
+  }
+
+  /**
+   * Returns the authenticated user profile for the active Bearer token.
+   */
+  public async me(): Promise<AuthMeResponse> {
+    return this.requestAuth<AuthMeResponse>('/me');
+  }
+
+  /**
+   * Revokes the active Bearer token on the backend.
+   */
+  public async logout(): Promise<AuthLogoutResponse> {
+    return this.requestAuth<AuthLogoutResponse>('/logout', {
+      method: 'POST',
+    });
   }
 
   // --- Subscriber Self-Care ---

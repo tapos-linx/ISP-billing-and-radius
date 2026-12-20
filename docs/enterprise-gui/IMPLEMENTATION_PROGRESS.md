@@ -297,7 +297,14 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
   - `mobile/screens/ResellerDashboardScreen.tsx`: prepaid wallet balance, credit limit & commission rate, pull-to-refresh, Quick Subscriber Activation form, Wallet Top-Up form (client-side validation, loading/success/error states), Recent Transactions list, and Sign Out.
   - `mobile/screens/DashboardScreen.tsx` & `mobile/App.tsx`: optional `onLogout` button and role-aware state navigation clearing the Bearer token on sign-out.
 - **Verification:** `npm run typecheck` (`tsc --noEmit`): **`0` errors**; `npx expo export --platform android --clear`: **`PASS` (`693` modules, `9548ms`, Hermes HBC `1.7MB`, temp `.expo`/`dist` removed)**; `Trivy` `mobile/package-lock.json` (`HIGH,CRITICAL`): **`0` vulnerabilities**.
-- **Remaining gap (honestly `[PARTIAL]`):** No automated mobile unit-test runner (Jest/RNTL) or live Android/iOS device E2E test is configured yet; backend token issuance uses pre-issued Bearer API tokens (no password `/api/v1/auth/login` endpoint yet).
+- **Remaining gap (honestly `[PARTIAL]`):** No automated mobile unit-test runner (Jest/RNTL) or live Android/iOS device E2E test is configured yet.
+
+### Token Auth Endpoints (`login`/`me`/`logout`) & Mobile Wiring (`2026-12-20`)
+- **Added (zero migrations, zero new npm packages):**
+  - `backend/app/Http/Controllers/Api/V1/AuthController.php` + routes in `backend/routes/api.php`: `POST /api/v1/auth/login` (`throttle:auth-endpoints`, `10/min/IP`, `Hash::check()`, fail-closed `403` for null-tenant non-`SuperAdmin`, issues HMAC-SHA256-hashed `users.api_token`), `GET /api/v1/auth/me` (`auth.token`), `POST /api/v1/auth/logout` (`auth.token`, revokes token immediately).
+  - `backend/tests/Feature/Security/ApiAuthLoginTest.php`: valid login/me/protected route, invalid/inactive `401`, null-tenant non-`SuperAdmin` `403`, logout revocation `401`, rate limiter `429`.
+  - `mobile/{types/reseller-api.ts,services/api.ts,screens/LoginScreen.tsx,App.tsx}`: Email + Password login (auto-deriving role/`tenant_id`/`resellerId`), optional `Use Pre-Issued API Token` toggle, and `POST /api/v1/auth/logout` call on Sign Out.
+- **Verification:** `PHPStan L8` **`0` errors**, `Pint --test` **`PASS` (`939` files)**, PHPUnit (`ApiAuthLoginTest`, `ApiRouteAuthorizationHardeningTest`, `M2mIngestAuthTest`) **`12/12` (`168` assertions, `00:01.385`)**; mobile `tsc --noEmit` **`0` errors**, `expo export android --clear` **`PASS` (`693` modules)**, `Trivy` `mobile/package-lock.json` **`0` HIGH/CRITICAL**.
 
 
 

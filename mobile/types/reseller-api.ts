@@ -6,6 +6,35 @@
 
 export type MobileUserRole = 'subscriber' | 'reseller';
 
+export interface AuthUser {
+  id: number;
+  name: string;
+  email: string;
+  role: string | null;
+  tenant_id: number | null;
+}
+
+export interface AuthLoginRequest {
+  email: string;
+  password: string;
+  device_name?: string;
+}
+
+export interface AuthLoginResponse {
+  token: string;
+  token_type: 'Bearer';
+  user: AuthUser;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser;
+}
+
+export interface AuthLogoutResponse {
+  status: 'success';
+  message: string;
+}
+
 export interface ResellerWallet {
   wallet_id: string;
   tenant_id: number;

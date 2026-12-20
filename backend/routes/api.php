@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AgentCommissionController;
 use App\Http\Controllers\Api\V1\AgentController;
 use App\Http\Controllers\Api\V1\AiCopilotController;
 use App\Http\Controllers\Api\V1\AttendanceController;
+use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
 use App\Http\Controllers\Api\V1\BrandingController;
@@ -132,6 +133,15 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
 
         return response()->json(['status' => 'queued', 'tenant_id' => $tenantId]);
     })->middleware(['auth.token', 'throttle:auth-endpoints', 'role:SuperAdmin,TenantAdmin']);
+
+    // Token Authentication Endpoints (login rate-limited; me/logout require auth.token)
+    Route::prefix('auth')->group(function (): void {
+        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-endpoints');
+        Route::middleware(['auth.token', 'throttle:api-v1'])->group(function (): void {
+            Route::get('/me', [AuthController::class, 'me']);
+            Route::post('/logout', [AuthController::class, 'logout']);
+        });
+    });
 
     // Gemini API NOC Copilot — Authenticated + RBAC
     Route::post('/ai/diagnose', [AiCopilotController::class, 'diagnose'])->middleware(['auth.token', 'throttle:ai-endpoints', 'permission:subscribers.view']);
