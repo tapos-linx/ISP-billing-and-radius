@@ -329,13 +329,17 @@ final class MfsWebhookController extends Controller
         });
 
         if ($subscriber) {
-            // P0 Fix: Read SSHA-Password only. No Cleartext-Password fallback.
+            // P0 Fix: Read SSHA-Password only inside tenant-scoped transaction (Citus SET LOCAL).
             // RadiusSyncService.hashRadcheckPassword() ensures SSHA-Password exists.
-            $hashedPassword = (string) DB::table('radcheck')
-                ->where('subscriber_id', $subscriber->subscriber_id)
-                ->where('tenant_id', $tenantId)
-                ->where('attribute', 'SSHA-Password')
-                ->value('value');
+            $hashedPassword = DB::transaction(function () use ($subscriber, $tenantId): string {
+                PostgresTenantGuc::set($tenantId);
+
+                return (string) DB::table('radcheck')
+                    ->where('subscriber_id', $subscriber->subscriber_id)
+                    ->where('tenant_id', $tenantId)
+                    ->where('attribute', 'SSHA-Password')
+                    ->value('value');
+            });
 
             if ($hashedPassword === '') {
                 Log::error('MFS Webhook: SSHA-Password missing for subscriber; refusing fallback credential and skipping RADIUS/CoA sync.', [
@@ -355,8 +359,12 @@ final class MfsWebhookController extends Controller
                     'tenant_id' => $tenantId,
                 ]);
 
-                // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS
-                $nas = DB::table('nas')->where('tenant_id', $tenantId)->first();
+                // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS (tenant-scoped Citus SET LOCAL)
+                $nas = DB::transaction(function () use ($tenantId): ?object {
+                    PostgresTenantGuc::set($tenantId);
+
+                    return DB::table('nas')->where('tenant_id', $tenantId)->first();
+                });
                 $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
 
                 $radiusSecret = null;

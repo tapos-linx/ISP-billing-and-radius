@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Widgets;
 
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\DB;
@@ -59,14 +60,21 @@ class NocTelemetryStripWidget extends BaseWidget
             return [];
         }
 
-        // 1. Active PPPoE Sessions (tenant-scoped for non-SuperAdmin)
+        // 1. Active PPPoE Sessions (tenant-scoped via Citus SET LOCAL for non-SuperAdmin)
         $activeSessions = 0;
         try {
-            $radacctQuery = DB::table('radacct')->whereNull('acctstoptime');
-            if (! $isSuperAdmin) {
-                $radacctQuery->where('tenant_id', $tenantId);
+            if (! $isSuperAdmin && $tenantId > 0) {
+                $activeSessions = DB::transaction(function () use ($tenantId): int {
+                    PostgresTenantGuc::set($tenantId);
+
+                    return (int) DB::table('radacct')
+                        ->where('tenant_id', $tenantId)
+                        ->whereNull('acctstoptime')
+                        ->count();
+                });
+            } else {
+                $activeSessions = (int) DB::table('radacct')->whereNull('acctstoptime')->count();
             }
-            $activeSessions = (int) $radacctQuery->count();
         } catch (Throwable) {
             $activeSessions = 0;
         }

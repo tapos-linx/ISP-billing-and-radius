@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Services\SelfCare\SubscriberUsageService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -153,10 +154,19 @@ class PortalDashboardController extends Controller
             $daysRemaining = max(0, (int) now()->diffInDays($exp, false));
         }
 
-        $activeSession = DB::table('radacct')
-            ->where('username', $username)
-            ->whereNull('acctstoptime')
-            ->first();
+        $tenantId = $subscriber && isset($subscriber->tenant_id) ? (int) $subscriber->tenant_id : 0;
+        $activeSession = null;
+        if ($tenantId > 0) {
+            $activeSession = DB::transaction(function () use ($username, $tenantId): ?object {
+                PostgresTenantGuc::set($tenantId);
+
+                return DB::table('radacct')
+                    ->where('username', $username)
+                    ->where('tenant_id', $tenantId)
+                    ->whereNull('acctstoptime')
+                    ->first();
+            });
+        }
 
         $isOnline = $activeSession !== null;
         $activeIp = $activeSession && isset($activeSession->framedipaddress) ? (string) $activeSession->framedipaddress : null;

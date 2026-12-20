@@ -9,6 +9,7 @@ use App\Models\Onu;
 use App\Models\Subscriber;
 use App\Models\Ticket;
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -157,12 +158,21 @@ class Tier1AiSupportBotService
         $rxPower = $onu ? (float) $onu->rx_power_dbm : round(-21.5 - (rand(1, 40) / 10), 2);
         $distance = $onu ? (int) $onu->distance_m : 340;
 
-        // Query radacct for active session
-        $activeSession = DB::table('radacct')
-            ->where('username', $subscriber->username)
-            ->whereNull('acctstoptime')
-            ->latest('radacctid')
-            ->first();
+        // Query radacct for active session (tenant-scoped Citus SET LOCAL)
+        $subTenantId = (int) $subscriber->tenant_id;
+        $activeSession = null;
+        if ($subTenantId > 0) {
+            $activeSession = DB::transaction(function () use ($subscriber, $subTenantId): ?object {
+                PostgresTenantGuc::set($subTenantId);
+
+                return DB::table('radacct')
+                    ->where('username', $subscriber->username)
+                    ->where('tenant_id', $subTenantId)
+                    ->whereNull('acctstoptime')
+                    ->latest('radacctid')
+                    ->first();
+            });
+        }
 
         $sessionStatus = $activeSession ? 'ONLINE' : 'OFFLINE';
         $ipAddress = $activeSession ? (string) ($activeSession->framedipaddress ?? null) : '100.64.12.45';

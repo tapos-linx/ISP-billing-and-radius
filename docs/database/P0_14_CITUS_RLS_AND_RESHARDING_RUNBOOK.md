@@ -243,6 +243,114 @@ COMMIT;
 
 ---
 
+### 1.9 Wave 2 — Final `4` AAA Tables (`radcheck`, `radreply`, `radacct`, `nas`) & `freeradius_app` Role-Split Cutover Plan (`42/42/42 → 46/46/46`)
+
+> **Status (`2026-12-20`):** Laravel Category A code-prep **COMPLETE** (`Wave2RadiusRlsPrepTest`, `PHPStan L8: 0`, `Pint: PASS`, `32/32` PHPUnit `69,653` assertions `0` deprecations). Live Category B execution **NOT YET RUN** — awaiting operator approval.
+
+#### Hardened Laravel Callers (`14` Runtime Files + `NocConsoleController`)
+- **Write/Sync:** `RadiusSyncService::syncSubscriber()` (fail-closed positive `tenant_id`, `tenant_id` written on `radcheck`/`radreply` inserts, `PostgresTenantGuc::set()` inside `DB::transaction()`, tenant-scoped `Nas` lookup), `DunningStateMachine::transition()` (atomic `DB::transaction()` covering `subscribers` + `radreply` + `dunning_events` with `PostgresTenantGuc::set()`), `SubscriberController::store()` (`PostgresTenantGuc::set()` + `tenant_id` on `radcheck` insert), `ExpireOverdueSubscribersJob` (`->where('tenant_id', $this->tenantId)` on `radreply` update), `RouterOsApiService` (`DB::transaction()` + `PostgresTenantGuc::set()` + `tenant_id` on `nas` updates).
+- **Read/Telemetry:** `MfsWebhookController` (`radcheck`/`nas` reads wrapped in `DB::transaction()` + `PostgresTenantGuc::set()`), `RadiusCoaService` (`findNasByIp()` + `resolveDefaultNAS()` scoped via `PostgresTenantGuc::set()` when tenant resolved), `NocConsoleController::resources('nas')` (fixed unscoped `DB::table('nas')->get()` via `$this->tenantScope(...)`), `NocTelemetryStripWidget`, `FupManagementService`, `SubscriberUsageService`, `PortalDashboardController`, `AiCopilotController`, `CopilotToolRegistry`, `Tier1AiSupportBotService`.
+- **Global operator/admin tools (expected to run as `isp_admin` / SuperAdmin, NOT tenant `isp_app`):** `ClientsConfGenerator::render()` (global `clients.conf` across all NAS rows), `ComplianceReportingService::generateBtrcRegulatoryReport()` (national BTRC aggregate), and CLI ops commands (`BenchmarkReconnectStormCommand`, `ProbeAaaLatencyCommand`, `OnboardPhysicalHardwareCommand`, `ConfigDriftCheckCommand`).
+
+#### Exact Minimal Category B Cutover Plan (`freeradius_app` — Zero Billing/PII Access)
+1. **Sync runtime FIRST:** Fast-forward `/opt/isp-billing` to the Wave 2 prep commit, rebuild PSR-4 autoload (`composer dump-autoload --strict-psr --no-interaction`), and run `php artisan optimize:clear` inside `laravel_bss_oss`.
+2. **Pre-flight `0600` backup:**
+   ```bash
+   umask 077
+   BACKUP="/tmp/pre_wave2_aaa_rls_$(date +%Y%m%d_%H%M%S).sql"
+   docker exec citus_master pg_dump -U isp_admin -d isp_bss_oss -s > "$BACKUP"
+   chmod 600 "$BACKUP" && test -s "$BACKUP"
+   ```
+3. **Create least-privilege `freeradius_app` role + secret file (`0600`, NEVER printed):**
+   - Generate random strong password into `/opt/isp-billing/infra/secrets/freeradius_db_password.txt` (`chmod 600`, owner readable by container).
+   - Via stdin SQL (never CLI argv!), create role on `citus_master` (Citus propagates role to workers) and upsert `pg_dist_authinfo`:
+     ```sql
+     CREATE ROLE freeradius_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '<from_stdin>';
+     -- Upsert Citus worker authinfo (nodeid = 0) via stdin SQL:
+     INSERT INTO pg_dist_authinfo (nodeid, rolename, authinfo)
+     VALUES (0, 'freeradius_app', 'password=<from_stdin>')
+     ON CONFLICT (nodeid, rolename) DO UPDATE SET authinfo = EXCLUDED.authinfo;
+     ```
+   - **Exact Least-Privilege Grants (`0` access to `subscribers`, `invoices`, `payments`, `ledger_entries`, `users`, or any PII/billing tables):**
+     ```sql
+     REVOKE ALL ON SCHEMA public FROM freeradius_app;
+     GRANT USAGE ON SCHEMA public TO freeradius_app;
+     GRANT SELECT ON public.radcheck, public.radreply, public.nas,
+                     public.radgroupcheck, public.radgroupreply, public.radusergroup
+       TO freeradius_app;
+     GRANT SELECT, INSERT, UPDATE ON public.radacct, public.radpostauth TO freeradius_app;
+     GRANT USAGE, SELECT ON SEQUENCE public.radacct_radacctid_seq, public.radpostauth_id_seq
+       TO freeradius_app;
+     ```
+4. **Update FreeRADIUS credential wiring & recreate ONLY `freeradius_aaa` (`--no-deps`):**
+   - In `infra/freeradius/entrypoint.sh` (and `/opt/isp-billing/infra/freeradius/entrypoint.sh`), add the `freeradius_app` branch right after `isp_app`:
+     ```sh
+     elif [ "${DB_USERNAME}" = "freeradius_app" ] && [ -f "${SECRETS_DIR}/freeradius_db_password.txt" ]; then
+         DB_PASSWORD=$(cat "${SECRETS_DIR}/freeradius_db_password.txt" | tr -d '\r\n')
+     ```
+     *(Both `/opt/isp-billing/infra/secrets -> /run/secrets (ro)` and `/opt/isp-billing/infra/freeradius -> /tmp/custom_raddb (ro)` are already bind-mounted.)*
+   - In `/opt/isp-billing/infra/docker-compose.security-override.yml`, set `services.freeradius.environment.DB_USERNAME: freeradius_app` (never embed password in compose!).
+   - Run `docker compose ... config --quiet`, recreate ONLY `freeradius_aaa` (`--no-deps`), and verify `running | healthy`, `radiusd -CX` OK, and `rlm_sql_postgresql` connected as `freeradius_app`.
+   - Verify `freeradius_app` **is denied** `SELECT` on `public.subscribers` (`SQLSTATE 42501`) and **succeeds** on `radcheck`/`radreply`/`nas`/`radpostauth`.
+5. **Apply Dual-Policy Variant C1 `ENABLE` + `FORCE ROW LEVEL SECURITY` on ONLY the `4` AAA tables (`42/42/42 → 46/46/46`):**
+   ```sql
+   BEGIN;
+   SET LOCAL citus.multi_shard_modify_mode TO 'sequential';
+   DO $$
+   DECLARE
+     t text;
+     aaa text[] := ARRAY['radcheck', 'radreply', 'radacct', 'nas'];
+   BEGIN
+     FOREACH t IN ARRAY aaa LOOP
+       EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+       EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
+       EXECUTE format('DROP POLICY IF EXISTS tenant_rls ON public.%I', t);
+       EXECUTE format('DROP POLICY IF EXISTS freeradius_aaa_access ON public.%I', t);
+       EXECUTE format(
+         $pol$CREATE POLICY tenant_rls ON public.%I FOR ALL TO isp_app
+              USING (tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1))
+              WITH CHECK (tenant_id = COALESCE(NULLIF(current_setting('app.current_tenant_id', true), '')::integer, -1))$pol$,
+         t
+       );
+       EXECUTE format(
+         $pol$CREATE POLICY freeradius_aaa_access ON public.%I FOR ALL TO freeradius_app
+              USING (true) WITH CHECK (true)$pol$,
+         t
+       );
+     END LOOP;
+   END $$;
+   COMMIT;
+   ```
+   *(Note: `radpostauth`, `radgroupcheck`, `radgroupreply`, and `radusergroup` have no `tenant_id` column and remain free of `FORCE RLS`.)*
+6. **Live Verification Gate:**
+   - `isp_app` `ROLLBACK` proof on `radcheck`, `radreply`, `radacct`, `nas`: GUC unset → `0` rows; `SET LOCAL` t1 → only t1 (`LEAKED=0`); cross-tenant `INSERT (tenant_id=2)` → `SQLSTATE 42501`.
+   - `freeradius_app` read/write smoke: `50/50` UDP `Access-Accept` (`RADIUS_CODE=2`, `p50 < 10ms`) via pure-Python RFC 2865 probe (`scripts/performance/01_part10_lab_benchmark.sh` or equivalent, temp password file deleted on `EXIT`).
+   - `02_verify_p0_14_citus_rls_audit.sh` → **`46/46/46`** (`distributed: 13/13/13`, `local_non_citus: 27/27/27`, `reference: 6/6/6`).
+   - `01_verify_restore_drill.sh` → **`PASS` (`tables=69`, `rls_enabled=46`, `rls_forced=46`, `rls_policies=50` [42 single + 4×2 dual])**.
+   - Live HTTP smoke (`200/200/401/401/503`).
+
+#### Exact `<1s` Rollback Plan
+```sql
+BEGIN;
+SET LOCAL citus.multi_shard_modify_mode TO 'sequential';
+DO $$
+DECLARE
+  t text;
+  aaa text[] := ARRAY['radcheck', 'radreply', 'radacct', 'nas'];
+BEGIN
+  FOREACH t IN ARRAY aaa LOOP
+    EXECUTE format('DROP POLICY IF EXISTS freeradius_aaa_access ON public.%I', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_rls ON public.%I', t);
+    EXECUTE format('ALTER TABLE public.%I NO FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE public.%I DISABLE ROW LEVEL SECURITY', t);
+  END LOOP;
+END $$;
+COMMIT;
+```
+Revert `DB_USERNAME: isp_app` in `docker-compose.security-override.yml` and recreate `freeradius_aaa --no-deps` (keep `freeradius_db_password.txt` / role cleanup optional after verification).
+
+---
+
 ## 2. Verified Defense-in-Depth Currently Active (Compensating Controls)
 
 While Citus `12.1.3` blocks distributed-table `CREATE POLICY`, the following layers are implemented and verified:

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Network;
 
 use App\Models\Nas;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -61,10 +62,7 @@ class RouterOsApiService
                 ],
             ];
 
-            DB::table('nas')->where('id', $nasId)->update([
-                'last_synced_at' => now(),
-                'sync_status' => 'synced',
-            ]);
+            $this->updateNasSyncState($nasId, (int) $nas->tenant_id, 'synced');
 
             return $mockSessions;
         }
@@ -78,10 +76,7 @@ class RouterOsApiService
             ->get($url);
 
         if (! $response->successful()) {
-            DB::table('nas')->where('id', $nasId)->update([
-                'last_synced_at' => now(),
-                'sync_status' => 'error',
-            ]);
+            $this->updateNasSyncState($nasId, (int) $nas->tenant_id, 'error');
 
             throw new \RuntimeException("RouterOS API request failed: HTTP {$response->status()}");
         }
@@ -89,12 +84,28 @@ class RouterOsApiService
         /** @var array<int, array<string, mixed>> $sessions */
         $sessions = $response->json();
 
-        DB::table('nas')->where('id', $nasId)->update([
-            'last_synced_at' => now(),
-            'sync_status' => 'synced',
-        ]);
+        $this->updateNasSyncState($nasId, (int) $nas->tenant_id, 'synced');
 
         return $sessions;
+    }
+
+    private function updateNasSyncState(int $nasId, int $tenantId, string $status): void
+    {
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException("NAS {$nasId} is missing a valid positive tenant_id.");
+        }
+
+        DB::transaction(function () use ($nasId, $tenantId, $status): void {
+            PostgresTenantGuc::set($tenantId);
+
+            DB::table('nas')
+                ->where('id', $nasId)
+                ->where('tenant_id', $tenantId)
+                ->update([
+                    'last_synced_at' => now(),
+                    'sync_status' => $status,
+                ]);
+        });
     }
 
     /**

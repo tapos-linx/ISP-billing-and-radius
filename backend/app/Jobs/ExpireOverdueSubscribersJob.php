@@ -51,6 +51,7 @@ class ExpireOverdueSubscribersJob implements ShouldQueue
 
                     DB::table('radreply')
                         ->where('subscriber_id', $sub->subscriber_id)
+                        ->where('tenant_id', $this->tenantId)
                         ->where('attribute', 'Mikrotik-Rate-Limit')
                         ->update(['value' => '128k/128k']);
                 });

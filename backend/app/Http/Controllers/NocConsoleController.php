@@ -93,7 +93,7 @@ class NocConsoleController extends Controller
     {
         $data = match ($resource) {
             'subscribers' => $this->tenantScope(Subscriber::withoutGlobalScopes())->paginate(25),
-            'nas' => DB::table('nas')->get(),
+            'nas' => $this->tenantScope(DB::table('nas'))->get(),
             'tariffs' => $this->tenantScope(Tariff::withoutGlobalScopes())->get(),
             'invoices' => $this->tenantScope(Invoice::withoutGlobalScopes()->latest('created_at'))->paginate(25),
             'ledger' => $this->tenantScope(DB::table('ledger_entries')->latest('posted_at'))->paginate(25),

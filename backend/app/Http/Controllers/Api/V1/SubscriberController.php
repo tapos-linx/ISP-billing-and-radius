@@ -10,6 +10,7 @@ use App\Http\Requests\StoreSubscriberRequest;
 use App\Http\Requests\UpdateSubscriberRequest;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -92,6 +93,8 @@ class SubscriberController extends Controller
         $subId = (string) Str::uuid();
 
         $subscriber = DB::transaction(function () use ($subId, $tenantId, $data) {
+            PostgresTenantGuc::set($tenantId);
+
             $sub = Subscriber::create([
                 'subscriber_id' => $subId,
                 'tenant_id' => $tenantId,
@@ -108,6 +111,7 @@ class SubscriberController extends Controller
             DB::table('radcheck')->insert([
                 'subscriber_id' => $subId,
                 'username' => $data['username'],
+                'tenant_id' => $tenantId,
                 'attribute' => 'SSHA-Password',
                 'op' => ':=',
                 'value' => self::hashPassword($data['password']),

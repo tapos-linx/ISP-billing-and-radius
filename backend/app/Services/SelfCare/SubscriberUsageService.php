@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\SelfCare;
 
 use App\Models\Subscriber;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -44,16 +45,25 @@ class SubscriberUsageService
         $startOfMonth = $period->toDateTimeString();
         $endOfMonth = (clone $period)->endOfMonth()->toDateTimeString();
 
-        $query = DB::table('radacct')
-            ->where('username', $username)
-            ->whereBetween('acctstarttime', [$startOfMonth, $endOfMonth]);
+        $tenantId = $subscriber ? (int) $subscriber->tenant_id : 0;
+        $stats = null;
+        if ($tenantId > 0 && $username !== '') {
+            $stats = DB::transaction(function () use ($username, $tenantId, $startOfMonth, $endOfMonth): ?object {
+                PostgresTenantGuc::set($tenantId);
 
-        $stats = $query->selectRaw('
-            COALESCE(SUM(acctinputoctets), 0) as total_upload_bytes,
-            COALESCE(SUM(acctoutputoctets), 0) as total_download_bytes,
-            COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(acctstoptime, NOW()) - acctstarttime))), 0) as total_session_seconds,
-            COUNT(*) as session_count
-        ')->first();
+                return DB::table('radacct')
+                    ->where('username', $username)
+                    ->where('tenant_id', $tenantId)
+                    ->whereBetween('acctstarttime', [$startOfMonth, $endOfMonth])
+                    ->selectRaw('
+                        COALESCE(SUM(acctinputoctets), 0) as total_upload_bytes,
+                        COALESCE(SUM(acctoutputoctets), 0) as total_download_bytes,
+                        COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(acctstoptime, NOW()) - acctstarttime))), 0) as total_session_seconds,
+                        COUNT(*) as session_count
+                    ')
+                    ->first();
+            });
+        }
 
         $downloadBytes = (int) ($stats->total_download_bytes ?? 0);
         $uploadBytes = (int) ($stats->total_upload_bytes ?? 0);
