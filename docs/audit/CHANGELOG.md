@@ -6,6 +6,9 @@ Branch: `feat/enterprise-gui-completion` | Release Verdict: **`NO-GO (BLOCKED)`*
 
 ## 2026-12-20
 
+- **100% Fail-Closed Custom Filament Page Authorization (`5/5` Pages)** — Hardened `NocCommandCenter.php` (fail-closed `canAccess()`, tenant-scoped `getAlarmQuery()`/`acknowledgeAlarm()`/`bulkAcknowledge()`), `IpamDashboard.php` (fixed vulnerable `canViewAny(): true`, delegated CRUD to `IpPoolPolicy`, added tenant-scoped `getEloquentQuery()`), and `IpamDashboard/Pages/IndexPage.php` (`canAccess()`). Added auto-discovering `FilamentPageAccessTest.php`. Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`930` files)**, PHPUnit **`26/26` (`387` assertions, `00:02.529`)**.
+- **`278f1112`** — `fix(finops,security): harden BankReconciliation pages (no ?? 1), add BeftnBatchResource + Policy (49/49)`
+
 - **Part 5 P0 #9 Hardening & `BeftnBatchResource` (`49/49` Active Policies)** — Added fail-closed `canAccess()` and removed all `?? 1` / `->default(1)` `tenant_id` fallbacks in `BankReconciliationPage.php` and `ImportBankStatementPage.php` via strict `resolveTenantId()`. Added `BeftnBatchPolicy`, `BeftnBatchResource` (`Financial Accounting`, sort `4`), `BeftnBatch::tenant(): BelongsTo`, and `BankReconciliationSecurityAndBeftnTest`. Updated `PolicyCoverageTest` to **`49/49 (100%)`** and corrected stale BEFTN `[DESIGNED ONLY]` note (`DirectDebitClearingService` implements ISO 20022 XML/batching/returns; live bank SFTP/API remains external). Verified on `PHP 8.3.38`: `PHPStan L8` `0` errors, `Pint --test` **`PASS` (`929` files)**, PHPUnit **`32/32` (`387` assertions, `00:03.753`)**.
 - **Post-`c2c41581` Full Verification Gate (`PHP 8.3.38`, `/tmp/phpunit_post_c2c41581.log`)** — **`694 / 694 (100%)`**, `3,707` assertions, `0` failures, `0` errors, `0` skipped, `56` deprecations (`01:35.921`, `173.00 MB`, `EXIT=0`).
 - **`c2c41581`** — `refactor(olt,gui): retire duplicate OltDeviceResource, fix Olt::tenant(), keep 48/48 active policies`

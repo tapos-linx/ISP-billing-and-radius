@@ -86,10 +86,10 @@
 
 | Type | Class | Live Route / Mount |
 |---|---|---|
-| Page | `App\Filament\Pages\NocCommandCenter` | `GET /admin/{tenant}/noc` (`filament.admin.pages.noc`) |
-| Page | `App\Filament\BankReconciliation\BankReconciliationPage` | `GET /admin/{tenant}/bank-reconciliation-page` |
-| Page | `App\Filament\BankReconciliation\Pages\ImportBankStatementPage` | `GET /admin/{tenant}/import-bank-statement-page` |
-| Resource Folder | `App\Filament\Resources\IpamDashboard` | `GET /admin/{tenant}/ipam-dashboard/ipam-dashboards` |
+| Page | `App\Filament\Pages\NocCommandCenter` | `GET /admin/{tenant}/noc` (`filament.admin.pages.noc`) — *fail-closed `canAccess()` (`SuperAdmin`, `TenantAdmin`, `NocEngineer`)* |
+| Page | `App\Filament\BankReconciliation\BankReconciliationPage` | `GET /admin/{tenant}/bank-reconciliation-page` — *fail-closed `canAccess()` (`SuperAdmin`, `TenantAdmin`, `BillingAuditor`, `BillingClerk`), zero `?? 1`* |
+| Page | `App\Filament\BankReconciliation\Pages\ImportBankStatementPage` | `GET /admin/{tenant}/import-bank-statement-page` — *fail-closed `canAccess()`, zero `?? 1`* |
+| Resource Folder | `App\Filament\Resources\IpamDashboard` | `GET /admin/{tenant}/ipam-dashboard/ipam-dashboards` — *fail-closed `canAccess()` + `IpPoolPolicy` (`SuperAdmin`, `TenantAdmin`, `NocEngineer`)* |
 | Widget | `App\Filament\Widgets\AiCopilotDrawerWidget` | Embedded widget |
 | Widget | `App\Filament\Widgets\NocTelemetryStripWidget` | Embedded widget |
 | Auth / Dashboard | Filament Core | `GET /admin/login`, `POST /admin/logout`, `GET /admin/{tenant}` |

@@ -26,6 +26,16 @@ class IndexPage extends ListRecords
     protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
 
     /**
+     * Fail-closed access gate aligned with IpamDashboard.
+     *
+     * @param  array<string, mixed>  $parameters
+     */
+    public static function canAccess(array $parameters = []): bool
+    {
+        return IpamDashboard::canAccess();
+    }
+
+    /**
      * @var string IPv4 CIDR for subnet calculation
      */
     public string $ipv4Cidr = '10.0.0.0/24';

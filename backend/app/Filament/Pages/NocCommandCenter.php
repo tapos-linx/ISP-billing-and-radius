@@ -15,6 +15,7 @@ use App\Models\Onu;
 use App\Models\Subzone;
 use App\Models\Zone;
 use App\Services\Radius\AnycastRadiusTopologyService;
+use App\Services\Rbac\RbacService;
 use Carbon\Carbon;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Tabs;
@@ -72,6 +73,33 @@ class NocCommandCenter extends Page implements HasForms, HasTable
     public ?string $selectedRegion = null;
 
     public ?string $selectedSeverity = null;
+
+    /**
+     * Fail-closed role and tenant access gate for the NOC Command Center.
+     */
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+        if ($user === null) {
+            return false;
+        }
+
+        $rbac = app(RbacService::class);
+        $role = $rbac->normalizeRole($user->role);
+
+        if ($role === RbacService::ROLE_SUPER_ADMIN) {
+            return true;
+        }
+
+        if (! in_array($role, [
+            RbacService::ROLE_TENANT_ADMIN,
+            RbacService::ROLE_NOC_ENGINEER,
+        ], true)) {
+            return false;
+        }
+
+        return $user->tenant_id !== null;
+    }
 
     public function mount(): void
     {
@@ -426,6 +454,18 @@ class NocCommandCenter extends Page implements HasForms, HasTable
             ->whereNull('cleared_at')
             ->latest('detected_at');
 
+        $user = auth()->user();
+        if ($user === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if (app(RbacService::class)->normalizeRole($user->role) !== RbacService::ROLE_SUPER_ADMIN) {
+            if ($user->tenant_id === null) {
+                return $query->whereRaw('1 = 0');
+            }
+            $query->where('tenant_id', (int) $user->tenant_id);
+        }
+
         if ($this->selectedSeverity) {
             $query->where('severity', $this->selectedSeverity);
         }
@@ -438,6 +478,13 @@ class NocCommandCenter extends Page implements HasForms, HasTable
      */
     protected function acknowledgeAlarm(NetworkAlarm $alarm): void
     {
+        abort_unless(self::canAccess(), 403);
+
+        $user = auth()->user();
+        if ($user !== null && app(RbacService::class)->normalizeRole($user->role) !== RbacService::ROLE_SUPER_ADMIN) {
+            abort_unless($user->tenant_id !== null && (int) $user->tenant_id === (int) $alarm->tenant_id, 403);
+        }
+
         $alarm->update([
             'status' => 'acknowledged',
             'cleared_at' => now(),
@@ -457,6 +504,16 @@ class NocCommandCenter extends Page implements HasForms, HasTable
      */
     protected function bulkAcknowledge(Collection $alarms): void
     {
+        abort_unless(self::canAccess(), 403);
+
+        $user = auth()->user();
+        if ($user !== null && app(RbacService::class)->normalizeRole($user->role) !== RbacService::ROLE_SUPER_ADMIN) {
+            $tenantId = $user->tenant_id;
+            $alarms = $tenantId === null
+                ? collect()
+                : $alarms->filter(fn (NetworkAlarm $alarm): bool => (int) $alarm->tenant_id === (int) $tenantId);
+        }
+
         $count = $alarms->count();
         $alarms->each->update([
             'status' => 'acknowledged',

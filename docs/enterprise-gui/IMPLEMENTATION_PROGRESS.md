@@ -279,5 +279,11 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Added (zero DDL):** `BeftnBatchPolicy` + `BeftnBatchResource` (`Financial Accounting`, sort `4`, reusing `beftn_batches` + `DirectDebitClearingService`) + `BeftnBatch::tenant(): BelongsTo`. Supersedes stale BEFTN `[DESIGNED ONLY]` note (`DirectDebitClearingService` implements ISO 20022 XML, batching, and settlement returns; live bank SFTP/API transmission transport remains external `[BLOCKED]`/`[MOCKED]`).
 - **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`929` files)**; PHPUnit (`BankReconciliationSecurityAndBeftnTest`, `BankReconciliationTest`, `HaAndBankingTest`, `PolicyCoverageTest` `49/49`, `GuiRoutesAndFinancialPoliciesTest`) **`32/32` (`387` assertions, `00:03.753`, `64.50 MB`)**.
 
+### 100% Custom Filament Page Access Control (`2026-12-20`, `5/5` Pages)
+- **Hardened:** `NocCommandCenter.php` (fail-closed `canAccess()`, tenant-scoped `getAlarmQuery()` / `acknowledgeAlarm()` / `bulkAcknowledge()`), `IpamDashboard.php` (replaced hardcoded `canViewAny(): true` with fail-closed `canAccess()`, delegated CRUD to `IpPoolPolicy`, added tenant-scoped `getEloquentQuery()`), and `IpamDashboard/Pages/IndexPage.php` (`canAccess(array $parameters = []): bool`).
+- **Auto-discovery guard:** Added `FilamentPageAccessTest.php` auto-discovering all custom Filament pages under `app/Filament/` and asserting every one overrides `canAccess()` and fails closed for guests, unauthorized roles, and null-tenant users.
+- **Verification (`PHP 8.3.38`, `infra-laravel_app:latest`):** `PHPStan L8` `0` errors; `Pint --test` **`PASS` (`930` files)**; PHPUnit (`FilamentPageAccessTest`, `PolicyCoverageTest` `49/49`, `BankReconciliationSecurityAndBeftnTest`, `GuiRoutesAndFinancialPoliciesTest`, `FiberPrismNocAndPortalTest`) **`26/26` (`387` assertions, `00:02.529`, `60.50 MB`)**.
+
+
 
 
