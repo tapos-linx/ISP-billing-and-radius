@@ -65,6 +65,12 @@ jobs:
           find scripts stage1 -name '*.sh' -exec bash -n {} +
 
       - name: Validate Docker Compose Configurations
+        env:
+          REPLICATION_PASSWORD: ci-validation-only-not-a-secret
+          REDIS_PASSWORD: ci-validation-only-not-a-secret
+          GRAFANA_ADMIN_PASSWORD: ci-validation-only-not-a-secret
+          DB_PASSWORD: ci-validation-only-not-a-secret
+          RABBITMQ_PASSWORD: ci-validation-only-not-a-secret
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f infra/docker-compose.yml config --quiet

@@ -20,8 +20,6 @@ services:
       - "${CHR_API_HOST:-127.0.0.1}:${ROUTEROS_API_PORT:-8728}:8728"
       - "${CHR_API_TLS_HOST:-127.0.0.1}:${ROUTEROS_API_TLS_PORT:-8729}:8729"
       - "${ROUTEROS_REST_PORT:-127.0.0.1}:8082:8082"
-      # Bridge port for PPPoE clients
-      - "172.20.0.10:172.20.30.10"
     environment:
       CHR_PASSWORD: ${ROUTEROS_API_PASS:-adminpassword}
       CHR_LICENSE_LEVEL: 4
