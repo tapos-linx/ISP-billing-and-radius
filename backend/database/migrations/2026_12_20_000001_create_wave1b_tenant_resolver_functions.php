@@ -59,7 +59,7 @@ BEGIN
     SELECT s.tenant_id
       INTO v_tenant_id
       FROM public.subscribers AS s
-     WHERE s.subscriber_id = p_subscriber_id
+     WHERE s.subscriber_id::uuid = p_subscriber_id
      LIMIT 1;
 
     RETURN v_tenant_id;
@@ -80,7 +80,7 @@ BEGIN
       INTO v_tenant_id
       FROM public.invoices AS i
      WHERE i.invoice_id = p_invoice_id
-       AND i.subscriber_id = p_subscriber_id
+       AND i.subscriber_id::uuid = p_subscriber_id
      LIMIT 1;
 
     RETURN v_tenant_id;
