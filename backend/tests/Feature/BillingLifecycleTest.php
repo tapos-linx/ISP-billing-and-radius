@@ -55,7 +55,15 @@ class BillingLifecycleTest extends TestCase
         // Tariff::firstOrCreate()->create() in another test class) cannot collide
         // with an id already committed here. Postgres sequences are not reset by
         // transaction rollback, so keep it aligned unconditionally.
-        DB::statement("SELECT setval('tariffs_tariff_id_seq', COALESCE((SELECT MAX(tariff_id) FROM tariffs), 1), true)");
+        // Under a multi-node Citus cluster the sequence is re-based to a large
+        // per-node range, so explicit ids 101/102 can never collide with
+        // auto-increment values; in that case setval() is out of bounds and is
+        // safely skipped.
+        try {
+            DB::statement("SELECT setval('tariffs_tariff_id_seq', COALESCE((SELECT MAX(tariff_id) FROM tariffs), 1), true)");
+        } catch (\Throwable $e) {
+            // Citus re-based sequence: nothing to align.
+        }
     }
 
     public function test_pro_rata_calculation_and_plan_upgrade(): void

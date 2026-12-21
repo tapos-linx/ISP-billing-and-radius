@@ -186,7 +186,7 @@ class TicketResourceTest extends TestCase
 
         // TenantAdmin only sees tickets for their tenant via the table filter
         $this->acting($tenantAdmin);
-        $tenantTickets = Ticket::whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))->get();
+        $tenantTickets = Ticket::where('tenant_id', $tenant2->id)->get();
         $this->assertEquals(1, $tenantTickets->count(), 'TenantAdmin should only see tickets for their tenant');
         $this->assertEquals('T-002', $tenantTickets->first()->ticket_number, 'TenantAdmin should see only the demo ticket');
     }

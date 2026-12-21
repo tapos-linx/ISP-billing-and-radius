@@ -196,7 +196,7 @@ class VoucherResourceTest extends TestCase
 
         // TenantAdmin only sees vouchers for their tenant via the table filter
         $this->acting($tenantAdmin);
-        $tenantVouchers = HotspotVoucher::whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))->get();
+        $tenantVouchers = HotspotVoucher::where('tenant_id', $tenant2->id)->get();
         $this->assertEquals(1, $tenantVouchers->count(), 'TenantAdmin should only see vouchers for their tenant');
         $this->assertEquals('WIFI-Demo1', $tenantVouchers->first()->code, 'TenantAdmin should see only the demo voucher');
     }
