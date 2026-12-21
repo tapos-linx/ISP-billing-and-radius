@@ -256,22 +256,6 @@ jobs:
             SELECT * FROM citus_add_node('citus_worker_2', 5432);
           " || echo "Workers may already be added"
 
-      - name: Run Citus Migrations (000003, 000004)
-        working-directory: backend
-        env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: isp_bss_oss
-          DB_USERNAME: isp_admin
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
-          REDIS_HOST: 127.0.0.1
-          REDIS_PORT: 6379
-          REDIS_PASSWORD: ""
-        run: |
-          php artisan migrate --path=database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php --force
-          php artisan migrate --path=database/migrations/2026_12_09_000004_composite_tenant_primary_keys.php --force
-
       - name: Run All Laravel Migrations
         working-directory: backend
         env:
@@ -363,12 +347,12 @@ jobs:
       - name: Generate Local Docker Secrets
         run: |
           mkdir -p secrets
-          echo "${{ secrets.DB_PASSWORD }}" > secrets/db_password.txt
-          echo "${{ secrets.REDIS_PASSWORD }}" > secrets/redis_password.txt
-          echo "${{ secrets.RADIUS_SECRET }}" > secrets/radius_secret.txt
-          echo "${{ secrets.BKASH_SECRET }}" > secrets/bkash_secret.txt
-          echo "${{ secrets.NAGAD_SECRET }}" > secrets/nagad_secret.txt
-          echo "${{ secrets.SSLCOMMERZ_SECRET }}" > secrets/sslcommerz_secret.txt
+          echo "${{ secrets.DB_PASSWORD || 'ci_test_password' }}" > secrets/db_password.txt
+          echo "${{ secrets.REDIS_PASSWORD || '' }}" > secrets/redis_password.txt
+          echo "${{ secrets.RADIUS_SECRET || 'ci_test_radius_secret_2026_not_for_prod' }}" > secrets/radius_secret.txt
+          echo "${{ secrets.BKASH_SECRET || 'ci_test_bkash_secret_2026_not_for_prod' }}" > secrets/bkash_secret.txt
+          echo "${{ secrets.NAGAD_SECRET || 'ci_test_nagad_secret_2026_not_for_prod' }}" > secrets/nagad_secret.txt
+          echo "${{ secrets.SSLCOMMERZ_SECRET || 'ci_test_sslcommerz_secret_2026_not_for_prod' }}" > secrets/sslcommerz_secret.txt
 
       - name: Spin Up Docker Compose Infrastructure (Authoritative)
         run: |
