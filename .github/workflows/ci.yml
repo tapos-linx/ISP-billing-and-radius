@@ -286,6 +286,44 @@ jobs:
           psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "BEGIN; SET LOCAL citus.multi_shard_modify_mode = 'sequential'; DO \$\$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP EXECUTE format('ALTER TABLE %I OWNER TO isp_test', r.tablename); END LOOP; FOR r IN SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public' LOOP EXECUTE format('ALTER SEQUENCE %I OWNER TO isp_test', r.sequence_name); END LOOP; END \$\$; COMMIT;"
           psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$\$ DECLARE r record; BEGIN FOR r IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO isp_test', r.oid::regprocedure); END LOOP; END \$\$;"
 
+      # Reset sequences on all Citus nodes (coordinator + workers). The Laravel migration
+      # resets coordinator sequences after seeding, but Citus reference tables create
+      # per-shard sequences on every worker node that are NOT reset by the migration.
+      # Without this, tests running as isp_test hit duplicate key violations on worker
+      # shards when inserting into reference tables (tenants, tariffs, etc.).
+      - name: Reset Citus sequences on all nodes
+        env:
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
+        run: |
+          cat > /tmp/reset_sequences.sql << 'SQLEOF'
+          SELECT run_command_on_all_nodes($cmd$
+          DO $$
+          DECLARE
+              r record;
+          BEGIN
+              FOR r IN
+                  SELECT s.relname AS seq_name,
+                         c.relname AS table_name,
+                         a.attname AS column_name,
+                         COALESCE(seq.start_value, 1) AS seq_start
+                  FROM pg_class s
+                  JOIN pg_depend d ON d.objid = s.oid AND d.deptype = 'a'
+                  JOIN pg_class c ON c.oid = d.refobjid
+                  JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+                  JOIN pg_namespace n ON n.oid = s.relnamespace
+                  LEFT JOIN pg_sequences seq ON seq.schemaname = 'public' AND seq.sequencename = s.relname
+                  WHERE n.nspname = 'public'
+                    AND s.relkind = 'S'
+              LOOP
+                  EXECUTE format('SELECT setval(%L, GREATEST(COALESCE((SELECT max(%I) FROM %I.%I), 0), %L)::bigint, true)',
+                                 r.seq_name, r.column_name, 'public', r.table_name, r.seq_start);
+              END LOOP;
+          END
+          $$;
+          $cmd$);
+          SQLEOF
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -f /tmp/reset_sequences.sql
+
       - name: Run PHPUnit Test Suite
         working-directory: backend
         env:
@@ -298,6 +336,8 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""
+          CLICKHOUSE_HOST: 127.0.0.1
+          CLICKHOUSE_PORT: 8123
         run: php -d memory_limit=1G vendor/bin/phpunit --testdox --coverage-clover=coverage.xml
 
       - name: Upload PHPUnit Test Evidence
