@@ -20,6 +20,7 @@ use App\Services\Rbac\RbacService;
 use App\Services\Sms\MockSmsDriver;
 use App\Services\Sms\SmsDeliveryService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -223,6 +224,16 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             'created_at' => Carbon::now(),
         ]);
 
+        // Seed a valid RADIUS credential so the fail-closed Stripe settlement sync can proceed.
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => 'stripe_sub_'.time(),
+            'attribute' => 'Cleartext-Password',
+            'op' => ':=',
+            'value' => 'StripePass@2026',
+            'tenant_id' => 1,
+        ]);
+
         Invoice::withoutGlobalScopes()->create([
             'invoice_id' => $invId,
             'tenant_id' => 1,
@@ -294,6 +305,16 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             'auto_pay_enabled' => true,
             'expires_at' => Carbon::now()->subHour(),
             'created_at' => Carbon::now(),
+        ]);
+
+        // Seed a valid RADIUS credential so the fail-closed Auto-Pay sync can proceed.
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => 'autopay_sub_'.time(),
+            'attribute' => 'Cleartext-Password',
+            'op' => ':=',
+            'value' => 'AutopayPass@2026',
+            'tenant_id' => 1,
         ]);
 
         $invoice = Invoice::withoutGlobalScopes()->create([

@@ -69,13 +69,16 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
             'created_at' => now()->subMonths(1),
         ]);
 
-        // 2. Seed radcheck with cleartext password
+        // 2. Seed radcheck with a tenant-scoped SSHA-Password so the MFS webhook's
+        // fail-closed SSHA-Password lookup succeeds and the subscriber is restored
+        // to the active pool after settlement (never store plaintext).
         DB::table('radcheck')->insert([
             'subscriber_id' => $this->subscriberId,
             'username' => $this->username,
-            'attribute' => 'Cleartext-Password',
+            'attribute' => 'SSHA-Password',
             'op' => ':=',
-            'value' => 'E2ePass@2026',
+            'value' => '{SSHA}'.base64_encode(sha1('E2ePass@2026', true)),
+            'tenant_id' => 1,
         ]);
 
         // 3. Seed radreply in walled_garden_pool with restricted rate-limit

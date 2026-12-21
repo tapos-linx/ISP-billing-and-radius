@@ -469,3 +469,14 @@ Hardened `infra/monitoring/docker-compose.monitoring.yml` (`:?` fail-closed secr
 - **Restore drill (`scripts/backup/01_verify_restore_drill.sh`):** **`PASS` (`tables=69, rls_policies=50, rls_enabled=46, rls_forced=46, elapsed=4s, EXIT=0`)**.
 - **Live HTTP smoke:** `/up -> 200`, `/admin/login -> 200`, `/api/v1/cpe/alarms/active -> 401`, `/api/v1/field-mobile/sync-offline -> 401`, `/api/v1/ipdr/ingest -> 503`.
 - **Part 19 Verdict:** **Isolated Demo / Staging: `GO`** | **Production: `CONDITIONAL GO`** (`0` internal software/security/DB P0 blockers; remaining external items: live OLT hardware `GUI-07`, live bank BEFTN SFTP/API `GUI-09`/`CORE-11`, live mobile device E2E `GUI-10`, and provisioning `M2M_INGEST_SECRET` before live M2M telemetry).
+
+## Legacy Test Fixture Remediation — Full-Suite Verification (`2026-12-21`)
+
+- **Fixed 5 legacy test fixtures** caught by `/tmp/phpunit_final_141d659d.log` (4 errors, 5 failures, 2 risky → target `759/759 OK`):
+  - `backend/tests/Feature/Radius/RadcheckPasswordHashingTest.php` (2 errors) + `backend/tests/Feature/Radius/SubscriberRadiusSyncTest.php` (2 errors + 2 risky): pass a valid positive `tenant_id` in `RadiusSyncService::syncSubscriber()` payloads; clean `tearDown` with no leaked error/exception handlers (risky eliminated).
+  - `backend/tests/Feature/BillingLifecycleTest.php` (2 failures), `backend/tests/Feature/CommunicationsAndCardPaymentsTest.php` (2 failures), `backend/tests/Feature/EndToEndMfsSettlementAndRadiusCoaTest.php` (1 failure): seed valid `radcheck` password rows (`Cleartext-Password`/`SSHA-Password`, tenant-scoped) for test subscribers so fail-closed RADIUS credential checks pass; no fallback re-added in `backend/app/`.
+- **Verification (PHP 8.3.38, `infra-laravel_app:latest`, `PGOPTIONS="-c lock_timeout=5s"`, `--display-deprecations`):**
+  - Targeted PHPUnit on the 5 files: **`OK (17 tests, 124 assertions)`**
+  - PHPStan Level 8: **`[OK] No errors`**
+  - Laravel Pint (`--test`): **`PASS`**
+  - Full PHPUnit Suite: **`[PASS]` `759 / 759 (100%)`, `74,064` assertions, `0` failures, `0` errors, `0` risky, `0` deprecations (`01:51.314`, `193.00 MB`, `EXIT=0`)** — Log: `/tmp/phpunit_post_legacy_fixtures.log`

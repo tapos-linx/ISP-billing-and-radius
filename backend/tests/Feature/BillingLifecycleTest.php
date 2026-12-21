@@ -67,6 +67,16 @@ class BillingLifecycleTest extends TestCase
             'created_at' => Carbon::now(),
         ]);
 
+        // Seed a valid RADIUS credential so the fail-closed plan-change sync can proceed.
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => $username,
+            'attribute' => 'Cleartext-Password',
+            'op' => ':=',
+            'value' => 'SubPass@2026',
+            'tenant_id' => 1,
+        ]);
+
         // 1. Calculate
         $calcResponse = $this->postJson('/api/v1/billing/plan-change/calculate', [
             'subscriber_id' => $subId,
@@ -177,6 +187,16 @@ class BillingLifecycleTest extends TestCase
             'status' => 'active',
             'expires_at' => Carbon::now()->addDays(20),
             'created_at' => Carbon::now(),
+        ]);
+
+        // Seed a valid RADIUS credential so the fail-closed vacation-mode sync can proceed.
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => $username,
+            'attribute' => 'Cleartext-Password',
+            'op' => ':=',
+            'value' => 'SubPass@2026',
+            'tenant_id' => 1,
         ]);
 
         $response = $this->postJson("/api/v1/billing/subscribers/{$subId}/vacation-mode", [
