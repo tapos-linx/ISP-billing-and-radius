@@ -246,7 +246,7 @@ jobs:
 
       - name: Initialize Citus Cluster (Add Workers)
         env:
-          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         run: |
           # Wait a bit more for workers to be ready
           sleep 10
@@ -264,7 +264,7 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""

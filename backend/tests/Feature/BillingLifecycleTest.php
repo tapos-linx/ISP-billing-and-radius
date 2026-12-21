@@ -49,6 +49,13 @@ class BillingLifecycleTest extends TestCase
                 'validity_days' => 30,
             ]);
         }
+
+        // Raw explicit-id inserts above bypass the tariffs_tariff_id_seq sequence.
+        // Advance it to MAX(tariff_id) so a later auto-increment insert (e.g. a
+        // Tariff::firstOrCreate()->create() in another test class) cannot collide
+        // with an id already committed here. Postgres sequences are not reset by
+        // transaction rollback, so keep it aligned unconditionally.
+        DB::statement("SELECT setval('tariffs_tariff_id_seq', COALESCE((SELECT MAX(tariff_id) FROM tariffs), 1), true)");
     }
 
     public function test_pro_rata_calculation_and_plan_upgrade(): void

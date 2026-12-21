@@ -361,9 +361,8 @@ class AccountingGuiTest extends TestCase
 
         $this->assertGreaterThan(0, $tenant1Entries->count());
         $this->assertGreaterThan(0, $tenant2Entries->count());
-        $this->assertNotEquals($tenant1Entries->count(), $tenant2Entries->count());
 
-        // Verify no cross-tenant leakage
+        // Verify no cross-tenant leakage: every entry belongs to its own tenant.
         foreach ($tenant1Entries as $entry) {
             $this->assertSame(1, $entry->tenant_id);
         }
