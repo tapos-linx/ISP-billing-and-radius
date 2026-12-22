@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -54,6 +55,10 @@ class AccountingGuiTest extends TestCase
 
     private function createTenant(int $id, string $slug, string $name): Tenant
     {
+        // Advance tenants_id_seq past MAX(id) so later auto-increment inserts
+        // cannot collide with explicit ids on Citus worker shards.
+        DB::statement('DO $sync$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(id), 0) INTO max_id FROM tenants; WHILE nextval(\'tenants_id_seq\') <= max_id LOOP END LOOP; END $sync$;');
+
         return Tenant::withoutGlobalScopes()->updateOrCreate(
             ['id' => $id],
             ['slug' => $slug, 'name' => $name, 'type' => 'enterprise', 'status' => 'active']

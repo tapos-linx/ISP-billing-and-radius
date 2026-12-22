@@ -323,6 +323,7 @@ jobs:
           $cmd$);
           SQLEOF
           psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -f /tmp/reset_sequences.sql
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$sync\$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(id), 0) INTO max_id FROM tenants; WHILE nextval('tenants_id_seq') <= max_id LOOP END LOOP; END \$sync\$; DO \$sync\$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(tariff_id), 0) INTO max_id FROM tariffs; WHILE nextval('tariffs_tariff_id_seq') <= max_id LOOP END LOOP; END \$sync\$;"
 
       - name: Run PHPUnit Test Suite
         working-directory: backend

@@ -59,11 +59,7 @@ class BillingLifecycleTest extends TestCase
         // per-node range, so explicit ids 101/102 can never collide with
         // auto-increment values; in that case setval() is out of bounds and is
         // safely skipped.
-        try {
-            DB::statement("SELECT setval('tariffs_tariff_id_seq', COALESCE((SELECT MAX(tariff_id) FROM tariffs), 1), true)");
-        } catch (\Throwable $e) {
-            // Citus re-based sequence: nothing to align.
-        }
+        DB::statement('DO $sync$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(tariff_id), 0) INTO max_id FROM tariffs; WHILE nextval(\'tariffs_tariff_id_seq\') <= max_id LOOP END LOOP; END $sync$;');
     }
 
     public function test_pro_rata_calculation_and_plan_upgrade(): void
