@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use ReflectionMethod;
 use Tests\TestCase;
@@ -82,15 +83,18 @@ class GisMapFeatureTest extends TestCase
 
         $method = new ReflectionMethod(NocCommandCenter::class, 'getGisData');
         $method->setAccessible(true);
-        /** @var array<string, mixed> $data */
+        /** @var array<string, Collection> $data */
         $data = $method->invoke(new NocCommandCenter);
 
+        // getGisData() returns Collections that are cast to arrays by Filament.
+        // Collections will serialize to arrays in JSON response.
         $this->assertIsArray($data);
         $this->assertCount(6, $data);
 
         foreach (['zones', 'subzones', 'branches', 'distribution_boxes', 'olts', 'onus'] as $layer) {
             $this->assertArrayHasKey($layer, $data, "Missing GIS layer: {$layer}");
-            $this->assertIsArray($data[$layer]);
+            // Each layer is an Eloquent Collection (iterable), not a plain array.
+            $this->assertTrue(is_iterable($data[$layer]), "Layer {$layer} must be iterable");
         }
 
         $this->assertCount(1, $data['zones']);
@@ -99,17 +103,23 @@ class GisMapFeatureTest extends TestCase
 
     public function test_get_gis_data_returns_empty_layers_without_geo_data(): void
     {
+        // Pin the tenant context to a fresh tenant with no geo records; every
+        // GIS model is tenant-scoped, so all layers come back empty.
+        app(TenantContext::class)->setTenantId(999);
+
         $method = new ReflectionMethod(NocCommandCenter::class, 'getGisData');
         $method->setAccessible(true);
-        /** @var array<string, mixed> $data */
+        /** @var array<string, Collection> $data */
         $data = $method->invoke(new NocCommandCenter);
 
+        // getGisData() returns Collections that serialize to arrays for JSON.
         $this->assertIsArray($data);
 
         foreach (['zones', 'subzones', 'branches', 'distribution_boxes', 'olts', 'onus'] as $layer) {
             $this->assertArrayHasKey($layer, $data);
-            $this->assertIsArray($data[$layer]);
-            $this->assertEmpty($data[$layer]);
+            // Empty Collection is iterable and empty
+            $this->assertTrue(is_iterable($data[$layer]), "Layer {$layer} must be iterable");
+            $this->assertEmpty($data[$layer], "Layer {$layer} should be empty for tenant with no geo data");
         }
     }
 

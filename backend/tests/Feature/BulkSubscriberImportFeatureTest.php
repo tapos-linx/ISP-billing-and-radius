@@ -103,8 +103,8 @@ class BulkSubscriberImportFeatureTest extends TestCase
 
     public function test_import_denies_cross_tenant_access_and_scopes_index(): void
     {
-        ImportBatch::withoutGlobalScopes()->create([
-            'batch_id' => 'import_'.strtoupper(Str::random(12)),
+        $tenant1Batch = ImportBatch::withoutGlobalScopes()->create([
+            'batch_id' => 'import_tenant1_batch',
             'tenant_id' => 1,
             'file_name' => 'tenants.csv',
             'file_path' => 'subscriber-imports/tenants.csv',
@@ -113,7 +113,7 @@ class BulkSubscriberImportFeatureTest extends TestCase
         ]);
 
         ImportBatch::withoutGlobalScopes()->create([
-            'batch_id' => 'import_'.strtoupper(Str::random(12)),
+            'batch_id' => 'import_tenant2_batch',
             'tenant_id' => 2,
             'file_name' => 'tenants_t2.csv',
             'file_path' => 'subscriber-imports/tenants_t2.csv',
@@ -124,8 +124,8 @@ class BulkSubscriberImportFeatureTest extends TestCase
         $tenant1Headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
         $tenant2Headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 2);
 
-        // Tenant 2 cannot fetch tenant 1's batch.
-        $this->getJson('/api/v1/subscribers/import/import_tenant1_missing', $tenant2Headers)
+        // Tenant 2 cannot fetch tenant 1's batch (404 = not found in tenant 2's scope).
+        $this->getJson('/api/v1/subscribers/import/import_tenant1_batch', $tenant2Headers)
             ->assertStatus(404);
 
         // Tenant 1's index lists only tenant 1 batches.
