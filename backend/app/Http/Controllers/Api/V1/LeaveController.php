@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Employee;
 use App\Models\Leave;
 use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +56,13 @@ class LeaveController extends Controller
             'approved_by' => 'nullable|exists:users,id',
             'reason' => 'nullable|string|max:512',
         ]);
+
+        if (Employee::where('employee_id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
         $leave = Leave::create($validated);
 

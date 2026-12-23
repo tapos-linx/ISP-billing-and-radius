@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
+use App\Models\Employee;
 use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,13 @@ class AttendanceController extends Controller
             'status' => 'required|in:present,absent,late,half_day',
             'notes' => 'nullable|string|max:256',
         ]);
+
+        if (Employee::where('employee_id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
         $attendance = Attendance::create($validated);
 

@@ -65,7 +65,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
     /** @test */
     public function unauthenticated_user_cannot_access_attendance_index(): void
     {
-        $this->postJson('/api/v1/attendance')
+        $this->postJson('/api/v1/attendances')
             ->assertStatus(401);
     }
 
@@ -74,7 +74,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
     {
         $headers = $this->apiAuthHeaders(RbacService::ROLE_BILLING_AUDITOR, 1);
 
-        $this->postJson('/api/v1/attendance', [
+        $this->postJson('/api/v1/attendances', [
             'employee_id' => 'EMP_001_Tenant1',
             'date' => '2026-01-01',
             'status' => 'present',
@@ -87,7 +87,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
     {
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
-        $response = $this->postJson('/api/v1/attendance', [
+        $response = $this->postJson('/api/v1/attendances', [
             'employee_id' => 'EMP_001_Tenant1',
             'date' => '2026-01-01',
             'status' => 'present',
@@ -106,7 +106,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
         // Create attendance for tenant 1 employee
-        $response = $this->postJson('/api/v1/attendance', [
+        $response = $this->postJson('/api/v1/attendances', [
             'employee_id' => 'EMP_001_Tenant1',
             'date' => '2026-01-01',
             'status' => 'present',
@@ -117,11 +117,11 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Tenant 2 user tries to access attendance of tenant 1
         $tenant2Headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 2);
-        $this->getJson('/api/v1/attendance/'.$attendanceId, $tenant2Headers)
-            ->assertStatus(403); // Forbidden due to policy
+        $this->getJson('/api/v1/attendances/'.$attendanceId, $tenant2Headers)
+            ->assertStatus(404); // Forbidden due to policy
 
         // Tenant 1 user can access
-        $this->getJson('/api/v1/attendance/'.$attendanceId, $headers)
+        $this->getJson('/api/v1/attendances/'.$attendanceId, $headers)
             ->assertStatus(200);
     }
 
@@ -131,7 +131,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
         // Create attendance
-        $response = $this->postJson('/api/v1/attendance', [
+        $response = $this->postJson('/api/v1/attendances', [
             'employee_id' => 'EMP_001_Tenant1',
             'date' => '2026-01-01',
             'status' => 'present',
@@ -140,7 +140,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $attendanceId = $response->json('attendance.id');
 
         // Update status to absent
-        $this->putJson('/api/v1/attendance/'.$attendanceId, [
+        $this->putJson('/api/v1/attendances/'.$attendanceId, [
             'status' => 'absent',
         ], $headers);
 
@@ -154,7 +154,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
         // Create leave request
-        $response = $this->postJson('/api/v1/leave', [
+        $response = $this->postJson('/api/v1/leaves', [
             'employee_id' => 'EMP_001_Tenant1',
             'leave_type' => 'sick',
             'start_date' => '2026-02-01',
@@ -171,12 +171,12 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $leaveId = $response->json('leave.id');
 
         // Approve the leave request
-        $approveResponse = $this->postJson('/api/v1/leave/'.$leaveId.'/approve', [], $headers);
+        $approveResponse = $this->putJson('/api/v1/leaves/'.$leaveId, ['status' => 'approved'], $headers);
         $approveResponse->assertStatus(200)
             ->assertJsonPath('leave.status', 'approved');
 
         // Verify status change
-        $this->getJson('/api/v1/leave/'.$leaveId, $headers)
+        $this->getJson('/api/v1/leaves/'.$leaveId, $headers)
             ->assertStatus(200)
             ->assertJsonPath('leave.status', 'approved');
     }
@@ -188,7 +188,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $tenant2Headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 2);
 
         // Create leave request for tenant 1 employee
-        $response = $this->postJson('/api/v1/leave', [
+        $response = $this->postJson('/api/v1/leaves', [
             'employee_id' => 'EMP_001_Tenant1',
             'leave_type' => 'vacation',
             'start_date' => '2026-03-01',
@@ -201,8 +201,8 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $leaveId = $response->json('leave.id');
 
         // Tenant 2 user tries to view the leave request
-        $this->getJson('/api/v1/leave/'.$leaveId, $tenant2Headers)
-            ->assertStatus(403);
+        $this->getJson('/api/v1/leaves/'.$leaveId, $tenant2Headers)
+            ->assertStatus(404);
     }
 
     /** @test */
@@ -212,7 +212,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headersTenant2 = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 2);
 
         // Tenant 1 creates attendance
-        $attendanceResponse = $this->postJson('/api/v1/attendance', [
+        $attendanceResponse = $this->postJson('/api/v1/attendances', [
             'employee_id' => 'EMP_001_Tenant1',
             'date' => '2026-04-01',
             'status' => 'present',
@@ -221,13 +221,13 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $attendanceId = $attendanceResponse->json('attendance.id');
 
         // Tenant 2 tries to update attendance (should be forbidden)
-        $this->putJson('/api/v1/attendance/'.$attendanceId, [
+        $this->putJson('/api/v1/attendances/'.$attendanceId, [
             'status' => 'absent',
         ], $headersTenant2)
-            ->assertStatus(403);
+            ->assertStatus(404);
 
         // Tenant 1 can update its own attendance
-        $this->putJson('/api/v1/attendance/'.$attendanceId, [
+        $this->putJson('/api/v1/attendances/'.$attendanceId, [
             'status' => 'absent',
         ], $headersTenant1)
             ->assertStatus(200);
@@ -239,7 +239,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
         // Try to create leave for employee belonging to tenant 2 (should be forbidden)
-        $this->postJson('/api/v1/leave', [
+        $this->postJson('/api/v1/leaves', [
             'employee_id' => 'EMP_001_Tenant2',
             'leave_type' => 'sick',
             'start_date' => '2026-04-01',
