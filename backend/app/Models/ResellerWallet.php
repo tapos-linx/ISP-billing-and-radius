@@ -9,6 +9,7 @@ use App\Models\Scopes\TenantScope;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -40,6 +41,9 @@ class ResellerWallet extends Model
         'commission_rate_pct',
         'status',
         'updated_at',
+        'parent_wallet_id',
+        'hierarchy_depth',
+        'override_commission_pct',
     ];
 
     protected function casts(): array
@@ -51,6 +55,8 @@ class ResellerWallet extends Model
             'credit_limit_bdt' => 'float',
             'commission_rate_pct' => 'float',
             'updated_at' => 'datetime',
+            'hierarchy_depth' => 'integer',
+            'override_commission_pct' => 'float',
         ];
     }
 
@@ -62,5 +68,51 @@ class ResellerWallet extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(ResellerTransaction::class, 'wallet_id', 'wallet_id');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_wallet_id', 'wallet_id');
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_wallet_id', 'wallet_id');
+    }
+
+    /**
+     * Return ordered ancestor ResellerWallet instances.
+     *
+     * Walks up the parent chain starting from the direct parent, stopping
+     * immediately on:
+     *   - a null parent,
+     *   - a cycle (visited wallet_id set),
+     *   - reaching $maxDepth levels.
+     *
+     * @param  int  $maxDepth  Maximum depth to traverse (default 5)
+     * @return array Ordered list of ResellerWallet instances (direct parent first)
+     */
+    public function ancestors(int $maxDepth = 5): array
+    {
+        $ancestors = [];
+        $visited = [$this->wallet_id => true];
+        $current = $this;
+        $depth = 0;
+
+        while ($depth < $maxDepth) {
+            $parent = $current->parent()->first();
+
+            if (! $parent || isset($visited[$parent->wallet_id])) {
+                break;
+            }
+
+            $visited[$parent->wallet_id] = true;
+            $ancestors[] = $parent;
+
+            $current = $parent;
+            $depth++;
+        }
+
+        return $ancestors;
     }
 }
