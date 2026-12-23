@@ -123,4 +123,61 @@ class ResellerWalletService
             ->limit($limit)
             ->get();
     }
+
+    /**
+     * Calculate commission cascade from a wallet up through its parent hierarchy.
+     *
+     * Starts from the given wallet and walks up the ancestor chain using
+     * $wallet->ancestors($maxDepth). For each tier, uses
+     * override_commission_pct if set (non-null), otherwise falls back to
+     * commission_rate_pct. Computes commission as
+     * round($grossAmountBdt * ($rate / 100), 2).
+     *
+     * @param  float  $grossAmountBdt  Gross amount before commission
+     * @param  int  $maxDepth  Maximum ancestor depth to traverse (default 5)
+     * @return array List of associative arrays with keys:
+     *               wallet_id, reseller_id, depth, rate_pct, commission_bdt
+     *
+     * @throws \InvalidArgumentException If $grossAmountBdt < 0
+     */
+    public function calculateCommissionCascade(ResellerWallet $wallet, float $grossAmountBdt, int $maxDepth = 5): array
+    {
+        if ($grossAmountBdt < 0) {
+            throw new \InvalidArgumentException('Gross amount must not be negative');
+        }
+
+        $cascade = [];
+        $visited = [];
+        $current = $wallet;
+        $depth = 0;
+
+        foreach ($current->ancestors($maxDepth) as $ancestor) {
+            $parentId = $ancestor->wallet_id;
+
+            // Cycle protection: stop if we've already processed this wallet
+            if (isset($visited[$parentId])) {
+                break;
+            }
+
+            $visited[$parentId] = true;
+
+            // Use override_commission_pct if set, otherwise fall back to commission_rate_pct
+            $rate = $ancestor->override_commission_pct ?? $ancestor->commission_rate_pct;
+
+            $commissionBdt = round($grossAmountBdt * ($rate / 100.0), 2);
+
+            $cascade[] = [
+                'wallet_id' => $ancestor->wallet_id,
+                'reseller_id' => $ancestor->reseller_id,
+                'depth' => $depth + 1,
+                'rate_pct' => $rate,
+                'commission_bdt' => $commissionBdt,
+            ];
+
+            $current = $ancestor;
+            $depth++;
+        }
+
+        return $cascade;
+    }
 }
