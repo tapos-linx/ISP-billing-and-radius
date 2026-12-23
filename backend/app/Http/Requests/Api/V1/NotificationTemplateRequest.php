@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Services\Rbac\RbacService;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -16,7 +17,12 @@ class NotificationTemplateRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('subscribers.view') ?? false;
+        $user = $this->user();
+        if ($user === null) {
+            return false;
+        }
+
+        return app(RbacService::class)->can($user, 'subscribers.view');
     }
 
     /**

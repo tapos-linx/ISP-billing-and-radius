@@ -441,6 +441,13 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // Phase 6: Multi-Tenant Scoped & RBAC Protected Endpoints
     Route::middleware(['auth.token', 'throttle:api-v1'])->group(function (): void {
         // Subscribers (Resellers, Admins, NOC)
+        // Phase 5: Bulk Subscriber Import Routes — Authenticated + RBAC
+        Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('subscribers/import')->group(function (): void {
+            Route::post('/', [ImportController::class, 'store'])->middleware('permission:subscribers.create');
+            Route::get('/', [ImportController::class, 'index'])->middleware('permission:subscribers.view');
+            Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
+        });
+
         Route::get('/subscribers', [SubscriberController::class, 'index'])->middleware('permission:subscribers.view');
         Route::get('/subscribers/{id}', [SubscriberController::class, 'show'])->middleware('permission:subscribers.view');
         Route::post('/subscribers', [SubscriberController::class, 'store'])->middleware('permission:subscribers.create');
@@ -658,13 +665,6 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/{syncId}/retry', [NetworkSyncController::class, 'retry'])->middleware('permission:nas.manage');
         Route::get('/statistics', [NetworkSyncController::class, 'statistics'])->middleware('permission:nas.view');
         Route::get('/retryable', [NetworkSyncController::class, 'retryable'])->middleware('permission:nas.view');
-    });
-
-    // Phase 5: Bulk Subscriber Import Routes — Authenticated + RBAC
-    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('subscribers/import')->group(function (): void {
-        Route::post('/', [ImportController::class, 'store'])->middleware('permission:subscribers.create');
-        Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
-        Route::get('/', [ImportController::class, 'index'])->middleware('permission:subscribers.view');
     });
 
     // Phase 6: Reseller Profitability & Commission Report Routes — Authenticated + RBAC
