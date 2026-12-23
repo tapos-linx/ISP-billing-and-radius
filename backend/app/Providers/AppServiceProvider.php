@@ -54,6 +54,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\WebhookSubscription;
+use App\Models\WholesaleCarrier;
 use App\Models\WorkOrder;
 use App\Models\Zone;
 use App\Policies\AgentCommissionPolicy;
@@ -102,6 +103,7 @@ use App\Policies\UserPolicy;
 use App\Policies\VendorPolicy;
 use App\Policies\VoucherPolicy;
 use App\Policies\WebhookSubscriptionPolicy;
+use App\Policies\WholesaleCarrierPolicy;
 use App\Policies\WorkOrderPolicy;
 use App\Policies\ZonePolicy;
 use App\Services\Billing\DunningStateMachine;
@@ -249,5 +251,6 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(PackageChange::class, PackageChangePolicy::class);
         Gate::policy(WorkOrder::class, WorkOrderPolicy::class);
         Gate::policy(FieldTechnician::class, FieldTechnicianPolicy::class);
+        Gate::policy(WholesaleCarrier::class, WholesaleCarrierPolicy::class);
     }
 }

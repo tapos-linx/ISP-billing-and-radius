@@ -25,7 +25,7 @@ class WholesaleCarrierResource extends Resource
 {
     protected static ?string $model = WholesaleCarrier::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-building-store';
+    protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
 
     protected static ?string $navigationGroup = 'Wholesale Carriers';
 
