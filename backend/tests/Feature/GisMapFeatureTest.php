@@ -103,6 +103,8 @@ class GisMapFeatureTest extends TestCase
 
     public function test_get_gis_data_returns_empty_layers_without_geo_data(): void
     {
+        app(TenantContext::class)->setSuperAdmin(false);
+        app(TenantContext::class)->setTenantId(999999);
         // Pin the tenant context to a fresh tenant with no geo records; every
         // GIS model is tenant-scoped, so all layers come back empty.
         app(TenantContext::class)->setTenantId(999);
