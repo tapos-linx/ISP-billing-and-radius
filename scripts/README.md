@@ -1,8 +1,8 @@
 # Operational & Audit Scripts Inventory (`scripts/`)
 
-**Last Verified (`billing-t-d`):** 2026-12-20  
-**Total Scripts:** `59` (`29` `.sh`, `15` `.py`, `15` `.ps1`)  
-**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`29/29 PASS`, `0 FAIL`** (`shellcheck -S error`: **`29/29 PASS`**).
+**Last Verified (`billing-t-d`):** 2026-12-23  
+**Total Scripts:** `62` (`32` `.sh`, `15` `.py`, `15` `.ps1`)  
+**Bash Syntax Check (`bash -n` across all `scripts/**/*.sh`):** **`32/32 PASS`, `0 FAIL`** (`shellcheck -S error`: **`32/32 PASS`**).
 
 All Bash scripts maintained under this repository should follow `AGENTS.md`:
 `#!/usr/bin/env bash`, `set -Eeuo pipefail`, dependency checks, zero hardcoded secrets, non-destructive defaults, `--help`, `--dry-run`, timeouts, `bash -n`, and `shellcheck`.
@@ -14,7 +14,7 @@ All Bash scripts maintained under this repository should follow `AGENTS.md`:
 
 ---
 
-## 1. Bash Scripts (`25` files)
+## 1. Bash Scripts (`32` files)
 
 ### `scripts/audit/`
 | Script | Purpose | Dependencies | Safety Class | `bash -n` |
@@ -76,6 +76,21 @@ All Bash scripts maintained under this repository should follow `AGENTS.md`:
 | `scripts/run_stage12_cutover.sh` | Stage 12 cutover wrapper | `python3` | **Category C** | `PASS` |
 | `scripts/run_stage13_evolution.sh` | Stage 13 evolution & day-2 ops wrapper | `python3` | **Category C** | `PASS` |
 | `scripts/vibe-deploy.sh` | Deployment script (line 70 loop syntax fixed) | `docker`, `php`, `curl` | **Category C** | `PASS` |
+
+### `scripts/deployment/`
+| Script | Purpose | Dependencies | Safety Class | `bash -n` |
+|---|---|---|---|---|
+| `scripts/deployment/pre_deploy_gate.sh` | Part 19 pre-deployment gate: Git branch/SHA/clean tree, `composer validate --no-check-publish`, `vendor/bin/pint --test`, `vendor/bin/phpstan analyse --memory-limit=1G`, `bash -n` across `scripts/**/*.sh` (`--help`, `--dry-run`) | `bash`, `git`; optional: `composer`, `php`, `vendor/bin/pint`, `vendor/bin/phpstan` | **Category A** | `PASS` |
+
+### `scripts/docker/`
+| Script | Purpose | Dependencies | Safety Class | `bash -n` |
+|---|---|---|---|---|
+| `scripts/docker/validate_compose_stack.sh` | Read-only `docker compose config -q` validation for repo compose files using safe non-secret dummy placeholder env vars (never live secrets or `.env`), plus non-destructive `docker ps` health summary (`--help`, `--dry-run`) | `bash`; optional: `docker`, `docker compose` | **Category A** | `PASS` |
+
+### `scripts/environment/`
+| Script | Purpose | Dependencies | Safety Class | `bash -n` |
+|---|---|---|---|---|
+| `scripts/environment/check_env_parity.sh` | Read-only check of PHP, Composer, Docker, Node, Git SHA/branch, and audit tools (`shellcheck`, `gitleaks`, `trivy`, `radtest`, `ollama`, `opencode`). Never prints `.env` or secret values (`--help`, `--dry-run`) | `bash`, `git`; optional: `php`, `composer`, `docker`, `node`, `shellcheck`, `gitleaks`, `trivy`, `radtest`, `ollama`, `opencode` | **Category A** | `PASS` |
 
 ---
 
