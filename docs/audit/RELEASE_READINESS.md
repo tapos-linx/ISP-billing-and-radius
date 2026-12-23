@@ -1,9 +1,9 @@
 # Release Readiness Assessment — ISP Billing & FreeRADIUS
 
-**Assessment Date (UTC):** 2026-12-20  
-**Branch:** `feat/enterprise-gui-completion`  
-**Checkpoint SHA:** `c0f47f67` (+ this `P0-14` closure docs commit; repo & live `/opt/isp-billing` aligned at `c0f47f67`)  
-**Release Verdict:** **Isolated Demo/Staging: `GO`** | **Production: `CONDITIONAL GO`** *(0 internal software/security/DB P0 blockers; remaining external items: live OLT hardware `GUI-07`, live bank BEFTN SFTP/API `GUI-09`/`CORE-11`, live mobile device E2E `GUI-10`, and provisioning `M2M_INGEST_SECRET` before live M2M telemetry)*
+**Assessment Date (UTC):** 2026-12-24  
+**Branch:** `docs/audit-checkpoint-ac05b835`  
+**Checkpoint SHA:** `ac05b835` (live `/opt/isp-billing` intentionally pinned at `c0f47f67`, 35 commits behind `main` with 1 additive migration `2026_12_23_000120_add_reseller_hierarchy_columns.php`, pending controlled rollout approval)  
+**Release Verdict:** **Isolated Demo/Staging: `GO`** | **Production: `CONDITIONAL GO`** *(0 internal software/security/DB P0 blockers; Gate #19 host PHP 8.5.4 CLI and Gate #22 mocked OLT drivers remain `[PARTIAL]`, plus external lab/hardware/BEFTN/mobile/secrets gates)*
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
 
@@ -34,7 +34,7 @@
 | 19 | PHP runtime / CLI / CI version parity (`P0-5`) | **`[PARTIAL]`** | Docker/CI/`phpstan.neon`/`laravel_bss_oss` (`8.3.37`) and `php:8.3-cli` (`8.3.38`) align on **`8.3`**, but host CLI remains `PHP 8.5.4`. |
 | 20 | Citus 1–10M scale / sharding & RLS sign-off (`P0-14`) | **`[IMPLEMENTED & TESTED]`** | **CLOSED `2026-12-20`:** `/tmp/p0_14_post_wave2_aaa_rls.log` (**`46/46` enabled/forced, `50` policies**: `13` dist + `27` local + `6` ref); AAA auth tables colocated on `username` (`50/50`, `p50=3.75ms`, `avg=6.25ms`); restore drill `69/46/46/50 PASS`. *(Post-soak Category C cleanup of `*_old` tables & `billing_audit_logs` reference decision documented in runbook.)* |
 | 21 | Part 16 audit & GUI docs present and reconciled | **`[IMPLEMENTED & TESTED]`** | `docs/audit/` (`5/5`) and `ANTIGRAVITY_PROJECT_CONTEXT.md`, `FINAL_ACCEPTANCE_REPORT.md`, `GUI_ROUTE_CATALOG.md`, `FEATURE_GAP_MATRIX.csv`, `RBAC_MATRIX.md`, `DATABASE_CHANGELOG.md`, `IMPLEMENTATION_PROGRESS.md`, `TEST_EVIDENCE.md` refreshed (`2026-12-20`). |
-| 22 | Multi-vendor OLT live hardware transport (`P1-3`) & RBAC hygiene (`P1-1`) | **`[PARTIAL]`** *(RBAC `49/49` done; OLT mocked)* | **`49/49 (100%)` Filament Policy coverage**, `5/5` Custom Pages, `2/2` Widgets, `4/4` dead routes fixed, dup `OltDeviceResource` retired; 5 OLT drivers remain mocked (`[MOCKED]`). |
+| 22 | Multi-vendor OLT live hardware transport (`P1-3`) & RBAC hygiene (`P1-1`) | **`[PARTIAL]`** *(RBAC `50/50` done; OLT mocked)* | **`50/50 (100%)` Filament Policy coverage**, `5/5` Custom Pages, `2/2` Widgets, `4/4` dead routes fixed, dup `OltDeviceResource` retired; 5 OLT drivers remain mocked (`[MOCKED]`). |
 
 ---
 
@@ -49,21 +49,30 @@
 - RADIUS (`e2e_live_user`, `50` samples, pure-Python RFC 2865 UDP, `freeradius_app` + dual-policy Variant C1 `FORCE RLS`): **`50/50` `Access-Accept` (`0` drops)**, **`min=2.38ms`, `p50=3.75ms`, `avg=6.25ms`, `p95=37.98ms`, `p99=43.23ms`, `max=43.23ms`** (`PWFILE_CLEANED=YES`).
 - PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`, `PHP 8.3.38`): **`12/12` (`29` assertions)**, `00:02.392`, `58.50 MB`, wall clock `2940ms`.
 
+**Part 10 / Gate 19 — Loopback-only (`127.0.0.1`) Benchmark Suite (merged `ac05b835`, CI `#98` & `#144` GREEN):**
+- RADIUS Auth P95 `6.506ms` (`<10ms` SLO, `200/200` OK, `2961.52 rps`)
+- RADIUS CoA P95 `6.370ms` (`<500ms` SLO, `200/200` OK, `3254.27 rps`)
+- MFS Webhook -> CoA P95 `2.181ms` (`<3000ms` SLO, `50/50` OK)
+- 1M-10M staging hardware benchmarks remain `DESIGNED ONLY` / external lab gated.
+
 **Release Decision:** **Isolated Demo / Staging: `GO`** | **Production: `CONDITIONAL GO`**. Both `P0-11` and `P0-14` are **CLOSED (`2026-12-20`)** — **`0` internal software/security/DB P0 blockers remain**. Remaining external items before full GA: live OLT hardware (`GUI-07`), live bank BEFTN SFTP/API (`GUI-09`/`CORE-11`), live mobile device E2E (`GUI-10`), and provisioning `M2M_INGEST_SECRET` before live M2M telemetry.
 
 **Part 12 Monitoring Stack Live (`2026-12-20`):** Grafana `127.0.0.1:3000/api/health` -> **`200`**, Loki `127.0.0.1:3100/ready` -> **`200` (`ready`)**, Prometheus `127.0.0.1:9090/api/v1/targets` -> **`4/4 UP`** (`laravel_bss`, `postgresql`, `redis`, **`freeradius`**; `18121` internal-only, `radius_probe_healthy=1`, `rtt=1.98ms`).
 
 ---
 
-## Baseline Update — 2026-12-23 (HEAD `2376bd22`)
+## Baseline Update — 2026-12-24 (HEAD `ac05b835`)
 
 All P0-01..P0-14 are **CLOSED**; no open P0 gates. Verified current state:
 - `46/46` tenant tables with live `FORCE RLS`; `50` policies; `freeradius_aaa` healthy on dedicated `freeradius_app` role.
-- PHPStan Level 8 `0` errors; Pint `PASS`. PHPUnit suite present (`759` tests) — blocked in this sandbox by missing DB/Redis containers; previously verified green on `infra-laravel_app:latest`.
+- PHPStan Level 8 `0` errors; Pint `PASS`. PHPUnit suite present (`797` tests passing, `797/797`); previously verified green on `infra-laravel_app:latest`.
 - PR #3 (`22104b93`): both GitHub Actions workflows 100% GREEN (`CI Quality and Test` #79 + `Carrier BSS/OSS CI/CD Pipeline` #125 incl. 3-node Citus + E2E).
 - `scripts/` tree complete: 11 subdirs, `32/32` `.sh` PASS `bash -n` & `shellcheck -S error` (commit `2898fa86`).
 - AGENTS.md reconciled to current truth (HEAD `2376bd22`; stale `canEdit`/`123 errors` claims removed).
-- Part 10 isolated-lab benchmarks recorded `[BLOCKED]` in `docs/audit/CAPACITY_BENCHMARK_PLAN.md` (commit `2376bd22`) — no fabricated numbers; RADIUS/CoA/MFS probes blocked by secret access and unreachable test services.
+- Part 10 / Gate 19 loopback benchmarks merged (CI `#98` & `#144` GREEN); ISOLATED_LAB_MOCK_MODE results: RADIUS Auth P95 `6.506ms` (`<10ms` SLO, `200/200` OK, `2961.52 rps`), RADIUS CoA P95 `6.370ms` (`<500ms` SLO, `200/200` OK, `3254.27 rps`), MFS Webhook -> CoA P95 `2.181ms` (`<3000ms` SLO, `50/50` OK). 1M-10M staging hardware benchmarks remain `DESIGNED ONLY` / external lab gated.
+- Item 11 (`cb4c7954`): WholesaleCarrier Filament GUI, policy, factory, and feature tests merged (CI `#91` & `#137` GREEN); Filament RBAC policy coverage is now `50/50` (was `49/49`).
+- Item 12 (`539d2ede`): Reseller hierarchy columns migration, cycle-safe `ResellerWallet::ancestors()`, `ResellerWalletService::calculateCommissionCascade()`, factory, 5 feature tests, and Citus-safe `nextval` sequence fix in `PostgresRlsIsolationTest` merged (feature CI `#96`/`#142` & `main` CI `#97`/`#143` GREEN; `797/797` PHPUnit tests passing).
+- Live `/opt/isp-billing` remains intentionally pinned at `c0f47f67`, 35 commits behind `main` with 1 additive migration `2026_12_23_000120_add_reseller_hierarchy_columns.php`, pending controlled rollout approval.
 
 **Production remains `CONDITIONAL GO` pending exact remaining external/lab gates:**
 1. Live OLT/ONU hardware (`GUI-07`)

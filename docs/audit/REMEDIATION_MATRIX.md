@@ -1,10 +1,10 @@
 # Enterprise Remediation Matrix — ISP Billing & RADIUS
 
-**Generated (UTC):** 2026-12-20  
-**Branch:** `feat/enterprise-gui-completion`  
-**Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`  
-**Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Current Checkpoint SHA:** `c0f47f67` (+ this `P0-14` closure docs commit)  
+**Generated (UTC):** 2026-12-20
+**Branch:** `feat/enterprise-gui-completion`
+**Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`
+**Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`
+**Current Checkpoint SHA:** `c0f47f67` (+ this `P0-14` closure docs commit; main checkpoint `ac05b835`, 35 commits ahead, with 1 additive migration `2026_12_23_000120_add_reseller_hierarchy_columns.php` pending controlled rollout)
 **Release Verdict:** **Isolated Demo/Staging: `GO`** | **Production: `CONDITIONAL GO`** *(0 internal software/security/DB P0 blockers; remaining external items: live OLT hardware `GUI-07`, live bank BEFTN SFTP/API `GUI-09`/`CORE-11`, live mobile device E2E `GUI-10`, and provisioning `M2M_INGEST_SECRET` before live M2M telemetry)*
 
 > Allowed status classifications: `[IMPLEMENTED & TESTED]`, `[PARTIAL]`, `[BLOCKED]`, `[NOT VERIFIED]`, `[NOT RUN]`.
