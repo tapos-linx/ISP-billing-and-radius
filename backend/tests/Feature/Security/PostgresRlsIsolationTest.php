@@ -48,6 +48,10 @@ class PostgresRlsIsolationTest extends TestCase
 
         $suffix = Str::lower(Str::random(6));
 
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("SELECT setval(pg_get_serial_sequence('tenants', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM tenants), 1), 1), true)");
+        }
+
         $tenantA = Tenant::create([
             'slug' => "rls-tenant-a-{$suffix}",
             'name' => "RLS Tenant A {$suffix}",
