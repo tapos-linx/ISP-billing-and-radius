@@ -49,7 +49,13 @@ class PostgresRlsIsolationTest extends TestCase
         $suffix = Str::lower(Str::random(6));
 
         if (DB::getDriverName() === 'pgsql') {
-            DB::statement("SELECT setval(pg_get_serial_sequence('tenants', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM tenants), 1), 1), true)");
+            $maxId = (int) (DB::table('tenants')->max('id') ?? 0);
+            for ($i = 0; $i < 50; $i++) {
+                $next = (int) DB::scalar("SELECT nextval(pg_get_serial_sequence('tenants', 'id'))");
+                if ($next > $maxId) {
+                    break;
+                }
+            }
         }
 
         $tenantA = Tenant::create([
