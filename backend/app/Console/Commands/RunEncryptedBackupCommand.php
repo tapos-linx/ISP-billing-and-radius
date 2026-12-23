@@ -4,33 +4,55 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
 class RunEncryptedBackupCommand extends Command
 {
-    protected $signature = 'ops:backup-database {--dry-run} {--passphrase=}';
+    protected $signature = 'ops:backup-database {--tenant-id= : Positive tenant ID for backup_runs RLS scoping} {--dry-run} {--passphrase=}';
 
     protected $description = 'Execute automated AES-256-CBC encrypted PostgreSQL database backup with SHA-256 checksum audit';
 
     public function handle(): int
     {
+        $rawTenantId = $this->option('tenant-id');
+        $tenantId = is_numeric($rawTenantId)
+            ? (int) $rawTenantId
+            : (app(TenantContext::class)->getTenantId() ?? 0);
+
+        if ($tenantId <= 0) {
+            $this->error('SECURITY VIOLATION: Explicit --tenant-id=<positive integer> or active TenantContext is required.');
+
+            return Command::FAILURE;
+        }
+
         $runUuid = (string) Str::uuid();
         $startTime = now();
-        $tenantId = 1;
+        $hasUpdatedAt = Schema::hasColumn('backup_runs', 'updated_at');
 
-        $this->info("Starting Encrypted Backup Run: {$runUuid}");
+        $this->info("Starting Encrypted Backup Run: {$runUuid} (tenant {$tenantId})");
 
-        DB::table('backup_runs')->insert([
-            'tenant_id' => $tenantId,
-            'run_uuid' => $runUuid,
-            'status' => 'running',
-            'started_at' => $startTime,
-            'created_at' => $startTime,
-            'updated_at' => $startTime,
-        ]);
+        DB::transaction(function () use ($tenantId, $runUuid, $startTime, $hasUpdatedAt): void {
+            PostgresTenantGuc::set($tenantId);
+
+            $insertData = [
+                'tenant_id' => $tenantId,
+                'run_uuid' => $runUuid,
+                'status' => 'running',
+                'started_at' => $startTime,
+                'created_at' => $startTime,
+            ];
+            if ($hasUpdatedAt) {
+                $insertData['updated_at'] = $startTime;
+            }
+
+            DB::table('backup_runs')->insert($insertData);
+        });
 
         $backupDir = storage_path('app/backups');
         if (! is_dir($backupDir)) {
@@ -74,25 +96,41 @@ class RunEncryptedBackupCommand extends Command
             $bytesSize = file_exists($filePath) ? filesize($filePath) : 0;
             $checksum = file_exists($filePath) ? hash_file('sha256', $filePath) : '';
 
-            DB::table('backup_runs')->where('run_uuid', $runUuid)->update([
-                'status' => 'completed',
-                'file_path' => $filePath,
-                'checksum_sha256' => $checksum,
-                'bytes_size' => $bytesSize,
-                'completed_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function () use ($tenantId, $runUuid, $filePath, $checksum, $bytesSize, $hasUpdatedAt): void {
+                PostgresTenantGuc::set($tenantId);
+
+                $updateData = [
+                    'status' => 'completed',
+                    'file_path' => $filePath,
+                    'checksum_sha256' => $checksum,
+                    'bytes_size' => $bytesSize,
+                    'completed_at' => now(),
+                ];
+                if ($hasUpdatedAt) {
+                    $updateData['updated_at'] = now();
+                }
+
+                DB::table('backup_runs')->where('run_uuid', $runUuid)->update($updateData);
+            });
 
             $this->info("Backup completed successfully! Size: {$bytesSize} bytes, SHA-256: {$checksum}");
 
             return Command::SUCCESS;
         } catch (Throwable $e) {
-            DB::table('backup_runs')->where('run_uuid', $runUuid)->update([
-                'status' => 'failed',
-                'error_message' => $e->getMessage(),
-                'completed_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function () use ($tenantId, $runUuid, $e, $hasUpdatedAt): void {
+                PostgresTenantGuc::set($tenantId);
+
+                $failData = [
+                    'status' => 'failed',
+                    'error_message' => $e->getMessage(),
+                    'completed_at' => now(),
+                ];
+                if ($hasUpdatedAt) {
+                    $failData['updated_at'] = now();
+                }
+
+                DB::table('backup_runs')->where('run_uuid', $runUuid)->update($failData);
+            });
 
             $this->error("Backup run failed: {$e->getMessage()}");
 

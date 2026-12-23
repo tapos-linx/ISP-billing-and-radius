@@ -196,6 +196,73 @@ class BankReconciliationService
     }
 
     /**
+     * Reconcile a bank statement line partially against an invoice (partial match with approval).
+     *
+     * The line amount is applied as a partial payment toward the invoice. The line is marked
+     * reconciled; the invoice remains 'issued' until fully settled.
+     *
+     * @return array<string, mixed>
+     */
+    public function reconcileLinePartial(string $lineId, string $invoiceId, float $partialAmount): array
+    {
+        DB::beginTransaction();
+
+        try {
+            /** @var BankStatementLine $line */
+            $line = BankStatementLine::withoutGlobalScopes()->lockForUpdate()->findOrFail($lineId);
+
+            /** @var Invoice $invoice */
+            $invoice = Invoice::withoutGlobalScopes()->findOrFail($invoiceId);
+
+            // Create a partial payment record
+            /** @var Payment $payment */
+            $payment = Payment::withoutGlobalScopes()->create([
+                'payment_id' => (string) Str::uuid(),
+                'tenant_id' => (int) $line->tenant_id,
+                'subscriber_id' => $invoice->subscriber_id,
+                'invoice_id' => $invoice->invoice_id,
+                'amount_bdt' => $partialAmount,
+                'gateway' => 'bank_transfer',
+                'trx_id' => $line->reference_number,
+                'status' => 'completed',
+                'paid_at' => Carbon::now(),
+            ]);
+
+            // Post double-entry journal: DR Bank / CR Accounts Receivable (partial)
+            $this->ledgerService->recordJournalEntry(
+                tenantId: (int) $line->tenant_id,
+                referenceType: 'bank_statement_line_partial',
+                referenceId: $line->line_id,
+                debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,
+                creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+                amountBdt: $partialAmount,
+                description: "Partial Bank Reconciliation for Invoice #{$invoice->invoice_id} (line {$line->line_id})",
+                subscriberId: (string) $invoice->subscriber_id,
+                invoiceId: (string) $invoice->invoice_id
+            );
+
+            // Mark line as reconciled (partial match applied)
+            $line->matched_invoice_id = $invoice->invoice_id;
+            $line->match_status = 'reconciled';
+            $line->save();
+
+            DB::commit();
+
+            return [
+                'reconciled' => true,
+                'line_id' => $line->line_id,
+                'invoice_id' => $invoice->invoice_id,
+                'payment_id' => $payment->payment_id,
+                'amount_bdt' => $partialAmount,
+                'type' => 'partial',
+            ];
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
+
+    /**
      * Run batch auto-reconciliation across all pending lines in a statement
      *
      * @return array<string, int>

@@ -175,6 +175,15 @@ return new class extends Migration
                     DB::table('tariffs')->insert($row);
                 }
             }
+
+            // Advance the tariff_id sequence past the fixed IDs seeded above so
+            // the first auto-increment insert (e.g. Tariff::firstOrCreate()->create())
+            // does not collide with tariff_id = 1 on a fresh Citus database.
+            // Nested inside `if (Schema::hasTable('tariffs'))` above so the table
+            // existence check is not repeated (which PHPStan flags as always-true).
+            if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasColumn('tariffs', 'tariff_id')) {
+                DB::statement("SELECT setval('tariffs_tariff_id_seq', COALESCE((SELECT MAX(tariff_id) FROM tariffs), 1), true)");
+            }
         }
     }
 

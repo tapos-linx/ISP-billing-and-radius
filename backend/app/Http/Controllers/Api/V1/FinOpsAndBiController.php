@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Analytics\ExecutiveBiService;
 use App\Services\Billing\BankReconciliationService;
@@ -19,6 +20,8 @@ use Illuminate\Http\Request;
  */
 class FinOpsAndBiController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected BankReconciliationService $bankService,
         protected CashdeskService $cashService,
@@ -44,7 +47,7 @@ class FinOpsAndBiController extends Controller
             'lines.*.date' => 'nullable|date',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $statement = $this->bankService->ingestStatement(
             $tenantId,
             $validated['bank_name'],
@@ -90,7 +93,7 @@ class FinOpsAndBiController extends Controller
             'starting_cash_bdt' => 'nullable|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $shift = $this->cashService->openShift(
             $tenantId,
             (int) $validated['cashier_user_id'],
@@ -185,7 +188,7 @@ class FinOpsAndBiController extends Controller
             'secret' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $subscription = $this->webhookService->subscribe(
             $tenantId,
             $validated['target_url'],
@@ -207,7 +210,8 @@ class FinOpsAndBiController extends Controller
             'payload' => 'required|array',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
+
         $results = $this->webhookService->dispatchEvent($tenantId, $validated['event_type'], $validated['payload']);
 
         return response()->json([
@@ -220,7 +224,7 @@ class FinOpsAndBiController extends Controller
 
     public function getExecutiveBiOverview(Request $request): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
         $overview = $this->biService->getExecutiveOverview($tenantId);
 
         return response()->json([

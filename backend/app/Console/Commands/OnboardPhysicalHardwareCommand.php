@@ -23,7 +23,7 @@ class OnboardPhysicalHardwareCommand extends Command
         {--secret= : RADIUS shared secret for AAA and CoA}
         {--server-ip=127.0.0.1 : BSS Server IP address that BNG connects to}
         {--vendor=mikrotik : Vendor: mikrotik, huawei, zte, vsol, cdata}
-        {--tenant-id=1 : Tenant organization ID}
+        {--tenant-id= : Required tenant organization ID}
         {--export-rsc= : Optional file path to export RouterOS .rsc script}';
 
     protected $description = 'Onboard physical BNG Router or GPON OLT, register in Citus NAS directory, and generate RouterOS v7 configuration';
@@ -36,7 +36,8 @@ class OnboardPhysicalHardwareCommand extends Command
         $secret = (string) ($this->option('secret') ?: 'RadiusSecret#'.Str::random(8));
         $serverIp = trim((string) ($this->option('server-ip') ?: '127.0.0.1'));
         $vendor = strtolower((string) ($this->option('vendor') ?: 'mikrotik'));
-        $tenantId = (int) ($this->option('tenant-id') ?: 1);
+        $rawTenantId = $this->option('tenant-id');
+        $tenantId = is_numeric($rawTenantId) ? (int) $rawTenantId : 0;
 
         $this->info('================================================================================');
         $this->info("   CARRIER HARDWARE ONBOARDING: {$name} ({$type})");
@@ -48,6 +49,12 @@ class OnboardPhysicalHardwareCommand extends Command
             $confGenerator->validateIpAddress($serverIp);
         } catch (InvalidArgumentException $e) {
             $this->error('  SECURITY VIOLATION: '.$e->getMessage());
+
+            return 1;
+        }
+
+        if ($tenantId <= 0) {
+            $this->error('  SECURITY VIOLATION: Explicit --tenant-id=<positive integer> is required.');
 
             return 1;
         }

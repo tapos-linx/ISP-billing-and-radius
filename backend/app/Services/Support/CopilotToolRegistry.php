@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Support;
 
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Throwable;
@@ -73,10 +74,19 @@ class CopilotToolRegistry
             return ['status' => 'not_found'];
         }
 
-        $activeSession = DB::table('radacct')
-            ->where('username', data_get($sub, 'username'))
-            ->whereNull('acctstoptime')
-            ->first();
+        $subTenantId = (int) data_get($sub, 'tenant_id', 0);
+        $activeSession = null;
+        if ($subTenantId > 0) {
+            $activeSession = DB::transaction(function () use ($sub, $subTenantId): ?object {
+                PostgresTenantGuc::set($subTenantId);
+
+                return DB::table('radacct')
+                    ->where('username', data_get($sub, 'username'))
+                    ->where('tenant_id', $subTenantId)
+                    ->whereNull('acctstoptime')
+                    ->first();
+            });
+        }
 
         return [
             'subscriber_id' => $id,

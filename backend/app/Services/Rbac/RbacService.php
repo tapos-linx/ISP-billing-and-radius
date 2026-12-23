@@ -28,6 +28,8 @@ class RbacService
 
     public const ROLE_BILLING_CLERK = 'BillingClerk';
 
+    public const ROLE_HR_MANAGER = 'HrManager';
+
     /**
      * Role-to-permission mapping.
      */
@@ -58,6 +60,18 @@ class RbacService
             'users.manage',
             'config.push',
             'config.drift_check',
+            'employee_departments.view',
+            'employee_departments.create',
+            'employee_departments.update',
+            'designations.view',
+            'designations.create',
+            'designations.update',
+            'attendance.view',
+            'attendance.create',
+            'attendance.update',
+            'leaves.view',
+            'leaves.create',
+            'leaves.update',
         ],
         self::ROLE_NOC_ENGINEER => [
             'subscribers.view',
@@ -70,6 +84,13 @@ class RbacService
             'metrics.view',
             'config.drift_check',
             'config.push',  // Emergency config push
+            'employees.view',  // HRM: basic employee info only (no salary fields on Employee model)
+            'attendance.view',
+            'attendance.create',
+            'attendance.update',
+            'leaves.view',
+            'leaves.create',
+            'leaves.update',
         ],
         self::ROLE_RESELLER_AGENT => [
             'subscribers.view',
@@ -80,6 +101,47 @@ class RbacService
             'payments.view',
             'ip_pools.view',
             'reports.reseller',  // Reseller-specific reports
+            'employees.view',  // HRM: basic employee info only (no salary fields on Employee model)
+            'attendance.view',
+            'attendance.create',
+            'attendance.update',
+            'leaves.view',
+            'leaves.create',
+            'leaves.update',
+        ],
+        self::ROLE_HR_MANAGER => [
+            'subscribers.view',
+            'employees.view',
+            'employees.create',
+            'employees.update',
+            'employee_departments.view',
+            'employee_departments.create',
+            'employee_departments.update',
+            'designations.view',
+            'designations.create',
+            'designations.update',
+            'attendance.view',
+            'attendance.create',
+            'attendance.update',
+            'leaves.view',
+            'leaves.create',
+            'leaves.update',
+            'employee_loans.view',
+            'employee_loans.create',
+            'employee_loans.update',
+            'employee_loans.delete',
+            'employee_advances.view',
+            'employee_advances.create',
+            'employee_advances.update',
+            'employee_advances.delete',
+            'agents.view',
+            'agents.create',
+            'agents.update',
+            'agents.delete',
+            'agent_commissions.view',
+            'agent_commissions.create',
+            'agent_commissions.update',
+            'agent_commissions.delete',
         ],
         self::ROLE_BILLING_AUDITOR => [
             'subscribers.view',
@@ -99,6 +161,28 @@ class RbacService
             'payments.refund',
             'reports.vat',
             'reports.btrc',
+            'employees.view',
+            'employees.create',
+            'employees.update',
+            'employee_departments.view',
+            'employee_departments.create',
+            'employee_departments.update',
+            'designations.view',
+            'designations.create',
+            'designations.update',
+            'attendance.view',
+            'attendance.create',
+            'attendance.update',
+            'leaves.view',
+            'leaves.create',
+            'leaves.update',
+            'salary_structures.view',
+            'salary_structures.create',
+            'salary_structures.update',
+            'payrolls.view',
+            'payrolls.create',
+            'payrolls.update',
+            'agent_commissions.view',
         ],
     ];
 
@@ -142,7 +226,7 @@ class RbacService
      * Normalize role string to match RbacService constants.
      * Handles formats: 'super-admin', 'reseller-agent', etc. -> 'SuperAdmin', 'ResellerAgent'
      */
-    private function normalizeRole(string $role): string
+    public function normalizeRole(string $role): string
     {
         $normalized = strtolower($role);
 

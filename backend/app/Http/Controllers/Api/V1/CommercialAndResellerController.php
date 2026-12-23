@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Billing\SelfSignupService;
 use App\Services\Compliance\EkycVerificationService;
 use App\Services\Crm\LeadManagementService;
 use App\Services\Hotspot\CaptivePortalBuilderService;
 use App\Services\Rbac\RbacService;
+use App\Services\Reseller\ProfitabilityService;
 use App\Services\Reseller\ResellerWalletService;
 use App\Services\Tenant\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,10 +26,13 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  */
 class CommercialAndResellerController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected LeadManagementService $leadService,
         protected EkycVerificationService $ekycService,
         protected ResellerWalletService $resellerService,
+        protected ProfitabilityService $profitabilityService,
         protected SelfSignupService $signupService,
         protected CaptivePortalBuilderService $portalService,
         protected TenantContext $tenantContext,
@@ -48,7 +54,7 @@ class CommercialAndResellerController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $lead = $this->leadService->createLead($tenantId, $validated);
 
         return response()->json([
@@ -135,7 +141,7 @@ class CommercialAndResellerController extends Controller
             'customer_signature_path' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $ecaf = $this->ekycService->submitEcaf($tenantId, $validated);
 
         return response()->json([
@@ -165,7 +171,7 @@ class CommercialAndResellerController extends Controller
 
     public function getResellerWallet(Request $request, int $resellerId): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
         $wallet = $this->resellerService->getOrCreateWallet($tenantId, $resellerId);
 
         return response()->json([
@@ -244,7 +250,7 @@ class CommercialAndResellerController extends Controller
             'tenant_id' => 'nullable|integer',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $result = $this->signupService->applyPromotion($validated['promo_code'], (float) $validated['plan_amount_bdt'], $tenantId);
 
         return response()->json([
@@ -263,7 +269,7 @@ class CommercialAndResellerController extends Controller
             'promo_code' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $result = $this->signupService->registerSelfSubscriber($tenantId, $validated);
 
         return response()->json($result, 201);
@@ -302,5 +308,58 @@ class CommercialAndResellerController extends Controller
         );
 
         return response()->json($result, ($result['authorized'] ?? false) ? 200 : 401);
+    }
+
+    // --- P1-6: Reseller Profitability & Commission Reports ---
+
+    public function getResellerProfitability(string $walletId): JsonResponse
+    {
+        $from = request('from') ? Carbon::parse(request('from')) : null;
+        $to = request('to') ? Carbon::parse(request('to')) : null;
+
+        $summary = $this->profitabilityService->getProfitabilitySummary($walletId, $from, $to);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $summary,
+        ]);
+    }
+
+    public function getResellerCommissionBySubscriber(string $walletId): JsonResponse
+    {
+        $from = request('from') ? Carbon::parse(request('from')) : null;
+        $to = request('to') ? Carbon::parse(request('to')) : null;
+
+        $breakdown = $this->profitabilityService->getCommissionBySubscriber($walletId, $from, $to);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $breakdown,
+        ]);
+    }
+
+    public function getResellerMonthlyTrend(string $walletId): JsonResponse
+    {
+        $months = (int) request('months', 6);
+
+        $trend = $this->profitabilityService->getMonthlyTrend($walletId, $months);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $trend,
+        ]);
+    }
+
+    public function getAllResellerProfitability(): JsonResponse
+    {
+        $from = request('from') ? Carbon::parse(request('from')) : null;
+        $to = request('to') ? Carbon::parse(request('to')) : null;
+
+        $all = $this->profitabilityService->getAllResellerProfitability($from, $to);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $all,
+        ]);
     }
 }

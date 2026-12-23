@@ -87,7 +87,7 @@ class GroupDComplianceAndBackupTest extends TestCase
 
     public function test_run_encrypted_backup_command_executes_and_records_audit(): void
     {
-        $exitCode = Artisan::call('ops:backup-database', ['--dry-run' => true]);
+        $exitCode = Artisan::call('ops:backup-database', ['--tenant-id' => 1, '--dry-run' => true]);
         $this->assertSame(0, $exitCode);
 
         // Verify backup_runs table record

@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSubscriberRequest;
 use App\Http\Requests\UpdateSubscriberRequest;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
-use App\Services\Tenant\TenantContext;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,8 +24,9 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class SubscriberController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
-        private readonly TenantContext $tenantContext,
         private readonly RbacService $rbacService
     ) {}
 
@@ -87,10 +89,12 @@ class SubscriberController extends Controller
         $data = $request->validated();
 
         // Auto-assign tenant ID from active context / authenticated user
-        $tenantId = $this->tenantContext->getTenantId() ?? ($user ? (int) $user->tenant_id : 1);
+        $tenantId = $this->resolveStrictTenantId($request);
         $subId = (string) Str::uuid();
 
         $subscriber = DB::transaction(function () use ($subId, $tenantId, $data) {
+            PostgresTenantGuc::set($tenantId);
+
             $sub = Subscriber::create([
                 'subscriber_id' => $subId,
                 'tenant_id' => $tenantId,
@@ -107,6 +111,7 @@ class SubscriberController extends Controller
             DB::table('radcheck')->insert([
                 'subscriber_id' => $subId,
                 'username' => $data['username'],
+                'tenant_id' => $tenantId,
                 'attribute' => 'SSHA-Password',
                 'op' => ':=',
                 'value' => self::hashPassword($data['password']),

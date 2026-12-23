@@ -44,6 +44,26 @@ class MockSmsDriver implements SmsGatewayInterface
         ];
     }
 
+    /**
+     * Check delivery status of a sent message.
+     */
+    public function status(string $messageId): array
+    {
+        return [
+            'status' => 'delivered',
+            'delivered' => true,
+            'message_id' => $messageId,
+        ];
+    }
+
+    /**
+     * Get the gateway name identifier.
+     */
+    public function name(): string
+    {
+        return 'mock';
+    }
+
     public static function reset(): void
     {
         self::$sentMessages = [];

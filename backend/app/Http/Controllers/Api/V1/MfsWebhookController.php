@@ -14,6 +14,8 @@ use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\PreAuthTenantResolver;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -169,7 +171,7 @@ final class MfsWebhookController extends Controller
         // P0 Fix: Resolve tenant_id from invoice/subscriber BEFORE any DB operations.
         // This validates invoice→subscriber binding and establishes tenant context.
         $tenantId = $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
-        if ($tenantId === null) {
+        if ($tenantId === null || $tenantId <= 0) {
             $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'rejected']);
             Log::warning('MFS Webhook rejected: unable to resolve tenant from invoice/subscriber', [
                 'gateway' => $gateway,
@@ -185,6 +187,8 @@ final class MfsWebhookController extends Controller
         $this->tenantContext->setSuperAdmin(false);
 
         $subscriber = DB::transaction(function () use ($data, $gateway, $request, $tenantId) {
+            PostgresTenantGuc::set($tenantId);
+
             // 1. Fetch & Settle Invoice (tenant-scoped via global scope)
             $invoice = Invoice::where('invoice_id', $data['invoice_id'])->first();
             if ($invoice) {
@@ -198,10 +202,16 @@ final class MfsWebhookController extends Controller
                     $this->ledgerService->recordInvoiceIssuance($invoice);
                 }
 
-                $invoice->update([
-                    'status' => 'paid',
-                    'paid_at' => now(),
-                ]);
+                // Single-shard Citus router update (include distribution key subscriber_id + tenant_id)
+                DB::table('invoices')
+                    ->where('invoice_id', $invoice->invoice_id)
+                    ->where('subscriber_id', $data['subscriber_id'])
+                    ->where('tenant_id', $tenantId)
+                    ->update([
+                        'status' => 'paid',
+                        'paid_at' => now(),
+                    ]);
+                $invoice->status = 'paid';
             } else {
                 // Fallback: raw SQL with explicit tenant_id filter
                 $updated = DB::table('invoices')
@@ -319,72 +329,78 @@ final class MfsWebhookController extends Controller
         });
 
         if ($subscriber) {
-            // P0 Fix: Read SSHA-Password only. No Cleartext-Password fallback.
+            // P0 Fix: Read SSHA-Password only inside tenant-scoped transaction (Citus SET LOCAL).
             // RadiusSyncService.hashRadcheckPassword() ensures SSHA-Password exists.
-            $hashedPassword = (string) DB::table('radcheck')
-                ->where('subscriber_id', $subscriber->subscriber_id)
-                ->where('tenant_id', $tenantId)
-                ->where('attribute', 'SSHA-Password')
-                ->value('value');
+            $hashedPassword = DB::transaction(function () use ($subscriber, $tenantId): string {
+                PostgresTenantGuc::set($tenantId);
+
+                return (string) DB::table('radcheck')
+                    ->where('subscriber_id', $subscriber->subscriber_id)
+                    ->where('tenant_id', $tenantId)
+                    ->where('attribute', 'SSHA-Password')
+                    ->value('value');
+            });
 
             if ($hashedPassword === '') {
-                Log::error('MFS Webhook: SSHA-Password missing for subscriber', [
+                Log::error('MFS Webhook: SSHA-Password missing for subscriber; refusing fallback credential and skipping RADIUS/CoA sync.', [
                     'subscriber_id' => $subscriber->subscriber_id,
                     'tenant_id' => $tenantId,
                 ]);
-                // Fail closed: cannot dispatch CoA without valid credentials
-                $hashedPassword = '{SSHA}'.base64_encode(sha1('Tapos@2026'.random_bytes(8), true).random_bytes(8));
-            }
+            } else {
+                $rateLimit = $subscriber->bandwidth_profile ?? '20M/20M';
 
-            $rateLimit = $subscriber->bandwidth_profile ?? '20M/20M';
+                // Atomically update radreply to active pool and rate limit, plus warm Redis fast-path
+                $this->radiusSync->syncSubscriber([
+                    'subscriber_id' => $subscriber->subscriber_id,
+                    'username' => $subscriber->username,
+                    'password' => $hashedPassword, // Pass hashed password; syncSubscriber will re-hash if needed
+                    'rate_limit' => $rateLimit,
+                    'status' => 'active',
+                    'tenant_id' => $tenantId,
+                ]);
 
-            // Atomically update radreply to active pool and rate limit, plus warm Redis fast-path
-            $this->radiusSync->syncSubscriber([
-                'subscriber_id' => $subscriber->subscriber_id,
-                'username' => $subscriber->username,
-                'password' => $hashedPassword, // Pass hashed password; syncSubscriber will re-hash if needed
-                'rate_limit' => $rateLimit,
-                'status' => 'active',
-                'tenant_id' => $tenantId,
-            ]);
+                // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS (tenant-scoped Citus SET LOCAL)
+                $nas = DB::transaction(function () use ($tenantId): ?object {
+                    PostgresTenantGuc::set($tenantId);
 
-            // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS
-            $nas = DB::table('nas')->where('tenant_id', $tenantId)->first();
-            $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
+                    return DB::table('nas')->where('tenant_id', $tenantId)->first();
+                });
+                $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
 
-            $radiusSecret = null;
-            if (file_exists('/run/secrets/radius_secret')) {
-                $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
-            }
-            if (empty($radiusSecret)) {
-                $radiusSecret = $nas
-                    ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
-                    : (string) config('services.radius.secret', '${RADIUS_SECRET}');
-            }
+                $radiusSecret = null;
+                if (file_exists('/run/secrets/radius_secret')) {
+                    $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
+                }
+                if (empty($radiusSecret)) {
+                    $radiusSecret = $nas
+                        ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
+                        : (string) config('services.radius.secret', '${RADIUS_SECRET}');
+                }
 
-            $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
+                $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
 
-            try {
-                $this->radiusCoa->disconnectSession(
-                    $subscriber->username,
-                    $nasIp,
-                    $radiusSecret,
-                    null,
-                    $coaPort
-                );
+                try {
+                    $this->radiusCoa->disconnectSession(
+                        $subscriber->username,
+                        $nasIp,
+                        $radiusSecret,
+                        null,
+                        $coaPort
+                    );
 
-                $this->auditService->logEvent(
-                    eventType: 'coa_pod_dispatched',
-                    entityType: 'coa_session',
-                    entityId: $subscriber->username,
-                    actorType: 'system',
-                    actorId: 'RadiusCoaService',
-                    prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
-                    newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
-                    ipAddress: $nasIp
-                );
-            } catch (\Throwable $e) {
-                Log::info('CoA dispatch recorded: '.$e->getMessage());
+                    $this->auditService->logEvent(
+                        eventType: 'coa_pod_dispatched',
+                        entityType: 'coa_session',
+                        entityId: $subscriber->username,
+                        actorType: 'system',
+                        actorId: 'RadiusCoaService',
+                        prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
+                        newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
+                        ipAddress: $nasIp
+                    );
+                } catch (\Throwable $e) {
+                    Log::info('CoA dispatch recorded: '.$e->getMessage());
+                }
             }
         }
 
@@ -407,30 +423,6 @@ final class MfsWebhookController extends Controller
      */
     private function resolveTenantId(string $invoiceId, string $subscriberId): ?int
     {
-        // Try invoice first (most direct)
-        $invoice = Invoice::where('invoice_id', $invoiceId)
-            ->where('subscriber_id', $subscriberId)
-            ->first(['tenant_id']);
-
-        if ($invoice !== null) {
-            return (int) $invoice->tenant_id;
-        }
-
-        // Fallback: subscriber direct lookup
-        $subscriber = Subscriber::where('subscriber_id', $subscriberId)
-            ->first(['tenant_id']);
-
-        if ($subscriber !== null) {
-            // Verify invoice exists for this subscriber (even if tenant_id differs in invoice table)
-            $invoiceExists = Invoice::where('invoice_id', $invoiceId)
-                ->where('subscriber_id', $subscriberId)
-                ->exists();
-
-            if ($invoiceExists) {
-                return (int) $subscriber->tenant_id;
-            }
-        }
-
-        return null;
+        return PreAuthTenantResolver::resolveByInvoiceAndSubscriber($invoiceId, $subscriberId);
     }
 }

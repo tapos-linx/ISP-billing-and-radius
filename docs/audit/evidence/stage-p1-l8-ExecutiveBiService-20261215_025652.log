@@ -1,0 +1,78 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Analytics/ExecutiveBiService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGrep "tariff_id" [90min backend/app/Models/Tariff.php · 2 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGrep "tariff_id" [90min backend/app/Models/Subscriber.php · 4 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. On line 59, `$sub->tariff_id` can be `null` (as the Subscriber model indicates `int|string|null`), but `$tariffs->get()` expects `(int|string)`. Let me fix this:
+[0m← [0mEdit backend/app/Services/Analytics/ExecutiveBiService.php
+Index: backend/app/Services/Analytics/ExecutiveBiService.php
+===================================================================
+--- backend/app/Services/Analytics/ExecutiveBiService.php
++++ backend/app/Services/Analytics/ExecutiveBiService.php
+@@ -55,9 +55,9 @@
+                 ->where('status', 'active')
+                 ->get();
+ 
+             foreach ($activeSubs as $sub) {
+-                $t = $tariffs->get($sub->tariff_id);
++                $t = $sub->tariff_id !== null ? $tariffs->get($sub->tariff_id) : null;
+                 if ($t) {
+                     $mrrBdt += (float) ($t->price_bdt ?? $t->price ?? 1000.0);
+                 } else {
+                     $mrrBdt += 1000.0;
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify with the PHPStan command as requested:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Analytics/ExecutiveBiService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Analytics/ExecutiveBiService.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mls /root/projects/ISP-billing-and-radius/backend/
+README.md
+app
+artisan
+bootstrap
+composer.json
+composer.lock
+config
+database
+deploy
+docs
+node_modules
+package-lock.json
+package.json
+phpstan-fixes.md
+phpstan.neon
+phpunit.xml
+pint.json
+postcss.config.js
+public
+resources
+routes
+storage
+systemd
+tailwind.config.js
+tests
+vendor
+vite.config.js
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Analytics/ExecutiveBiService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan analysis passes with no errors. 
+
+**Summary of the fix:**
+
+The issue was on line 59 of `backend/app/Services/Analytics/ExecutiveBiService.php`. The `$sub->tariff_id` can be `null` (as the Subscriber model defines it as `int|string|null`), but `$tariffs->get()` expects `(int|string)`.
+
+**Fix:** Added a null check before calling `->get()`:
+```php
+$t = $sub->tariff_id !== null ? $tariffs->get($sub->tariff_id) : null;
+```
+
+If `$sub->tariff_id` is null, `$t` becomes null, and the existing `if ($t)` check correctly falls through to add the default price of `1000.0` (the same default already used in the `else` branch).

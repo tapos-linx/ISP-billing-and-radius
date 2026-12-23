@@ -6,6 +6,9 @@ namespace App\Services\Hotspot;
 
 use App\Models\HotspotProfile;
 use App\Models\HotspotVoucher;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\PreAuthTenantResolver;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
@@ -84,7 +87,23 @@ class HotspotVoucherService
         if ($cached) {
             $voucherData = $cached;
         } else {
-            $voucher = HotspotVoucher::withoutGlobalScopes()->where('code', $code)->first();
+            $tenantId = PreAuthTenantResolver::resolveByVoucherCode($code);
+            if ($tenantId === null) {
+                return [
+                    'authorized' => false,
+                    'reason' => 'VOUCHER_NOT_FOUND',
+                    'message' => 'Invalid or unknown voucher code.',
+                ];
+            }
+
+            $voucher = DB::transaction(function () use ($code, $tenantId): ?HotspotVoucher {
+                PostgresTenantGuc::set($tenantId);
+
+                return HotspotVoucher::withoutGlobalScopes()
+                    ->where('code', $code)
+                    ->where('tenant_id', $tenantId)
+                    ->first();
+            });
             if (! $voucher) {
                 return [
                     'authorized' => false,
@@ -111,16 +130,25 @@ class HotspotVoucherService
             $expiresAt = $voucherData['time_limit_seconds'] > 0
                 ? $now->copy()->addSeconds($voucherData['time_limit_seconds'])
                 : null;
+            $voucherTenantId = (int) ($voucherData['tenant_id'] ?? PreAuthTenantResolver::resolveByVoucherCode($code) ?? 0);
 
-            DB::table('hotspot_vouchers')
-                ->where('code', $code)
-                ->update([
+            DB::transaction(function () use ($code, $macAddress, $now, $expiresAt, $voucherTenantId): void {
+                if ($voucherTenantId > 0) {
+                    PostgresTenantGuc::set($voucherTenantId);
+                }
+
+                $query = DB::table('hotspot_vouchers')->where('code', $code);
+                if ($voucherTenantId > 0) {
+                    $query->where('tenant_id', $voucherTenantId);
+                }
+                $query->update([
                     'status' => 'ACTIVE',
                     'mac_address' => $macAddress,
                     'first_login_at' => $now,
                     'expires_at' => $expiresAt,
                     'updated_at' => $now,
                 ]);
+            });
 
             $voucherData['status'] = 'ACTIVE';
             $voucherData['mac_address'] = $macAddress;
@@ -163,32 +191,48 @@ class HotspotVoucherService
      */
     public function consumeQuota(string $code, int $addedSeconds, int $addedBytes): array
     {
-        $voucher = HotspotVoucher::withoutGlobalScopes()->where('code', $code)->firstOrFail();
-
-        $newTime = $voucher->used_time_seconds + $addedSeconds;
-        $newBytes = $voucher->used_bytes + $addedBytes;
-        $newStatus = $voucher->status;
-
-        if ($voucher->time_limit_seconds > 0 && $newTime >= $voucher->time_limit_seconds) {
-            $newStatus = 'DEPLETED';
-        } elseif ($voucher->data_limit_bytes > 0 && $newBytes >= $voucher->data_limit_bytes) {
-            $newStatus = 'DEPLETED';
+        $tenantId = PreAuthTenantResolver::resolveByVoucherCode($code);
+        if ($tenantId === null) {
+            throw (new ModelNotFoundException)->setModel(HotspotVoucher::class, [$code]);
         }
 
-        $voucher->used_time_seconds = $newTime;
-        $voucher->used_bytes = $newBytes;
-        $voucher->status = $newStatus;
-        $voucher->save();
+        /** @var HotspotVoucher $voucher */
+        $voucher = DB::transaction(function () use ($code, $tenantId, $addedSeconds, $addedBytes): HotspotVoucher {
+            PostgresTenantGuc::set($tenantId);
+
+            /** @var HotspotVoucher $voucher */
+            $voucher = HotspotVoucher::withoutGlobalScopes()
+                ->where('code', $code)
+                ->where('tenant_id', $tenantId)
+                ->firstOrFail();
+
+            $newTime = $voucher->used_time_seconds + $addedSeconds;
+            $newBytes = $voucher->used_bytes + $addedBytes;
+            $newStatus = $voucher->status;
+
+            if ($voucher->time_limit_seconds > 0 && $newTime >= $voucher->time_limit_seconds) {
+                $newStatus = 'DEPLETED';
+            } elseif ($voucher->data_limit_bytes > 0 && $newBytes >= $voucher->data_limit_bytes) {
+                $newStatus = 'DEPLETED';
+            }
+
+            $voucher->used_time_seconds = $newTime;
+            $voucher->used_bytes = $newBytes;
+            $voucher->status = $newStatus;
+            $voucher->save();
+
+            return $voucher;
+        });
 
         // Update Redis
         $this->cacheVoucherInRedis($code, $voucher->toArray());
 
         return [
             'code' => $code,
-            'status' => $newStatus,
-            'used_time_seconds' => $newTime,
-            'used_bytes' => $newBytes,
-            'depleted' => ($newStatus === 'DEPLETED'),
+            'status' => $voucher->status,
+            'used_time_seconds' => $voucher->used_time_seconds,
+            'used_bytes' => $voucher->used_bytes,
+            'depleted' => ($voucher->status === 'DEPLETED'),
         ];
     }
 

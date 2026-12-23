@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use App\Contracts\Payments\WebhookIdempotencyInterface;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use InvalidArgumentException;
 
 class WebhookIdempotencyService implements WebhookIdempotencyInterface
 {
@@ -58,24 +60,32 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
         ?string $subscriberId = null,
         int $tenantId = 1
     ): void {
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('WebhookIdempotencyService::recordSuccess requires a positive tenantId.');
+        }
+
         $encoded = json_encode($payload);
         $payloadHash = hash('sha256', $encoded !== false ? $encoded : '');
 
-        DB::table('payment_webhook_logs')->updateOrInsert(
-            [
-                'gateway' => $gateway,
-                'idempotency_key' => $idempotencyKey,
-            ],
-            [
-                'tenant_id' => $tenantId,
-                'subscriber_id' => $subscriberId,
-                'payload_hash' => $payloadHash,
-                'payload' => $encoded !== false ? $encoded : '{}',
-                'status' => 'processed',
-                'updated_at' => now(),
-                'created_at' => now(),
-            ]
-        );
+        DB::transaction(function () use ($gateway, $idempotencyKey, $subscriberId, $tenantId, $payloadHash, $encoded): void {
+            PostgresTenantGuc::set($tenantId);
+
+            DB::table('payment_webhook_logs')->updateOrInsert(
+                [
+                    'gateway' => $gateway,
+                    'idempotency_key' => $idempotencyKey,
+                ],
+                [
+                    'tenant_id' => $tenantId,
+                    'subscriber_id' => $subscriberId,
+                    'payload_hash' => $payloadHash,
+                    'payload' => $encoded !== false ? $encoded : '{}',
+                    'status' => 'processed',
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ]
+            );
+        });
     }
 
     public function verifyHmacSignature(string $payloadRaw, string $signature, string $secret): bool

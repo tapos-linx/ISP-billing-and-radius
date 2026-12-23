@@ -2,10 +2,9 @@
 # Prometheus, Grafana, Loki, and exporters for observability
 #
 # Usage:
-#   docker compose --profile monitoring up -d
-#   (Requires: --profile production or --profile staging enabled first)
-
-version: '3.8'
+#   docker compose --env-file /opt/isp-billing/infra/secrets/monitoring.env \
+#     -f infra/monitoring/docker-compose.monitoring.yml --profile monitoring up -d
+#   (Optional: add --profile freeradius-exporter once freeradius_aaa exposes a status port on infra_isp_internal_net.)
 
 services:
   # ========================================================================
@@ -22,7 +21,7 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
@@ -35,7 +34,7 @@ services:
     ports:
       - "${GRAFANA_BIND_IP:-127.0.0.1}:3000:3000"
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-changeme_in_env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?FATAL_GRAFANA_ADMIN_PASSWORD_REQUIRED}
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/isp_noc_sla_dashboard.json
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
@@ -45,7 +44,7 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
@@ -64,7 +63,7 @@ services:
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
@@ -77,65 +76,76 @@ services:
     volumes:
       - ./promtail/promtail-config.yml:/etc/promtail/config.yml:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - isp_logs:/var/log/isp:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /opt/isp-billing/backend/storage/logs:/var/log/isp:ro
     command: -config.file=/etc/promtail/config.yml
     depends_on:
       - loki
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
   # ========================================================================
-  # 5. PostgreSQL / Citus Cluster Exporter
+  # 5. PostgreSQL / Citus Cluster Exporter (least-privilege isp_app)
   # ========================================================================
   postgres_exporter:
     image: prometheuscommunity/postgres-exporter:v0.15.0
     container_name: isp_postgres_exporter
     environment:
-      DATA_SOURCE_NAME: "postgresql://${DB_USERNAME:-isp_admin}:${DB_PASSWORD:-${DB_PASSWORD}}@citus_master:5432/${DB_DATABASE:-isp_bss_oss}?sslmode=disable"
+      DATA_SOURCE_NAME: "postgresql://${DB_USERNAME:-isp_app}:${DB_PASSWORD:?FATAL_DB_PASSWORD_REQUIRED}@citus_master:5432/${DB_DATABASE:-isp_bss_oss}?sslmode=disable"
     ports:
       - "${PG_EXPORTER_BIND_IP:-127.0.0.1}:9187:9187"
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
   # ========================================================================
-  # 6. Redis Cluster Exporter
+  # 6. Redis Cluster Exporter (pinned version)
   # ========================================================================
   redis_exporter:
-    image: oliver006/redis_exporter:latest
+    image: oliver006/redis_exporter:v1.63.0
     container_name: isp_redis_exporter
     environment:
       REDIS_ADDR: "redis://redis_cluster:6379"
-      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:?FATAL_REDIS_PASSWORD_REQUIRED}"
     ports:
       - "${REDIS_EXPORTER_BIND_IP:-127.0.0.1}:9121:9121"
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
   # ========================================================================
-  # 7. FreeRADIUS Status Exporter
+  # 7. FreeRADIUS Status Exporter (internal-only UDP 18121 inside
+  #    infra_isp_internal_net; 18121 is NEVER published to host)
   # ========================================================================
   freeradius_exporter:
-    image: esutwo/freeradius-exporter:v1.2.0
+    build:
+      context: ./freeradius-exporter
+      dockerfile: Dockerfile
+    image: isp-billing/freeradius-exporter:local
     container_name: isp_freeradius_exporter
-    command: ["--radius.address=freeradius_aaa:18121", "--radius.secret=${RADIUS_STATUS_SECRET:-adminsecret}"]
+    environment:
+      RADIUS_STATUS_HOST: freeradius_aaa
+      RADIUS_STATUS_PORT: "18121"
+      RADIUS_STATUS_SECRET_FILE: /run/secrets/radius_status_secret.txt
+      LISTEN_PORT: "9812"
+    volumes:
+      - /opt/isp-billing/infra/secrets/radius_status_secret.txt:/run/secrets/radius_status_secret.txt:ro
     ports:
       - "${RADIUS_EXPORTER_BIND_IP:-127.0.0.1}:9812:9812"
     restart: always
     networks:
       - monitoring_net
-      - isp_internal_net
+      - infra_isp_internal_net
     profiles:
       - monitoring
 
@@ -146,11 +156,9 @@ networks:
     ipam:
       config:
         - subnet: 172.26.0.0/16
-  isp_internal_net:
+  infra_isp_internal_net:
     external: true
 
 volumes:
   loki_data:
     name: loki_data
-  isp_logs:
-    name: isp_logs

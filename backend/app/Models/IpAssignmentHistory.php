@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property Carbon|null $assigned_at
  * @property Carbon|null $released_at
  * @property Carbon|null $retained_until
+ * @property Subscriber|null $subscriber
  */
 class IpAssignmentHistory extends Model
 {

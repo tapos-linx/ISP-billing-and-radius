@@ -14,7 +14,9 @@ use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * P0-6: Multi-Stage Dunning, Grace Periods & Vacation Mode Service
@@ -135,11 +137,22 @@ class DunningPipelineService
             $subscriber->status = 'expired';
             $subscriber->save();
 
-            // Sync FreeRADIUS to walled_garden_pool
-            $password = (string) (DB::table('radcheck')
+            // Sync FreeRADIUS to walled_garden_pool (fail closed — never fall back to a hardcoded password)
+            $password = DB::table('radcheck')
                 ->where('subscriber_id', (string) $subscriber->subscriber_id)
                 ->where('attribute', 'Cleartext-Password')
-                ->value('value') ?: 'Tapos@2026');
+                ->value('value');
+
+            if (! is_string($password) || $password === '') {
+                Log::error('Dunning suspension aborted: missing RADIUS Cleartext-Password.', [
+                    'subscriber_id' => (string) $subscriber->subscriber_id,
+                    'tenant_id' => (int) $subscriber->tenant_id,
+                ]);
+
+                throw new RuntimeException(
+                    "Missing RADIUS Cleartext-Password for subscriber {$subscriber->subscriber_id}; refusing to sync fallback credential."
+                );
+            }
 
             $this->radiusSyncService->syncSubscriber([
                 'subscriber_id' => (string) $subscriber->subscriber_id,
@@ -190,11 +203,22 @@ class DunningPipelineService
             $subscriber->status = 'suspended';
             $subscriber->save();
 
-            // Sync RADIUS to walled_garden_pool so subscriber cannot consume bandwidth during vacation
-            $password = (string) (DB::table('radcheck')
+            // Sync RADIUS to walled_garden_pool so subscriber cannot consume bandwidth during vacation (fail closed)
+            $password = DB::table('radcheck')
                 ->where('subscriber_id', (string) $subscriber->subscriber_id)
                 ->where('attribute', 'Cleartext-Password')
-                ->value('value') ?: 'Tapos@2026');
+                ->value('value');
+
+            if (! is_string($password) || $password === '') {
+                Log::error('Vacation mode aborted: missing RADIUS Cleartext-Password.', [
+                    'subscriber_id' => (string) $subscriber->subscriber_id,
+                    'tenant_id' => (int) $subscriber->tenant_id,
+                ]);
+
+                throw new RuntimeException(
+                    "Missing RADIUS Cleartext-Password for subscriber {$subscriber->subscriber_id}; refusing to sync fallback credential."
+                );
+            }
 
             $this->radiusSyncService->syncSubscriber([
                 'subscriber_id' => (string) $subscriber->subscriber_id,

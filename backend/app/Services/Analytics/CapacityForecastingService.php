@@ -6,9 +6,12 @@ namespace App\Services\Analytics;
 
 use App\Models\CapacityForecast;
 use App\Models\FieldTechnician;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * P2-13: AI Capacity Exhaustion Forecasting & Nearest-Technician Splicing Dispatch Optimizer
@@ -54,13 +57,21 @@ class CapacityForecastingService
      */
     public function findNearestTechnician(int $tenantId, float $faultLat, float $faultLng): ?array
     {
+        if ($tenantId <= 0) {
+            throw new HttpException(403, 'Valid tenant context is required.');
+        }
+
         /** @var Collection<int, FieldTechnician> $techs */
-        $techs = FieldTechnician::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('status', 'available')
-            ->whereNotNull('current_lat')
-            ->whereNotNull('current_lng')
-            ->get();
+        $techs = DB::transaction(function () use ($tenantId): Collection {
+            PostgresTenantGuc::set($tenantId);
+
+            return FieldTechnician::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'available')
+                ->whereNotNull('current_lat')
+                ->whereNotNull('current_lng')
+                ->get();
+        });
 
         if ($techs->isEmpty()) {
             return null;
@@ -73,13 +84,14 @@ class CapacityForecastingService
             $lat = (float) $tech->current_lat;
             $lng = (float) $tech->current_lng;
 
-            // Haversine distance in kilometers
+            // Haversine distance in kilometers (clamped for floating-point edge stability)
             $dLat = deg2rad($faultLat - $lat);
             $dLng = deg2rad($faultLng - $lng);
             $a = sin($dLat / 2) * sin($dLat / 2) +
                 cos(deg2rad($lat)) * cos(deg2rad($faultLat)) *
                 sin($dLng / 2) * sin($dLng / 2);
-            $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+            $a = min(1.0, max(0.0, $a));
+            $c = 2 * atan2(sqrt($a), sqrt(max(0.0, 1.0 - $a)));
             $distKm = 6371.0 * $c;
 
             if ($distKm < $shortestDistanceKm) {

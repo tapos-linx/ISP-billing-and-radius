@@ -1,0 +1,136 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Audit/BillingAuditService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the BillingAuditLog model to understand the property definitions:
+[0m✱ [0mGlob "**/BillingAuditLog.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/BillingAuditLog.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The `DB::table()->first()` returns a result whose type PHPStan can't verify has the `hash_signature` property. Let me check if there's a way to make the type known to PHPStan.
+
+Let me run the PHPStan check first to confirm the exact error:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Audit/BillingAuditService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Instructions for interpreting errors
+---------
+
+Each error has an associated identifier, like `argument.type`
+or `return.missing`.
+
+Each error identifier has documentation at URL https://phpstan.org/error-identifiers/<identifier>
+This page contains code example, explanation why is this an error
+and instruction how to fix it.
+Before fixing the error, fetch the documentation page for its identifier.
+
+The error usually indicates a real bug or incorrect type in the code. Fix the underlying cause, do not just make the error go away.
+Do not add `@phpstan-ignore` comments, `@phpstan-ignore-next-line` comments, or baseline entries to suppress the error.
+Do not use assert() or inline @var PHPDoc tag to override PHPStan's inferred type.
+Do not add type casts just to silence errors.
+Do not widen parameter or return types just to make the error go away.
+ ------ ----------------------------------------------------------------------- 
+  Line   BillingAuditService.php                                                
+ ------ ----------------------------------------------------------------------- 
+  28     Access to an undefined property object::$hash_signature.               
+         🪪  property.notFound                                                  
+         💡  Learn more: https://phpstan.org/blog/solving-phpstan-access-to-und  
+         efined-property                                                        
+ ------ ----------------------------------------------------------------------- 
+
+
+ [ERROR] Found 1 error
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The `DB::table()->first()` returns a generic `object` type that PHPStan can't verify has the `hash_signature` property. The `BillingAuditLog` model already has `hash_signature` defined as a fillable property. The fix is to use the Eloquent model instead of the raw query builder, which gives PHPStan the proper type information.
+
+Let me fix this by using the `BillingAuditLog` model (which is already imported on line 7):
+[0m← [0mEdit backend/app/Services/Audit/BillingAuditService.php
+Index: backend/app/Services/Audit/BillingAuditService.php
+===================================================================
+--- backend/app/Services/Audit/BillingAuditService.php
++++ backend/app/Services/Audit/BillingAuditService.php
+@@ -23,10 +23,10 @@
+         ?array $newState = null,
+         ?string $ipAddress = null
+     ): BillingAuditLog {
+         // Fetch last hash for chaining
+-        $lastLog = DB::table('billing_audit_logs')->orderByDesc('id')->first();
+-        $prevHash = $lastLog ? $lastLog->hash_signature : str_repeat('0', 64);
++        $lastLog = BillingAuditLog::orderByDesc('id')->first();
++        $prevHash = $lastLog?->hash_signature ?? str_repeat('0', 64);
+ 
+         $payloadToSign = json_encode([
+             'prev_hash' => $prevHash,
+             'event_type' => $eventType,
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running PHPStan:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Audit/BillingAuditService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Instructions for interpreting errors
+---------
+
+Each error has an associated identifier, like `argument.type`
+or `return.missing`.
+
+Each error identifier has documentation at URL https://phpstan.org/error-identifiers/<identifier>
+This page contains code example, explanation why is this an error
+and instruction how to fix it.
+Before fixing the error, fetch the documentation page for its identifier.
+
+The error usually indicates a real bug or incorrect type in the code. Fix the underlying cause, do not just make the error go away.
+Do not add `@phpstan-ignore` comments, `@phpstan-ignore-next-line` comments, or baseline entries to suppress the error.
+Do not use assert() or inline @var PHPDoc tag to override PHPStan's inferred type.
+Do not add type casts just to silence errors.
+Do not widen parameter or return types just to make the error go away.
+ ------ ----------------------------------------------------------------------- 
+  Line   BillingAuditService.php                                                
+ ------ ----------------------------------------------------------------------- 
+  28     Using nullsafe property access "?->hash_signature" on left side of ??  
+         is unnecessary. Use -> instead.                                        
+         🪪  nullsafe.neverNull                                                 
+ ------ ----------------------------------------------------------------------- 
+
+
+ [ERROR] Found 1 error
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan says the nullsafe operator is unnecessary since `$lastLog` is inferred as never null. Let me use `->` instead:
+[0m← [0mEdit backend/app/Services/Audit/BillingAuditService.php
+Index: backend/app/Services/Audit/BillingAuditService.php
+===================================================================
+--- backend/app/Services/Audit/BillingAuditService.php
++++ backend/app/Services/Audit/BillingAuditService.php
+@@ -24,9 +24,9 @@
+         ?string $ipAddress = null
+     ): BillingAuditLog {
+         // Fetch last hash for chaining
+         $lastLog = BillingAuditLog::orderByDesc('id')->first();
+-        $prevHash = $lastLog?->hash_signature ?? str_repeat('0', 64);
++        $prevHash = $lastLog->hash_signature ?? str_repeat('0', 64);
+ 
+         $payloadToSign = json_encode([
+             'prev_hash' => $prevHash,
+             'event_type' => $eventType,
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Audit/BillingAuditService.php 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The error is fixed. Let me verify the final state of the file:
+[0m→ [0mRead backend/app/Services/Audit/BillingAuditService.php [90m[limit=35][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. Here's a summary of what was changed:
+
+**Problem**: PHPStan Level 8 error "Access to an undefined property object::$hash_signature" on line 28 because `DB::table()->first()` returns a generic `object` type that PHPStan can't verify has the `hash_signature` property.
+
+**Fix**: Changed from using the query builder to using the Eloquent model:
+- **Before**: `DB::table('billing_audit_logs')->orderByDesc('id')->first()` with ternary check
+- **After**: `BillingAuditLog::orderByDesc('id')->first()` with null-coalescing operator
+
+The `BillingAuditLog` model (already imported on line 7) defines `hash_signature` in its `$fillable` array, so PHPStan now recognizes the property. The `?? str_repeat('0', 64)` provides the same default fallback when no previous log exists.
+
+PHPStan now passes with `--no-problems`:
+```
+[OK] No errors
+```

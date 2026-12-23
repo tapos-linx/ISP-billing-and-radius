@@ -4,52 +4,189 @@ declare(strict_types=1);
 
 namespace App\Services\Sms;
 
+use App\Models\SmsDelivery;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Log;
+
 /**
- * P0-3: Carrier SMS Manager Service
+ * Phase 2: SMS Service
+ *
+ * Handles sending SMS messages via multiple gateways with delivery tracking,
+ * automatic retry, and reconciliation.
+ *
+ * @version 2.0
  */
 class SmsService
 {
-    protected SmsGatewayInterface $driver;
+    protected SmsGatewayInterface $gateway;
 
-    public function __construct(?SmsGatewayInterface $driver = null)
+    public function __construct()
     {
-        $this->driver = $driver ?? $this->resolveDriver();
+        $this->gateway = $this->resolveGateway();
     }
 
-    public function send(string $mobile, string $message, ?string $templateId = null): array
+    /**
+     * Resolve the appropriate SMS gateway based on configuration.
+     */
+    protected function resolveGateway(): SmsGatewayInterface
     {
-        return $this->driver->send($mobile, $message, $templateId);
+        $gateway = config('sms.default_gateway', 'mock');
+
+        switch ($gateway) {
+            case 'twilio':
+                return new TwilioSmsGateway;
+            case 'http':
+                return new GenericHttpSmsDriver;
+            case 'mock':
+            default:
+                return new MockSmsDriver;
+        }
     }
 
-    public function sendOtp(string $mobile, string $otpCode): array
+    /**
+     * Send an SMS message to a subscriber.
+     *
+     * @param  int|string  $subscriberId  The subscriber ID
+     * @param  string  $phoneNumber  Recipient phone number
+     * @param  string  $message  SMS content
+     * @param  string|null  $templateId  Optional template ID
+     * @return SmsDelivery The delivery record
+     */
+    public function sendToSubscriber(int|string $subscriberId, string $phoneNumber, string $message, ?string $templateId = null): SmsDelivery
     {
-        $msg = sprintf('Your Tapos Linx verification code is %s. Valid for 5 minutes. Do not share this OTP.', $otpCode);
+        // Create delivery record
+        $delivery = SmsDelivery::queue(
+            $this->gateway->name(),
+            $phoneNumber,
+            $message
+        );
 
-        return $this->driver->send($mobile, $msg, 'OTP_VERIFICATION');
+        // Associate with subscriber if provided
+        if ($subscriberId) {
+            $delivery->subscriber()->associate($subscriberId);
+            $delivery->save();
+        }
+
+        // Attempt to send
+        $sendResult = $this->gateway->send($phoneNumber, $message, $delivery->sms_delivery_id);
+
+        if ($sendResult['success'] ?? true) {
+            // Update with gateway message ID if provided
+            if (! empty($sendResult['message_id'] ?? false)) {
+                $delivery->update(['gateway_message_id' => $sendResult['message_id']]);
+            }
+            $delivery->markAsSent();
+        } else {
+            // Handle send failure
+            $delivery->markAsFailed($sendResult['error'] ?? 'Unknown sending error');
+            Log::error('SMS send failed', [
+                'gateway' => $this->gateway->name(),
+                'phone_number' => $phoneNumber,
+                'error' => $sendResult['error'] ?? null,
+            ]);
+        }
+
+        return $delivery;
     }
 
-    public function sendPaymentConfirmation(string $mobile, float $amount, string $trxId): array
+    /**
+     * Send SMS with retry logic.
+     *
+     * @param  SmsDelivery  $delivery  The delivery record
+     * @return SmsDelivery The updated delivery record
+     */
+    public function sendWithRetry(SmsDelivery $delivery): SmsDelivery
     {
-        $msg = sprintf('Payment of BDT %.2f received (TrxID: %s). Your Tapos Linx broadband connection is active. Thank you!', $amount, $trxId);
+        if ($delivery->isMaxAttemptsReached()) {
+            Log::error('SMS max attempts reached', [
+                'sms_delivery_id' => $delivery->sms_delivery_id,
+                'attempts' => $delivery->attempts,
+                'gateway' => $delivery->gateway,
+            ]);
 
-        return $this->driver->send($mobile, $msg, 'PAYMENT_CONFIRMATION');
+            return $delivery;
+        }
+
+        $phoneNumber = $delivery->phone_number;
+        $message = $delivery->message;
+
+        $sendResult = $this->gateway->send($phoneNumber, $message, $delivery->sms_delivery_id);
+
+        if ($sendResult['success'] ?? true) {
+            if (! empty($sendResult['message_id'] ?? false)) {
+                $delivery->update(['gateway_message_id' => $sendResult['message_id']]);
+            }
+            $delivery->markAsSent();
+        } else {
+            $delivery->markAsFailed($sendResult['error'] ?? 'Unknown sending error');
+            $delivery->refresh();
+
+            // Schedule retry if not at max attempts
+            if (! $delivery->isMaxAttemptsReached()) {
+                $retryWait = $delivery->getRetryWaitSeconds();
+                Log::info("SMS retry scheduled in {$retryWait}s", [
+                    'sms_delivery_id' => $delivery->sms_delivery_id,
+                    'next_attempt' => now()->addSeconds($retryWait)->toDateTimeString(),
+                ]);
+            }
+        }
+
+        return $delivery;
     }
 
-    public function sendExpiryAlert(string $mobile, int $daysRemaining, string $username): array
+    /**
+     * Reconcile SMS deliveries with carrier reports.
+     *
+     * This method should be called periodically (e.g., via cron) to process
+     * delivery status reports from SMS carriers/gateways.
+     *
+     * @param  array  $carrierReports  Raw reports from carrier
+     * @return int Number of deliveries reconciled
+     */
+    public function reconcile(array $carrierReports): int
     {
-        $msg = sprintf('Dear %s, your broadband subscription expires in %d days. Recharge via bKash/Nagad/Card to avoid disconnection.', $username, $daysRemaining);
+        $reconciled = 0;
 
-        return $this->driver->send($mobile, $msg, 'EXPIRY_ALERT');
+        foreach ($carrierReports as $report) {
+            $delivery = SmsDelivery::where('gateway_message_id', $report['message_id'] ?? null)
+                ->first();
+
+            if ($delivery) {
+                if ($report['status'] === 'delivered') {
+                    $delivery->markAsDelivered();
+                } elseif ($report['status'] === 'failed') {
+                    $delivery->markAsFailed($report['error'] ?? 'Carrier reported failure');
+                }
+
+                $reconciled++;
+            }
+        }
+
+        return $reconciled;
     }
 
-    protected function resolveDriver(): SmsGatewayInterface
+    /**
+     * Get delivery status for a subscriber's SMS messages.
+     *
+     * @param  int|string  $subscriberId  The subscriber ID
+     * @return Collection<SmsDelivery>
+     */
+    public function getSubscriberDeliveries(int|string $subscriberId): Collection
     {
-        $driverType = config('sms.driver', 'mock');
+        return SmsDelivery::where('subscriber_id', $subscriberId)
+            ->orderByDesc('sent_at')
+            ->get();
+    }
 
-        return match ($driverType) {
-            'generic_http' => app(GenericHttpSmsDriver::class),
-            'mock' => app(MockSmsDriver::class),
-            default => app(MockSmsDriver::class),
-        };
+    /**
+     * Get failed deliveries that need retry.
+     *
+     * @return Collection<SmsDelivery>
+     */
+    public function getFailedDeliveries(): Collection
+    {
+        return SmsDelivery::where('status', 'failed')
+            ->where('attempts', '<', 'max_attempts')
+            ->get();
     }
 }

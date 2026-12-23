@@ -1,0 +1,74 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Compliance/ComplianceReportingService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I can see the two PHPStan errors. Both are on lines where `strtotime` result is passed directly to `date()`'s second parameter, and `strtotime` can return `false` which PHPStan doesn't accept (it expects `int|null`).
+
+Let me fix both occurrences. The fix is to capture the `strtotime` result and handle the `false` case:
+[0m✗ [0mEdit backend/app/Services/Compliance/ComplianceReportingService.php failed
+[91m[1mError: [0mFound 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to replace every occurrence.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Both lines have the same pattern. Let me use `replaceAll`:
+[0m← [0mEdit backend/app/Services/Compliance/ComplianceReportingService.php
+Index: backend/app/Services/Compliance/ComplianceReportingService.php
+===================================================================
+--- backend/app/Services/Compliance/ComplianceReportingService.php
++++ backend/app/Services/Compliance/ComplianceReportingService.php
+@@ -13,9 +13,10 @@
+      */
+     public function generateMonthlyVatMushakReport(string $yearMonth): array
+     {
+         $startDate = "{$yearMonth}-01 00:00:00+00";
+-        $endDate = date('Y-m-d 00:00:00+00', strtotime("{$startDate} +1 month"));
++        $timestamp = strtotime("{$startDate} +1 month");
++        $endDate = $timestamp !== false ? date('Y-m-d 00:00:00+00', $timestamp) : "{$yearMonth}-01 00:00:00+00";
+ 
+         // Query settled invoices for the period
+         $stats = DB::table('invoices')
+             ->where('status', 'paid')
+@@ -73,9 +74,10 @@
+      */
+     public function generateBtrcRegulatoryReport(string $yearMonth): array
+     {
+         $startDate = "{$yearMonth}-01 00:00:00+00";
+-        $endDate = date('Y-m-d 00:00:00+00', strtotime("{$startDate} +1 month"));
++        $timestamp = strtotime("{$startDate} +1 month");
++        $endDate = $timestamp !== false ? date('Y-m-d 00:00:00+00', $timestamp) : "{$yearMonth}-01 00:00:00+00";
+ 
+         // 1. Subscriber Counts
+         $activeCount = DB::table('subscribers')->where('status', 'active')->count();
+         $expiredCount = DB::table('subscribers')->where('status', 'expired')->count();
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the file looks correct:
+[0m→ [0mRead backend/app/Services/Compliance/ComplianceReportingService.php [90m[limit=80][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fixes look correct. Now let me verify by running the PHPStan command:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Compliance/ComplianceReportingService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Compliance/ComplianceReportingService.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Compliance/ComplianceReportingService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan reports no errors. The fix is complete.
+
+**Summary of changes:** Fixed two PHPStan Level 8 errors in `backend/app/Services/Compliance/ComplianceReportingService.php` by capturing the `strtotime()` return value in a variable and checking for `false` before passing it to `date()`. Both `generateMonthlyVatMushakReport` (line 17) and `generateBtrcRegulatoryReport` (line 77) now follow the pattern:
+
+```php
+$timestamp = strtotime("{$startDate} +1 month");
+$endDate = $timestamp !== false ? date('Y-m-d 00:00:00+00', $timestamp) : "{$yearMonth}-01 00:00:00+00";
+```
+[0m$ [0mecho "Done"
+Done
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The two PHPStan Level 8 errors have been fixed. Both were caused by passing `strtotime()`'s `int|false` return value directly to `date()`'s `int|null` second parameter.
+
+**Changes made to** `backend/app/Services/Compliance/ComplianceReportingService.php`:
+
+- **Line 17** (`generateMonthlyVatMushakReport`): Split `strtotime()` into a variable with a `false` check before passing to `date()`
+- **Line 77** (`generateBtrcRegulatoryReport`): Same fix
+
+PHPStan now reports `No errors` with the given configuration.

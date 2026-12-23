@@ -14,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
@@ -32,7 +33,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->tenantContext = app(TenantContext::class);
     }
 
-    /** @test */
+    #[Test]
     public function tenant_context_bound_and_cleaned_by_with_tenant_context(): void
     {
         // Setup: context starts clean
@@ -40,7 +41,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertFalse($this->tenantContext->isSuperAdmin());
     }
 
-    /** @test */
+    #[Test]
     public function with_tenant_context_binds_tenant_id_and_resets_after(): void
     {
         $tenantId = 42;
@@ -60,7 +61,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin should be reset after callback');
     }
 
-    /** @test */
+    #[Test]
     public function with_tenant_context_resets_after_exception(): void
     {
         $tenantId = 1;
@@ -92,7 +93,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin should be reset after exception');
     }
 
-    /** @test */
+    #[Test]
     public function invalid_tenant_id_zero_resets_context(): void
     {
         $job = new ExpireOverdueSubscribersJob(0);
@@ -107,7 +108,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertNull($this->tenantContext->getTenantId(), 'Invalid tenantId (0) should result in null context');
     }
 
-    /** @test */
+    #[Test]
     public function super_admin_false_cannot_leak(): void
     {
         // Pre-set SuperAdmin=true
@@ -126,7 +127,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertNull($this->tenantContext->getTenantId(), 'Context should be reset after withTenantContext callback');
     }
 
-    /** @test */
+    #[Test]
     public function serialized_job_restores_tenant_id(): void
     {
         $tenantId = 7;
@@ -145,7 +146,7 @@ class InteractsWithTenantQueueTest extends TestCase
     /* Real queue dispatch through the tenant-binding middleware */
     /* ------------------------------------------------------------------ */
 
-    /** @test */
+    #[Test]
     public function real_queue_dispatch_binds_tenant_context_and_cleans_it_up(): void
     {
         ProbeTenantJob::$observed = null;
@@ -164,7 +165,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin flag must be reset after queue dispatch');
     }
 
-    /** @test */
+    #[Test]
     public function real_queue_dispatch_cleans_tenant_context_after_exception(): void
     {
         ProbeTenantJob::$observed = null;
@@ -185,7 +186,7 @@ class InteractsWithTenantQueueTest extends TestCase
         $this->assertFalse($this->tenantContext->isSuperAdmin(), 'SuperAdmin flag must be reset even when the job throws');
     }
 
-    /** @test */
+    #[Test]
     public function real_queue_dispatch_rejects_non_positive_tenant_id(): void
     {
         $this->expectException(\InvalidArgumentException::class);

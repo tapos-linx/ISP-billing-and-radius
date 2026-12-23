@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Multi-Vendor RADIUS VSA Profile
@@ -57,6 +58,42 @@ class VendorProfile extends Model
             'vsa_attributes' => 'array',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Normalize vendor key to canonical form matching MultiVendorVsaService::normalizeVendorKey()
+     */
+    protected static function normalizeVendorKey(string $vendor): string
+    {
+        $vendor = strtolower(trim($vendor));
+
+        return match ($vendor) {
+            'mikrotik', 'routeros' => 'mikrotik',
+            'cisco', 'cisco_ios', 'asr', 'ios-xe' => 'cisco_ios',
+            'juniper', 'junos' => 'juniper',
+            'huawei', 'huawei_vrp', 'vrp', 'me60' => 'huawei_vrp',
+            'zte', 'zxros', 'zxr10' => 'zte',
+            'nokia', 'nokia_sros', 'sros', '7750', 'sr' => 'nokia_sros',
+            'accel_ppp', 'accel', 'radius', 'accel-ppp' => 'accel_ppp',
+            'olt_tr069', 'olt', 'tr069', 'gpon', 'xgspon', 'xgs-pon' => 'olt_tr069',
+            default => $vendor,
+        };
+    }
+
+    /**
+     * Boot the model, registering cache cleanup hooks
+     */
+    protected static function booted(): void
+    {
+        static::saved(function ($model) {
+            $normalizedKey = static::normalizeVendorKey($model->vendor_key);
+            Cache::forget('radius:vendor_profile:'.$normalizedKey);
+        });
+
+        static::deleted(function ($model) {
+            $normalizedKey = static::normalizeVendorKey($model->vendor_key);
+            Cache::forget('radius:vendor_profile:'.$normalizedKey);
+        });
     }
 
     /**

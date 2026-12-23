@@ -447,7 +447,8 @@ CREATE TABLE IF NOT EXISTS backup_runs (
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
     error_message TEXT,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_backup_runs_status ON backup_runs (tenant_id, status, created_at);
 
@@ -638,6 +639,105 @@ CREATE TABLE IF NOT EXISTS ticket_canned_replies (
 
 -- The dunning_state, suspended_at, grace_until columns are already included in the subscribers table above.
 -- This section is a reminder that these columns must exist for the DunningPipelineService to function.
+
+-- -----------------------------------------------------------------------------
+-- 21. Wave 1B Pre-Auth / Webhook / M2M Tenant Resolver Functions (SECURITY DEFINER)
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.resolve_invoice_tenant_id(p_invoice_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
+    SELECT i.tenant_id
+      INTO v_tenant_id
+      FROM public.invoices AS i
+     WHERE i.invoice_id = p_invoice_id
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.resolve_subscriber_tenant_id(p_subscriber_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
+    SELECT s.tenant_id
+      INTO v_tenant_id
+      FROM public.subscribers AS s
+     WHERE s.subscriber_id = p_subscriber_id
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.verify_invoice_subscriber_binding(p_invoice_id uuid, p_subscriber_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
+    SELECT i.tenant_id
+      INTO v_tenant_id
+      FROM public.invoices AS i
+     WHERE i.invoice_id = p_invoice_id
+       AND i.subscriber_id = p_subscriber_id
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.resolve_voucher_tenant_id(p_code text)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_tenant_id integer;
+BEGIN
+    SELECT v.tenant_id
+      INTO v_tenant_id
+      FROM public.hotspot_vouchers AS v
+     WHERE v.code = p_code
+     LIMIT 1;
+
+    RETURN v_tenant_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_invoice_tenant_id(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.resolve_subscriber_tenant_id(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.verify_invoice_subscriber_binding(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.resolve_voucher_tenant_id(text) FROM PUBLIC;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'isp_app') THEN
+        GRANT EXECUTE ON FUNCTION public.resolve_invoice_tenant_id(uuid) TO isp_app;
+        GRANT EXECUTE ON FUNCTION public.resolve_subscriber_tenant_id(uuid) TO isp_app;
+        GRANT EXECUTE ON FUNCTION public.verify_invoice_subscriber_binding(uuid, uuid) TO isp_app;
+        GRANT EXECUTE ON FUNCTION public.resolve_voucher_tenant_id(text) TO isp_app;
+    END IF;
+END $$;
 
 -- -----------------------------------------------------------------------------
 -- End of init-citus-subscribers.sql

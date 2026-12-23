@@ -9,9 +9,11 @@ use App\Models\Onu;
 use App\Models\Subscriber;
 use App\Models\Ticket;
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * Release 2.3: Tier-1 AI Autonomous Support Bot (WhatsApp & Web Copilot)
@@ -156,12 +158,21 @@ class Tier1AiSupportBotService
         $rxPower = $onu ? (float) $onu->rx_power_dbm : round(-21.5 - (rand(1, 40) / 10), 2);
         $distance = $onu ? (int) $onu->distance_m : 340;
 
-        // Query radacct for active session
-        $activeSession = DB::table('radacct')
-            ->where('username', $subscriber->username)
-            ->whereNull('acctstoptime')
-            ->latest('radacctid')
-            ->first();
+        // Query radacct for active session (tenant-scoped Citus SET LOCAL)
+        $subTenantId = (int) $subscriber->tenant_id;
+        $activeSession = null;
+        if ($subTenantId > 0) {
+            $activeSession = DB::transaction(function () use ($subscriber, $subTenantId): ?object {
+                PostgresTenantGuc::set($subTenantId);
+
+                return DB::table('radacct')
+                    ->where('username', $subscriber->username)
+                    ->where('tenant_id', $subTenantId)
+                    ->whereNull('acctstoptime')
+                    ->latest('radacctid')
+                    ->first();
+            });
+        }
 
         $sessionStatus = $activeSession ? 'ONLINE' : 'OFFLINE';
         $ipAddress = $activeSession ? (string) ($activeSession->framedipaddress ?? null) : '100.64.12.45';
@@ -172,9 +183,14 @@ class Tier1AiSupportBotService
             $diagnosis = "⚠️ Low optical light detected ({$rxPower} dBm). Physical fiber bend or connector dust likely.";
             $action = 'DISPATCH_FIELD_TECH';
 
+            $subscriberTenantId = (int) $subscriber->tenant_id;
+            if ($subscriberTenantId <= 0) {
+                throw new InvalidArgumentException("Subscriber {$subscriber->subscriber_id} is missing a valid tenant_id.");
+            }
+
             // Auto-create trouble ticket adhering to schema
             Ticket::withoutGlobalScopes()->create([
-                'tenant_id' => $subscriber->tenant_id ?? 1,
+                'tenant_id' => $subscriberTenantId,
                 'ticket_number' => 'TICK-'.strtoupper(Str::random(8)),
                 'subscriber_id' => $subscriber->subscriber_id,
                 'category' => 'optical_fiber',

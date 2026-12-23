@@ -12,6 +12,9 @@ use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Network\NasCircuitBreaker;
 use App\Services\Network\RouterDriverFactory;
 use App\Services\Network\TimeoutAndRetryPolicy;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\PreAuthTenantResolver;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -77,7 +80,16 @@ class RadiusCoaService
      */
     private function resolveDefaultNAS(): array
     {
-        $nas = DB::table('nas')->first();
+        $tenantId = app(TenantContext::class)->getTenantId();
+        if ($tenantId !== null && $tenantId > 0) {
+            $nas = DB::transaction(function () use ($tenantId): ?object {
+                PostgresTenantGuc::set($tenantId);
+
+                return DB::table('nas')->where('tenant_id', $tenantId)->first();
+            });
+        } else {
+            $nas = DB::table('nas')->first();
+        }
         $nasIp = $nas ? (string) ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
 
         // MIKROTIK_MOCK_MODE short-circuits before the P0-04 fail-closed check:
@@ -126,8 +138,8 @@ class RadiusCoaService
             $payload .= "Acct-Session-Id = \"{$acctSessionId}\"\n";
         }
 
-        // Load NAS model for vendor config
-        $nasModel = Nas::query()->where('nasname', $nasIp)->first();
+        // Load NAS model for vendor config (tenant-scoped via Citus SET LOCAL when resolved)
+        $nasModel = $this->findNasByIp($nasIp, $subscriberId);
         $policy = $nasModel ? TimeoutAndRetryPolicy::fromNas($nasModel) : new TimeoutAndRetryPolicy(
             coaTimeout: 2, coaRetries: 1, sshTimeout: 10, apiTimeout: 10,
             netconfTimeout: 15, tr069Timeout: 15, enableFallback: true
@@ -233,8 +245,8 @@ class RadiusCoaService
         }
         $payload .= "Mikrotik-Rate-Limit = \"{$rateLimit}\"\n";
 
-        // Load NAS model for vendor config
-        $nasModel = Nas::query()->where('nasname', $nasIp)->first();
+        // Load NAS model for vendor config (tenant-scoped via Citus SET LOCAL when resolved)
+        $nasModel = $this->findNasByIp($nasIp, $subscriberId);
         $policy = $nasModel ? TimeoutAndRetryPolicy::fromNas($nasModel) : new TimeoutAndRetryPolicy(
             coaTimeout: 2, coaRetries: 1, sshTimeout: 10, apiTimeout: 10,
             netconfTimeout: 15, tr069Timeout: 15, enableFallback: true
@@ -468,6 +480,27 @@ class RadiusCoaService
             $this->getMetrics()->recordCoaLatency($duration, $packetType, false);
             throw $e;
         }
+    }
+
+    private function findNasByIp(string $nasIp, ?string $subscriberId = null): ?Nas
+    {
+        $tenantId = app(TenantContext::class)->getTenantId();
+        if (($tenantId === null || $tenantId <= 0) && $subscriberId !== null && $subscriberId !== '') {
+            $tenantId = PreAuthTenantResolver::resolveBySubscriber($subscriberId);
+        }
+
+        if ($tenantId !== null && $tenantId > 0) {
+            return DB::transaction(function () use ($nasIp, $tenantId): ?Nas {
+                PostgresTenantGuc::set($tenantId);
+
+                return Nas::query()
+                    ->where('nasname', $nasIp)
+                    ->where('tenant_id', $tenantId)
+                    ->first();
+            });
+        }
+
+        return Nas::query()->where('nasname', $nasIp)->first();
     }
 
     protected function parseRateToKbps(string $rate): int

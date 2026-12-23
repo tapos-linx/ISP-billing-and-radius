@@ -28,6 +28,7 @@ final class SubscriberRadiusSyncTest extends TestCase
             'password' => 'Tapos@2026',
             'rate_limit' => '20M/20M',
             'status' => 'active',
+            'tenant_id' => 1,
         ]);
 
         $row = DB::table('radcheck')
@@ -68,6 +69,7 @@ final class SubscriberRadiusSyncTest extends TestCase
             'password' => 'Pass@2026',
             'rate_limit' => '20M/20M',
             'status' => 'expired',
+            'tenant_id' => 1,
         ]);
 
         $pool = DB::table('radreply')

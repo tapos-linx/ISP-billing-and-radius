@@ -50,7 +50,8 @@ class PaymentReceiptMail extends Mailable
      */
     public function attachments(): array
     {
-        if (! $this->invoice) {
+        $invoice = $this->invoice;
+        if ($invoice === null) {
             return [];
         }
 
@@ -58,8 +59,8 @@ class PaymentReceiptMail extends Mailable
 
         return [
             Attachment::fromData(
-                fn () => $pdfService->generatePdf($this->invoice),
-                sprintf('mushak-6.3-receipt-%s.pdf', substr((string) $this->invoice->invoice_id, 0, 8))
+                fn () => $pdfService->generatePdf($invoice),
+                sprintf('mushak-6.3-receipt-%s.pdf', substr((string) $invoice->invoice_id, 0, 8))
             )->withMime('application/pdf'),
         ];
     }

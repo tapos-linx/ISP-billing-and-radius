@@ -8,6 +8,7 @@ use App\Contracts\Billing\DunningStateMachineInterface;
 use App\Jobs\DispatchCoaDisconnectJob;
 use App\Models\Invoice;
 use App\Models\Subscriber;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -30,7 +31,10 @@ class DunningStateMachine implements DunningStateMachineInterface
         }
 
         $username = $subscriber->username;
-        $tenantId = $subscriber->tenant_id;
+        $tenantId = (int) $subscriber->tenant_id;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException("Subscriber {$subscriberId} is missing a valid positive tenant_id.");
+        }
 
         $now = now();
         $updateData = [
@@ -44,64 +48,65 @@ class DunningStateMachine implements DunningStateMachineInterface
             $updateData['suspended_at'] = null;
         }
 
-        DB::table('subscribers')
-            ->where('subscriber_id', $subscriberId)
-            ->update($updateData);
+        DB::transaction(function () use ($subscriberId, $username, $tenantId, $targetState, $updateData, $reason, $now): void {
+            PostgresTenantGuc::set($tenantId);
 
-        // 1. Update FreeRADIUS radreply walled garden pool
-        if (in_array($targetState, ['expired', 'suspended'], true)) {
-            // Apply walled garden pool in radreply
-            DB::table('radreply')->updateOrInsert(
-                [
-                    'subscriber_id' => $subscriberId,
-                    'username' => $username,
-                    'attribute' => 'Framed-Pool',
-                ],
-                [
-                    'op' => ':=',
-                    'value' => 'walled_garden_pool',
-                ]
-            );
+            DB::table('subscribers')
+                ->where('subscriber_id', $subscriberId)
+                ->where('tenant_id', $tenantId)
+                ->update($updateData);
 
-            // Disconnect current session via critical queue
+            // 1. Update FreeRADIUS radreply walled garden pool
+            if (in_array($targetState, ['expired', 'suspended'], true)) {
+                DB::table('radreply')->updateOrInsert(
+                    [
+                        'subscriber_id' => $subscriberId,
+                        'username' => $username,
+                        'tenant_id' => $tenantId,
+                        'attribute' => 'Framed-Pool',
+                    ],
+                    [
+                        'op' => ':=',
+                        'value' => 'walled_garden_pool',
+                    ]
+                );
+            } elseif ($targetState === 'active') {
+                DB::table('radreply')
+                    ->where('username', $username)
+                    ->where('tenant_id', $tenantId)
+                    ->where('attribute', 'Framed-Pool')
+                    ->where('value', 'walled_garden_pool')
+                    ->delete();
+            }
+
+            // 2. Audit in dunning_events
+            $activeInvoice = Invoice::where('subscriber_id', $subscriberId)
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'unpaid')
+                ->latest('created_at')
+                ->first();
+
+            $invoiceId = $activeInvoice ? (string) $activeInvoice->invoice_id : (string) Str::uuid();
+
+            DB::table('dunning_events')->insert([
+                'tenant_id' => $tenantId,
+                'subscriber_id' => $subscriberId,
+                'invoice_id' => $invoiceId,
+                'stage' => $targetState,
+                'fee_assessed_bdt' => 0.00,
+                'notes' => $reason ?? "Transitioned to {$targetState}",
+                'created_at' => $now,
+            ]);
+        });
+
+        // Dispatch CoA disconnect outside DB lock
+        if (in_array($targetState, ['expired', 'suspended', 'active'], true)) {
             DispatchCoaDisconnectJob::dispatch(
                 $username,
                 $subscriberId,
-                (int) $tenantId
-            )->onQueue('critical');
-        } elseif ($targetState === 'active') {
-            // Remove walled garden pool
-            DB::table('radreply')
-                ->where('username', $username)
-                ->where('attribute', 'Framed-Pool')
-                ->where('value', 'walled_garden_pool')
-                ->delete();
-
-            // Kick session to re-auth on high-speed profile
-            DispatchCoaDisconnectJob::dispatch(
-                $username,
-                $subscriberId,
-                (int) $tenantId
+                $tenantId
             )->onQueue('critical');
         }
-
-        // 2. Audit in dunning_events
-        $activeInvoice = Invoice::where('subscriber_id', $subscriberId)
-            ->where('status', 'unpaid')
-            ->latest('created_at')
-            ->first();
-
-        $invoiceId = $activeInvoice ? (string) $activeInvoice->invoice_id : (string) Str::uuid();
-
-        DB::table('dunning_events')->insert([
-            'tenant_id' => (int) $subscriber->tenant_id,
-            'subscriber_id' => $subscriberId,
-            'invoice_id' => $invoiceId,
-            'stage' => $targetState,
-            'fee_assessed_bdt' => 0.00,
-            'notes' => $reason ?? "Transitioned to {$targetState}",
-            'created_at' => $now,
-        ]);
 
         return true;
     }

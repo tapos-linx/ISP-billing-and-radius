@@ -57,11 +57,20 @@ class DunningLifecycleAndWalledGardenTest extends TestCase
             return $job->username === $username && $job->subscriberId === $subscriberId;
         });
 
-        // 5. Verify dunning_events audit row
-        $event = DB::table('dunning_events')
-            ->where('subscriber_id', $subscriberId)
-            ->where('stage', 'expired')
-            ->first();
+        // 5. Verify dunning_events audit row under fail-closed tenant RLS
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::select("SELECT set_config('app.current_tenant_id', '1', false)");
+        }
+        try {
+            $event = DB::table('dunning_events')
+                ->where('subscriber_id', $subscriberId)
+                ->where('stage', 'expired')
+                ->first();
+        } finally {
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                DB::select("SELECT set_config('app.current_tenant_id', '', false)");
+            }
+        }
 
         $this->assertNotNull($event);
         $this->assertSame('Monthly subscription bill overdue', $event->notes);

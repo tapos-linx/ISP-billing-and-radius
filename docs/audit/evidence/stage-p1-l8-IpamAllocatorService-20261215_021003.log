@@ -1,0 +1,123 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Ipam/IpamAllocatorService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the IP pool model and database schema to understand the proper types.
+[0m✱ [0mGrep "ip_pools" [90min . · 31 matches[0m
+[0m✱ [0mGrep "class IpPool" [90min . · 2 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/IpPool.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the TenantScope to understand if using the Eloquent model would cause issues:
+[0m✱ [0mGrep "class TenantScope" [90min . · 2 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/Scopes/TenantScope.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGrep "trait BelongsToTenant" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/Concerns/BelongsToTenant.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The PHPStan errors are because `$pool` is typed as `object|null`, and PHPStan doesn't know about the `range_start`, `range_end`, and `pool_name` properties. The code uses `DB::table('ip_pools')` which returns a generic `stdClass`, but the `IpPool` model exists with these exact properties.
+
+The fix: switch to using the `IpPool` model (which PHPStan knows the type of) while using `withoutGlobalScopes()` to preserve the original behavior (no tenant filtering, since the original `DB::table()` query didn't filter by tenant).
+[0m← [0mEdit backend/app/Services/Ipam/IpamAllocatorService.php
+Index: backend/app/Services/Ipam/IpamAllocatorService.php
+===================================================================
+--- backend/app/Services/Ipam/IpamAllocatorService.php
++++ backend/app/Services/Ipam/IpamAllocatorService.php
+@@ -15,11 +15,11 @@
+      */
+     public function allocateNextIp(int $ipPoolId, string $subscriberId, int $tenantId = 1): string
+     {
+         return DB::transaction(function () use ($ipPoolId, $subscriberId, $tenantId): string {
+-            /** @var object|null $pool */
+-            $pool = DB::table('ip_pools')
+-                ->where('id', $ipPoolId)
++            /** @var \App\Models\IpPool|null $pool */
++            $pool = IpPool::where('id', $ipPoolId)
++                ->withoutGlobalScopes()
+                 ->lockForUpdate()
+                 ->first();
+ 
+             if (! $pool) {
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running PHPStan as requested:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Ipam/IpamAllocatorService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Instructions for interpreting errors
+---------
+
+Each error has an associated identifier, like `argument.type`
+or `return.missing`.
+
+Each error identifier has documentation at URL https://phpstan.org/error-identifiers/<identifier>
+This page contains code example, explanation why is this an error
+and instruction how to fix it.
+Before fixing the error, fetch the documentation page for its identifier.
+
+The error usually indicates a real bug or incorrect type in the code. Fix the underlying cause, do not just make the error go away.
+Do not add `@phpstan-ignore` comments, `@phpstan-ignore-next-line` comments, or baseline entries to suppress the error.
+Do not use assert() or inline @var PHPDoc tag to override PHPStan's inferred type.
+Do not add type casts just to silence errors.
+Do not widen parameter or return types just to make the error go away.
+ ------ ---------------------------------------------------------------------- 
+  Line   IpamAllocatorService.php                                              
+ ------ ---------------------------------------------------------------------- 
+  20     Call to static method where() on an unknown class                     
+         App\Services\Ipam\IpPool.                                             
+         🪪  class.notFound                                                    
+         💡  Learn more at https://phpstan.org/user-guide/discovering-symbols  
+ ------ ---------------------------------------------------------------------- 
+
+
+ [ERROR] Found 1 error
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The error is about the class not being found. I need to add the proper import. Let me check the current imports and add the `use` statement:
+[0m→ [0mRead backend/app/Services/Ipam/IpamAllocatorService.php [90m[limit=15][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Ipam/IpamAllocatorService.php
+Index: backend/app/Services/Ipam/IpamAllocatorService.php
+===================================================================
+--- backend/app/Services/Ipam/IpamAllocatorService.php
++++ backend/app/Services/Ipam/IpamAllocatorService.php
+@@ -3,8 +3,9 @@
+ declare(strict_types=1);
+ 
+ namespace App\Services\Ipam;
+ 
++use App\Models\IpPool;
+ use Illuminate\Support\Facades\DB;
+ use InvalidArgumentException;
+ use RuntimeException;
+ 
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Ipam/IpamAllocatorService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan passes with no errors. Let me verify the final state of the file:
+[0m→ [0mRead backend/app/Services/Ipam/IpamAllocatorService.php [90m[limit=35][0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. Here's a summary of what was changed:
+
+**Problem:** PHPStan Level 8 errors about undefined properties `object::$range_start`, `object::$range_end`, and `object::$pool_name` because `$pool` was typed as `object|null` from `DB::table()`, and PHPStan had no type information about the database columns.
+
+**Fix (2 changes in `backend/app/Services/Ipam/IpamAllocatorService.php`):**
+
+1. **Added import** (line 7): `use App\Models\IpPool;`
+
+2. **Changed the pool query** (lines 20-24):
+   - Before: `DB::table('ip_pools')->where('id', $ipPoolId)->lockForUpdate()->first()` with `/** @var object|null $pool */`
+   - After: `IpPool::where('id', $ipPoolId)->withoutGlobalScopes()->lockForUpdate()->first()` with `/** @var \App\Models\IpPool|null $pool */`
+
+3. **Why `withoutGlobalScopes()`**: The `IpPool` model has a global `TenantScope` that filters by `tenant_id`. Since the original `DB::table()` query didn't apply tenant filtering, `withoutGlobalScopes()` preserves the original behavior while still letting PHPStan know the type is `IpPool` (which has `range_start`, `range_end`, and `pool_name` as fillable properties).
+
+PHPStan now passes with `--memory-limit=1G --no-progress` and zero errors.
+[0m✗ [0mdone Unknown failed
+[91m[1mError: [0mNo tool named "done" is currently available. Please use a tool from the available tool list.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. The four PHPStan Level 8 errors in `IpamAllocatorService.php` have been resolved by switching from `DB::table()` to the `IpPool` Eloquent model with a proper type annotation, and using `withoutGlobalScopes()` to preserve the original query behavior.
+界.done.

@@ -4,22 +4,28 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\Subscriber;
 use App\Services\Bandwidth\FupManagementService;
 use App\Services\Bandwidth\TimeOfDayBoostService;
 use App\Services\Compliance\CgnatCorrelationService;
 use App\Services\Radius\MultiVendorVsaService;
+use App\Services\Rbac\RbacService;
 use App\Services\Traffic\NetflowAnalysisService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Phase 2 (P1 Batch 1): AAA, Traffic & Bandwidth Engineering Controller
  */
 class TrafficAndAaaController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected FupManagementService $fupService,
         protected TimeOfDayBoostService $boostService,
@@ -127,10 +133,26 @@ class TrafficAndAaaController extends Controller
     public function getTrafficBreakdown(Request $request): JsonResponse
     {
         $subId = $request->query('subscriber_id');
+        $subscriberId = is_string($subId) && $subId !== '' ? $subId : null;
         $hours = (int) ($request->query('hours', 24));
 
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+
+            if ($subscriberId !== null) {
+                $sub = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subscriberId)->first();
+                if ($sub === null || (int) $sub->tenant_id !== (int) $user->tenant_id) {
+                    return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access denied.'], Response::HTTP_FORBIDDEN);
+                }
+            }
+        }
+
         $breakdown = $this->netflowService->getTrafficBreakdown(
-            subscriberId: is_string($subId) ? $subId : null,
+            subscriberId: $subscriberId,
             hours: $hours
         );
 
@@ -151,7 +173,7 @@ class TrafficAndAaaController extends Controller
 
         $binding = $this->cgnatService->allocatePortBlock(
             subscriberId: $validated['subscriber_id'],
-            tenantId: 1,
+            tenantId: $this->resolveStrictTenantId($request),
             privateIp: $validated['private_ip'],
             publicIp: $validated['public_ip'],
             portCount: (int) ($validated['port_count'] ?? 1000)

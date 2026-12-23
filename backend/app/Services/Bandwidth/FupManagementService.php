@@ -12,11 +12,13 @@ use App\Models\Tariff;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
-use App\Services\Sms\SmsService;
+use App\Services\Sms\SmsDeliveryService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * P1-1: Fair Usage Policy (FUP) Engine, Dynamic Throttling & Top-Up Service
@@ -27,7 +29,7 @@ class FupManagementService
         protected RadiusCoaService $coaService,
         protected DoubleEntryLedgerService $ledgerService,
         protected BillingAuditService $auditService,
-        protected SmsService $smsService
+        protected SmsDeliveryService $smsService
     ) {}
 
     /**
@@ -48,12 +50,22 @@ class FupManagementService
             $fup = $this->initializeQuotaCycle($subscriber, $now);
         }
 
-        // 2. Aggregate current cycle octets from radacct
-        $acctBytes = (int) DB::table('radacct')
-            ->where('username', $subscriber->username)
-            ->where('acctstarttime', '>=', $fup->cycle_start)
-            ->selectRaw('COALESCE(SUM(acctinputoctets + acctoutputoctets), 0) as total_bytes')
-            ->value('total_bytes');
+        // 2. Aggregate current cycle octets from radacct (tenant-scoped Citus SET LOCAL)
+        $tenantId = (int) $subscriber->tenant_id;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException("Subscriber {$subscriber->subscriber_id} is missing a valid positive tenant_id.");
+        }
+
+        $acctBytes = DB::transaction(function () use ($subscriber, $fup, $tenantId): int {
+            PostgresTenantGuc::set($tenantId);
+
+            return (int) DB::table('radacct')
+                ->where('username', $subscriber->username)
+                ->where('tenant_id', $tenantId)
+                ->where('acctstarttime', '>=', $fup->cycle_start)
+                ->selectRaw('COALESCE(SUM(acctinputoctets + acctoutputoctets), 0) as total_bytes')
+                ->value('total_bytes');
+        });
 
         $fup->used_bytes = $acctBytes;
         $totalAllowance = $fup->data_limit_bytes + $fup->rollover_bytes;
@@ -89,7 +101,8 @@ class FupManagementService
             );
 
             $this->smsService->send(
-                '01700000000',
+                $subscriber->subscriber_id,
+                $subscriber->phone_number ?? '01700000000',
                 sprintf('Dear %s, you have consumed 100%% of your data quota. Bandwidth reduced to %s. Purchase top-up to restore speed.', $subscriber->username, $fup->throttle_rate_limit),
                 'FUP_BREACH'
             );

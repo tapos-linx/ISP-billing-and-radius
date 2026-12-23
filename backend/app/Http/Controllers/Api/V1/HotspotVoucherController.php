@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Models\HotspotProfile;
 use App\Models\HotspotVoucher;
@@ -18,6 +19,8 @@ use Illuminate\Http\Response;
  */
 class HotspotVoucherController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected HotspotVoucherService $voucherService,
         protected TenantContext $tenantContext
@@ -45,7 +48,7 @@ class HotspotVoucherController extends Controller
             'simultaneous_use' => 'nullable|integer|min:1',
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? 1;
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $profile = HotspotProfile::create([
             'tenant_id' => $tenantId,
@@ -75,7 +78,7 @@ class HotspotVoucherController extends Controller
             'custom_price' => 'nullable|numeric|min:0',
         ]);
 
-        $tenantId = $this->tenantContext->getTenantId() ?? 1;
+        $tenantId = $this->resolveStrictTenantId($request);
 
         $vouchers = $this->voucherService->generateBatch(
             $tenantId,

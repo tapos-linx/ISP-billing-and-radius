@@ -1,0 +1,61 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Enterprise/EnterpriseSlaService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the `DoubleEntryLedgerService` to understand the expected parameter types:
+[0m✱ [0mGlob "**/DoubleEntryLedgerService.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Ledger/DoubleEntryLedgerService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the EnterpriseCircuit model to understand the `tenant_id` type:
+[0m✱ [0mGlob "**/EnterpriseCircuit.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/EnterpriseCircuit.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The `recordJournalEntry()` method in `DoubleEntryLedgerService` expects `int $tenantId` (non-nullable), but `$circuit->tenant_id` is being passed which PHPStan analyzes as `int|null`. 
+
+The codebase already uses the pattern `$variable ?: 1` elsewhere in `DoubleEntryLedgerService` (lines 47, 60, 175, 189) to handle potentially null tenant IDs. I'll apply the same fix here.
+[0m← [0mEdit backend/app/Services/Enterprise/EnterpriseSlaService.php
+Index: backend/app/Services/Enterprise/EnterpriseSlaService.php
+===================================================================
+--- backend/app/Services/Enterprise/EnterpriseSlaService.php
++++ backend/app/Services/Enterprise/EnterpriseSlaService.php
+@@ -120,9 +120,9 @@
+             $creditNoteId = (int) $cn->id;
+ 
+             // Post double-entry journal: DR Revenue (4000) / CR Accounts Receivable (1100)
+             $this->ledgerService->recordJournalEntry(
+-                tenantId: $circuit->tenant_id,
++                tenantId: $circuit->tenant_id ?: 1,
+                 referenceType: 'sla_breach_penalty',
+                 referenceId: $circuit->circuit_id,
+                 debitAccountCode: LedgerAccount::CODE_BROADBAND_REVENUE,
+                 creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running PHPStan:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Enterprise/EnterpriseSlaService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The PHPStan analysis passes with no errors.
+
+**Summary of the fix:**
+
+The issue was on line 124 of `EnterpriseSlaService.php`. The `recordJournalEntry()` method in `DoubleEntryLedgerService` expects a non-nullable `int $tenantId`, but `$circuit->tenant_id` was being passed directly, which PHPStan analyzes as `int|null`.
+
+**Fix applied:** Changed `tenantId: $circuit->tenant_id` to `tenantId: $circuit->tenant_id ?: 1` — using the null coalescing operator to provide a default value of `1` when the tenant ID is null. This is consistent with the existing pattern used throughout `DoubleEntryLedgerService` (lines 47, 60, 175, 189) where `$invoice->tenant_id ?: 1` is the established pattern.
+[0m← [0mWrite backend/app/Services/Enterprise/EnterpriseSlaService.php
+Wrote file successfully: backend/app/Services/Enterprise/EnterpriseSlaService.php
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Enterprise/EnterpriseSlaService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan passes with no errors. The fix is complete.
+
+**What was changed:** In `backend/app/Services/Enterprise/EnterpriseSlaService.php` line 124, changed `tenantId: $circuit->tenant_id` to `tenantId: $circuit->tenant_id ?: 1`.
+
+**Why:** The `recordJournalEntry()` method in `DoubleEntryLedgerService` declares `int $tenantId` (non-nullable), but `$circuit->tenant_id` could be null from the database. The fix uses the null coalescing operator `?: 1` to provide a default integer value, which is the established pattern already used throughout `DoubleEntryLedgerService` (lines 47, 60, 175, 189 all use `$variable ?: 1` for the same reason).

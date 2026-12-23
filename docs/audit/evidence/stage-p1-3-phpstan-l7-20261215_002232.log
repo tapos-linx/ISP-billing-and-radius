@@ -1,0 +1,179 @@
+[0m
+> gentle-orchestrator · stepfun-ai/step-5-preview
+Using `isp-billing-radius-ops` skill since this task works on the ISP Billing platform's quality gates (PHPStan/Pint).
+[0m→ [0mSkill "isp-billing-radius-ops" 
+> gentle-orchestrator · stepfun-ai/step-5-preview
+Skill loaded. Now let me orient: resolve the Engram project, read the target files, and check repo state (no `git log`).
+[0m→ [0mRead backend/phpstan.neon 
+[0m→ [0mRead backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php 
+[0m⚙ [0mexecute {"code":"const proj = await tools.engram[\"mem_current_project\"]({});\nreturn proj;"} 
+[0m$ [0mgit status --short && git branch --show-current
+M backend/app/Console/Commands/FreeSwitchEslListenerCommand.php
+ M backend/app/Console/Commands/ProbeAaaLatencyCommand.php
+ M backend/app/Console/Commands/RotateMfsWebhookSecrets.php
+ M backend/app/Filament/Resources/TenantResource.php
+ M backend/app/Http/Controllers/Api/V1/BillingLifecycleController.php
+ M backend/app/Http/Controllers/Api/V1/MfsWebhookController.php
+ M backend/app/Http/Controllers/Api/V1/SslCommerzWebhookController.php
+ M backend/app/Http/Controllers/Portal/PortalDashboardController.php
+ M backend/app/Http/Controllers/SelfCareController.php
+ M backend/app/Models/Invoice.php
+ M backend/app/Models/Nas.php
+ M backend/app/Models/Onu.php
+ M backend/app/Models/Subscriber.php
+ M backend/app/Models/VendorProfile.php
+ M backend/app/Services/Auth/TotpService.php
+ M backend/app/Services/Billing/DunningStateMachine.php
+ M backend/app/Services/Billing/PlanChangeService.php
+ M backend/app/Services/Network/RouterOsApiService.php
+ M backend/app/Services/Radius/RadiusCoaService.php
+ M backend/app/Services/SelfCare/SubscriberUsageService.php
+ M backend/app/Services/Support/CopilotToolRegistry.php
+ M backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
+ M backend/phpstan.neon
+ M docker-compose.yml
+ M helm/isp-carrier-stack/values.yaml
+ M infra/docker-compose.yml
+ M infra/monitoring/docker-compose.monitoring.yml
+?? docs/audit/evidence/stage-ci-env-fix-20261214_185519.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_193322.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_195802.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_203657.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_204241.log
+?? docs/audit/evidence/stage-final-2-ci-20261214_220937.log
+?? docs/audit/evidence/stage-loop-ci-20261214_181527.log
+?? docs/audit/evidence/stage-p1-1-pin-images-20261214_234918.log
+?? docs/audit/evidence/stage-p1-2-compose-unify-20261214_235950.log
+?? docs/audit/evidence/stage-p1-3-phpstan-l7-20261215_002232.log
+?? docs/audit/evidence/stage-p1-hardening-20261214_233243.log
+?? infra/hardware-simulation/
+feat/enterprise-p1-hardening
+> gentle-orchestrator · stepfun-ai/step-5-preview
+The working tree already shows `phpstan.neon` at level 8 with no migration exclusion, and both files are modified. Let me check what changed vs baseline and look at the prior evidence log.
+[0m⚙ [0mexecute {"code":"const res = await tools.engram[\"mem_search\"]({ query: \"phpstan level 7 migration hash api tokens\", project: \"isp-billing-and-radius\" });\nreturn res;"} 
+[0m$ [0mgit diff backend/phpstan.neon backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
+diff --git a/backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php b/backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
+index 00883a0..f75a2f4 100644
+--- a/backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
++++ b/backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
+@@ -26,9 +26,16 @@ public function up(): void
+         $users = DB::table('users')->whereNotNull('api_token')->get();
+ 
+         foreach ($users as $user) {
+-            $current = (string) $user->api_token;
++            /** @var mixed $current */
++            $current = $user->api_token;
++
++            // Skip null tokens (shouldn't happen given the whereNotNull constraint, but type-safe)
++            if ($current === null) {
++                continue;
++            }
+ 
+             // Skip tokens already hashed by this migration (64 hex chars).
++            /** @var string $current */
+             if (preg_match('/^[0-9a-f]{64}$/', $current)) {
+                 continue;
+             }
+diff --git a/backend/phpstan.neon b/backend/phpstan.neon
+index 3ad0390..caadd7a 100644
+--- a/backend/phpstan.neon
++++ b/backend/phpstan.neon
+@@ -2,15 +2,13 @@ includes:
+     - vendor/larastan/larastan/extension.neon
+ 
+ parameters:
+-    level: 6
++    level: 8
+     paths:
+         - app
+         - database/migrations
+     databaseMigrationsPath:
+         - database/migrations
+-    excludePaths:
+-        - ./*/*/FileToBeExcluded.php
+-        - database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
++    
+     checkOctaneCompatibility: true
+     noEnvCallsOutsideOfConfig: true
+     treatPhpDocTypesAsCertain: false
+[0m$ [0mtail -60 docs/audit/evidence/stage-p1-3-phpstan-l7-20261215_002232.log
+[0m
+> gentle-orchestrator · stepfun-ai/step-5-preview
+Using `isp-billing-radius-ops` skill since this task works on the ISP Billing platform's quality gates (PHPStan/Pint).
+[0m→ [0mSkill "isp-billing-radius-ops" 
+> gentle-orchestrator · stepfun-ai/step-5-preview
+Skill loaded. Now let me orient: resolve the Engram project, read the target files, and check repo state (no `git log`).
+[0m→ [0mRead backend/phpstan.neon 
+[0m→ [0mRead backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php 
+[0m⚙ [0mexecute {"code":"const proj = await tools.engram[\"mem_current_project\"]({});\nreturn proj;"} 
+[0m$ [0mgit status --short && git branch --show-current
+M backend/app/Console/Commands/FreeSwitchEslListenerCommand.php
+ M backend/app/Console/Commands/ProbeAaaLatencyCommand.php
+ M backend/app/Console/Commands/RotateMfsWebhookSecrets.php
+ M backend/app/Filament/Resources/TenantResource.php
+ M backend/app/Http/Controllers/Api/V1/BillingLifecycleController.php
+ M backend/app/Http/Controllers/Api/V1/MfsWebhookController.php
+ M backend/app/Http/Controllers/Api/V1/SslCommerzWebhookController.php
+ M backend/app/Http/Controllers/Portal/PortalDashboardController.php
+ M backend/app/Http/Controllers/SelfCareController.php
+ M backend/app/Models/Invoice.php
+ M backend/app/Models/Nas.php
+ M backend/app/Models/Onu.php
+ M backend/app/Models/Subscriber.php
+ M backend/app/Models/VendorProfile.php
+ M backend/app/Services/Auth/TotpService.php
+ M backend/app/Services/Billing/DunningStateMachine.php
+ M backend/app/Services/Billing/PlanChangeService.php
+ M backend/app/Services/Network/RouterOsApiService.php
+ M backend/app/Services/Radius/RadiusCoaService.php
+ M backend/app/Services/SelfCare/SubscriberUsageService.php
+ M backend/app/Services/Support/CopilotToolRegistry.php
+ M backend/database/migrations/2026_12_09_000002_hash_api_tokens_in_users_table.php
+ M backend/phpstan.neon
+ M docker-compose.yml
+ M helm/isp-carrier-stack/values.yaml
+ M infra/docker-compose.yml
+ M infra/monitoring/docker-compose.monitoring.yml
+?? docs/audit/evidence/stage-ci-env-fix-20261214_185519.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_193322.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_195802.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_203657.log
+?? docs/audit/evidence/stage-ci-env-fix-20261214_204241.log
+?? docs/audit/evidence/stage-final-2-ci-20261214_220937.log
+?? docs/audit/evidence/stage-loop-ci-20261214_181527.log
+?? docs/audit/evidence/stage-p1-1-pin-images-20261214_234918.log
+?? docs/audit/evidence/stage-p1-2-compose-unify-20261214_235950.log
+?? docs/audit/evidence/stage-p1-3-phpstan-l7-20261215_002232.log
+?? docs/audit/evidence/stage-p1-hardening-20261214_233243.log
+?? infra/hardware-simulation/
+feat/enterprise-p1-hardening
+> gentle-orchestrator · stepfun-ai/step-5-preview
+The working tree already shows `phpstan.neon` at level 8 with no migration exclusion, and both files are modified. Let me check what changed vs baseline and look at the prior evidence log.
+[0m⚙ [0mexecute {"code":"const res = await tools.engram[\"mem_search\"]({ query: \"phpstan level 7 migration hash api tokens\", project: \"isp-billing-and-radius\" });\nreturn res;"}
+> gentle-orchestrator · stepfun-ai/step-5-preview
+State is clear now: a prior uncommitted edit already flipped level 6→8 and dropped the migration exclusion, but the migration fix is a hacky phpdoc workaround (and the file still lacks `Schema`/`DB` facade imports). Let me check the prerequisites and start the level-8 analysis in the background while I work.
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress > /tmp/opencode/phpstan-l8.txt 2>&1; echo "EXIT=$?" >> /tmp/opencode/phpstan-l8.txt
+Command moved to the background (shell ID: sh_275e33767002N2yWBAuk3gjebL).
+PID: 1051805
+Output is streaming to: /root/.local/share/opencode/shell/04f137e96bc0257e731ae6c270386cac24f75482/sh_275e33767002N2yWBAuk3gjebL.out
+[0m$ [0mls backend/vendor/bin/ | head -20 && grep -n "hashApiToken\|setApiTokenAttribute" backend/app/Models/User.php | head
+blade-icons-generate
+carbon
+patch-type-declarations
+php-parse
+phpstan
+phpstan.phar
+phpunit
+pint
+psysh
+sail
+var-dump-server
+yaml-lint
+45:    public function setApiTokenAttribute(?string $value): void
+183:    public static function hashApiToken(string $token): string
+197:        return hash_equals($this->api_token, static::hashApiToken($token));
+> gentle-orchestrator · stepfun-ai/step-5-preview
+Analysis is running in the background. Meanwhile, let me look at the `User` model's token API, then fix the migration cleanly.
+[0m→ [0mRead backend/app/Models/User.php [90m[offset=170, limit=35][0m
+[0m→ [0mRead backend/app/Models/User.php [90m[offset=30, limit=40][0m
+> gentle-orchestrator · stepfun-ai/step-5-preview

@@ -6,6 +6,7 @@ namespace App\Services\ClickHouse;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 
 /**
  * Release 2.0 (Epic 3): ClickHouse Carrier IPDR & High-Velocity Telemetry Service
@@ -97,10 +98,14 @@ class ClickHouseService
 
         $lines = [];
         foreach ($records as $r) {
+            $tenantId = isset($r['tenant_id']) ? (int) $r['tenant_id'] : 0;
+            if ($tenantId <= 0) {
+                throw new InvalidArgumentException('ClickHouse IPDR record requires a positive tenant_id.');
+            }
             $lines[] = json_encode([
                 'event_time' => $r['event_time'] ?? now()->format('Y-m-d H:i:s'),
                 'username' => $r['username'],
-                'tenant_id' => $r['tenant_id'] ?? 1,
+                'tenant_id' => $tenantId,
                 'framed_ip' => $r['framed_ip'],
                 'nas_ip' => $r['nas_ip'] ?? '10.10.0.1',
                 'public_nat_ip' => $r['public_nat_ip'] ?? $r['framed_ip'],
@@ -148,12 +153,16 @@ class ClickHouseService
 
         $lines = [];
         foreach ($records as $r) {
+            $tenantId = isset($r['tenant_id']) ? (int) $r['tenant_id'] : 0;
+            if ($tenantId <= 0) {
+                throw new InvalidArgumentException('ClickHouse radacct record requires a positive tenant_id.');
+            }
             $lines[] = json_encode([
                 'radacctid' => (int) ($r['radacctid'] ?? rand(100000, 999999)),
                 'acctsessionid' => (string) ($r['acctsessionid'] ?? $r['acct_session_id'] ?? ''),
                 'acctuniqueid' => (string) ($r['acctuniqueid'] ?? md5(($r['acctsessionid'] ?? '').($r['username'] ?? ''))),
                 'username' => (string) ($r['username'] ?? ''),
-                'tenant_id' => (int) ($r['tenant_id'] ?? 1),
+                'tenant_id' => $tenantId,
                 'nasipaddress' => (string) ($r['nasipaddress'] ?? $r['nas_ip'] ?? '10.10.0.1'),
                 'nasportid' => (string) ($r['nasportid'] ?? '0'),
                 'acctstarttime' => (string) ($r['acctstarttime'] ?? now()->format('Y-m-d H:i:s')),

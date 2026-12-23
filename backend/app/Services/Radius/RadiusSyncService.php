@@ -6,8 +6,12 @@ namespace App\Services\Radius;
 
 use App\Models\Nas;
 use App\Models\Subscriber;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\PreAuthTenantResolver;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
+use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
@@ -49,7 +53,8 @@ final class RadiusSyncService
      *   password: string,
      *   rate_limit: string,
      *   status: string,
-     *   nas_id?: int
+     *   nas_id?: int,
+     *   tenant_id?: int
      * } $subscriber
      */
     public function syncSubscriber(array $subscriber): void
@@ -59,14 +64,30 @@ final class RadiusSyncService
             throw new RuntimeException('Subscriber username cannot be empty.');
         }
 
+        $subId = $subscriber['subscriber_id'];
+        $tenantId = isset($subscriber['tenant_id']) && (int) $subscriber['tenant_id'] > 0
+            ? (int) $subscriber['tenant_id']
+            : (app(TenantContext::class)->getTenantId() ?? PreAuthTenantResolver::resolveBySubscriber($subId));
+
+        if ($tenantId === null || $tenantId <= 0) {
+            throw new InvalidArgumentException("Cannot sync RADIUS subscriber '{$username}' without a valid positive tenant_id.");
+        }
+
         $isActive = ($subscriber['status'] ?? 'active') === 'active';
         $targetPool = $isActive ? self::ACTIVE_POOL : self::WALLED_GARDEN_POOL;
 
-        // Get NAS to determine vendor type for VSA mapping
+        // Get NAS to determine vendor type for VSA mapping (tenant-scoped under Citus SET LOCAL)
         $nasId = $subscriber['nas_id'] ?? null;
         $vendorType = 'mikrotik';
         if ($nasId) {
-            $nas = Nas::query()->where('id', $nasId)->first();
+            $nas = DB::transaction(function () use ($nasId, $tenantId): ?Nas {
+                PostgresTenantGuc::set($tenantId);
+
+                return Nas::query()
+                    ->where('id', $nasId)
+                    ->where('tenant_id', $tenantId)
+                    ->first();
+            });
             if ($nas) {
                 $vendorType = $nas->getDriverVendorType();
             }
@@ -74,20 +95,22 @@ final class RadiusSyncService
 
         $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $subscriber['rate_limit'], $targetPool);
 
-        DB::transaction(function () use ($subscriber, $username, $vsaAttributes, $targetPool): void {
-            $subId = $subscriber['subscriber_id'];
+        DB::transaction(function () use ($subscriber, $subId, $username, $tenantId, $vsaAttributes, $targetPool): void {
+            PostgresTenantGuc::set($tenantId);
 
-            // 1. Upsert hashed SSHA-Password in co-located radcheck (128 shards on subscriber_id)
+            // 1. Upsert hashed SSHA-Password in username-distributed radcheck
             // FreeRADIUS 3.2 verifies {SSHA} via rlm_pap / Auth-Type System; never store plaintext.
             $hashedPassword = self::hashRadcheckPassword($subscriber['password']);
             DB::table('radcheck')
                 ->where('subscriber_id', $subId)
                 ->where('username', $username)
+                ->where('tenant_id', $tenantId)
                 ->where('attribute', 'Cleartext-Password')
                 ->delete(); // purge any legacy plaintext credential
             $updatedPwd = DB::table('radcheck')
                 ->where('subscriber_id', $subId)
                 ->where('username', $username)
+                ->where('tenant_id', $tenantId)
                 ->where('attribute', self::RADCHECK_PASSWORD_ATTRIBUTE)
                 ->update(['op' => ':=', 'value' => $hashedPassword]);
 
@@ -95,6 +118,7 @@ final class RadiusSyncService
                 DB::table('radcheck')->insert([
                     'subscriber_id' => $subId,
                     'username' => $username,
+                    'tenant_id' => $tenantId,
                     'attribute' => self::RADCHECK_PASSWORD_ATTRIBUTE,
                     'op' => ':=',
                     'value' => $hashedPassword,
@@ -107,6 +131,7 @@ final class RadiusSyncService
             DB::table('radreply')
                 ->where('subscriber_id', $subId)
                 ->where('username', $username)
+                ->where('tenant_id', $tenantId)
                 ->whereIn('attribute', $rateAttributes)
                 ->delete();
 
@@ -115,6 +140,7 @@ final class RadiusSyncService
                 DB::table('radreply')->insert([
                     'subscriber_id' => $subId,
                     'username' => $username,
+                    'tenant_id' => $tenantId,
                     'attribute' => $attr['attribute'],
                     'op' => $attr['op'],
                     'value' => $attr['value'],
@@ -125,6 +151,7 @@ final class RadiusSyncService
             $updatedPool = DB::table('radreply')
                 ->where('subscriber_id', $subId)
                 ->where('username', $username)
+                ->where('tenant_id', $tenantId)
                 ->where('attribute', 'Framed-Pool')
                 ->update(['op' => ':=', 'value' => $targetPool]);
 
@@ -132,6 +159,7 @@ final class RadiusSyncService
                 DB::table('radreply')->insert([
                     'subscriber_id' => $subId,
                     'username' => $username,
+                    'tenant_id' => $tenantId,
                     'attribute' => 'Framed-Pool',
                     'op' => ':=',
                     'value' => $targetPool,
@@ -140,7 +168,6 @@ final class RadiusSyncService
         });
 
         // 4. Refresh Redis 7 Fast-Path cache outside DB lock
-        $tenantId = $subscriber['tenant_id'] ?? null;
         $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool, $vendorType, $tenantId);
     }
 

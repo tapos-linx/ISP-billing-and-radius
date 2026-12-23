@@ -8,6 +8,7 @@ import {
   StyleSheet,
   SafeAreaView,
   StatusBar,
+  TouchableOpacity,
 } from 'react-native';
 import { api } from '../services/api';
 import {
@@ -20,7 +21,11 @@ import { OpticalPowerGauge } from '../components/OpticalPowerGauge';
 import { SpeedBoostCard } from '../components/SpeedBoostCard';
 import { QuickPayCard } from '../components/QuickPayCard';
 
-export const DashboardScreen: React.FC = () => {
+interface DashboardScreenProps {
+  onLogout?: () => void;
+}
+
+export const DashboardScreen: React.FC<DashboardScreenProps> = ({ onLogout }) => {
   const [profile, setProfile] = useState<SubscriberProfileResponse['data'] | null>(null);
   const [usage, setUsage] = useState<BandwidthUsageResponse['data'] | null>(null);
   const [diagnostics, setDiagnostics] = useState<OntDiagnosticsResponse['data'] | null>(null);
@@ -68,7 +73,7 @@ export const DashboardScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
+      <StatusBar barStyle="light-content" />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -84,10 +89,17 @@ export const DashboardScreen: React.FC = () => {
               ID: {profile?.subscriber_id || 'SUB-1001'}  •  {profile?.network.connection_type || 'FTTH PPPoE'}
             </Text>
           </View>
-          <View style={[styles.statusPill, profile?.status === 'active' ? styles.activePill : styles.suspendedPill]}>
-            <Text style={styles.statusPillText}>
-              {(profile?.status || 'ONLINE').toUpperCase()}
-            </Text>
+          <View style={styles.headerActions}>
+            <View style={[styles.statusPill, profile?.status === 'active' ? styles.activePill : styles.suspendedPill]}>
+              <Text style={styles.statusPillText}>
+                {(profile?.status || 'ONLINE').toUpperCase()}
+              </Text>
+            </View>
+            {onLogout && (
+              <TouchableOpacity style={styles.logoutButton} onPress={onLogout}>
+                <Text style={styles.logoutText}>Sign Out</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -196,6 +208,23 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#6ee7b7',
+  },
+  headerActions: {
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  logoutButton: {
+    backgroundColor: '#1e293b',
+    borderColor: '#334155',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  logoutText: {
+    color: '#e2e8f0',
+    fontSize: 11,
+    fontWeight: '600',
   },
   errorBanner: {
     backgroundColor: '#3b82f622',

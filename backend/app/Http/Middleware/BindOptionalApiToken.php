@@ -75,6 +75,11 @@ class BindOptionalApiToken
         return $next($request);
     }
 
+    public function terminate(Request $request, Response $response): void
+    {
+        $this->tenantContext->reset();
+    }
+
     private function resolveToken(Request $request): ?string
     {
         $authHeader = $request->header('Authorization');

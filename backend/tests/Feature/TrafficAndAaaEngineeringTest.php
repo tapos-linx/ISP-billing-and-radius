@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -20,6 +21,7 @@ use Tests\TestCase;
 class TrafficAndAaaEngineeringTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use AuthenticatesM2mRequests;
 
     protected function setUp(): void
     {
@@ -224,7 +226,7 @@ class TrafficAndAaaEngineeringTest extends TestCase
         ];
 
         // 1. Ingest
-        $ingestResp = $this->postJson('/api/v1/netflow/ingest', ['flows' => $flows]);
+        $ingestResp = $this->postJson('/api/v1/netflow/ingest', ['flows' => $flows], $this->m2mTokenHeaders());
         $ingestResp->assertStatus(201)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('ingested_flows', 3);

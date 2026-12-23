@@ -8,6 +8,7 @@ use App\Models\AnycastHealthCheck;
 use App\Models\AnycastNode;
 use App\Services\Audit\BillingAuditService;
 use Illuminate\Database\Eloquent\Collection;
+use InvalidArgumentException;
 
 /**
  * P2-9: Multi-Region Multi-Cluster RADIUS Anycast Topology Service
@@ -21,22 +22,17 @@ class AnycastRadiusTopologyService
     /**
      * Register a new Anycast AAA node in the regional topology.
      *
-     * @param  array{
-     *     tenant_id?: int,
-     *     node_code: string,
-     *     region: string,
-     *     pop_name: string,
-     *     vip_ipv4: string,
-     *     physical_ip: string,
-     *     bgp_asn?: int,
-     *     bgp_community?: string,
-     *     weight?: int
-     * }  $data
+     * @param  array<string, mixed>  $data
      */
     public function registerNode(array $data): AnycastNode
     {
+        $tenantId = isset($data['tenant_id']) ? (int) $data['tenant_id'] : 0;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('Explicit tenant_id is required to register an Anycast node.');
+        }
+
         return AnycastNode::create([
-            'tenant_id' => $data['tenant_id'] ?? 1,
+            'tenant_id' => $tenantId,
             'node_code' => $data['node_code'],
             'region' => $data['region'],
             'pop_name' => $data['pop_name'],
@@ -54,14 +50,7 @@ class AnycastRadiusTopologyService
     /**
      * Ingest and evaluate periodic health check telemetry for an Anycast node.
      *
-     * @param  array{
-     *     auth_latency_ms: float,
-     *     acct_latency_ms: float,
-     *     replication_lag_seconds: float,
-     *     bgp_session_up: bool,
-     *     packet_loss_pct?: float,
-     *     details?: array<string, mixed>
-     * }  $metrics
+     * @param  array<string, mixed>  $metrics
      */
     public function recordHealthCheck(string $nodeCode, array $metrics): AnycastHealthCheck
     {

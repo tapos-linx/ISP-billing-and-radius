@@ -445,3 +445,37 @@ Execute the suite, collect evidence, then update this document with measured res
 3. Run Tier 1 baseline; publish `bench/reports/tier1_$(date +%Y%m%d).md`.
 4. Iterate through tiers; update this document with measured results after each tier.
 5. Reconcile hardware requirements (see `HARDWARE_REQUIREMENTS.md`) based on measured bottlenecks.
+
+---
+
+## 8. Isolated-Lab Part 10 Results (Gate 19)
+
+**Date:** 23 December 2026  
+**Branch:** `feat/enterprise-gui-completion`  
+**SHA:** `2898fa86`  
+**Command:** `./scripts/performance/01_part10_lab_benchmark.sh` (no flags)  
+**Transient log:** `/tmp/part10_benchmark_20261223_103622.log` (removed after evidence capture)
+
+**Environment:**
+- Host: Linux; `bash -n` PASS and `shellcheck -S error` PASS on `scripts/performance/01_part10_lab_benchmark.sh`
+- Containers running: `freeradius_aaa` (isp-billing/freeradius:3.2.3-libpq), `laravel_bss_oss` (infra-laravel_app), `citus_master` (citusdata/citus:12.1.3-alpine), `redis_cluster` (redis:7.2-alpine), plus monitoring stack
+- FreeRADIUS auth `1812/udp -> 0.0.0.0:1812`; CoA `3799/udp -> 127.0.0.1:3799`; `citus_master:5432 -> 127.0.0.1:5432`
+- `isp_test_citus` at `127.0.0.1:55432`: NOT listening on host
+- `radtest`: missing on host (script uses a pure-Python RFC 2865 UDP fallback when credentials are provided)
+- `radclient`: missing on host
+
+**Measured results (`[ISOLATED LAB]` — isolated-lab measurements only, NOT production capacity proof):**
+
+| # | Benchmark | Target | Measured result | Throughput | Error rate | Status |
+|---|-----------|--------|-----------------|------------|------------|--------|
+| 1 | Local RADIUS Access-Accept (P50/P95/P99) | < 10 ms | Not measured | N/A | N/A | `[BLOCKED]` |
+| 2 | CoA / Disconnect (P99) | < 500 ms | Not measured | N/A | N/A | `[BLOCKED]` |
+| 3 | MFS payment → mock reconnection (PHPUnit wall clock) | < 3 s | FAIL — exit=2, 12/12 errors, wall_clock=1216 ms | N/A | 12/12 tests errored | `[BLOCKED]` |
+
+**Blocking reasons (exact; no fabricated or simulated numbers):**
+
+1. **RADIUS auth:** `scripts/performance/01_part10_lab_benchmark.sh` skips the read-only probe unless `--username`, `--password-file`, and `--secret-file` are supplied. The RADIUS shared secret is protected in `infra/secrets/radius_secret.txt` and must not be read or exposed (Category A). No test user is confirmed seeded in `citus_master.radcheck`; seeding one would mutate production RADIUS/subscriber records (prohibited). `radtest` is missing on the host.
+2. **CoA/Disconnect:** `01_part10_lab_benchmark.sh` does not implement CoA/Disconnect measurement; no `bench/radius/coa_burst_test.sh` exists despite being referenced by this plan. A safe CoA path would require a NAS client, the shared secret, and an active session — none verified as safe to use.
+3. **MFS reconnection:** PHPUnit (`WebhookSecurityTest` + `DunningLifecycleAndWalledGardenTest`) ran against `isp_test_citus` / `isp_test_redis` but all 12 tests errored: `RedisException: Connection refused` and `SQLSTATE[08006] connection to server at "127.0.0.1", port 55432 failed`. The backing test services are not reachable from the isolated lab host, so the `<3 s` payment-to-reconnection latency cannot be measured. No records were inserted (connection refused before any write).
+
+**Disclaimer:** These are isolated-lab measurements only. They do not constitute proof of 1M–10M production capacity. The only empirically verified scale remains 5,000 concurrent subscribers (per `PERFORMANCE_BENCHMARK.md` v2.2.1). All 1M–10M claims in this plan remain DESIGNED ONLY / NOT VERIFIED.

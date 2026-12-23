@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Onu;
 use App\Models\Subscriber;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -85,13 +86,23 @@ final class AiCopilotController extends Controller
             ->get(['username', 'pass', 'reply', 'authdate'])
             ->toArray();
 
-        // 3. Fetch Recent radacct sessions
-        $recentAcct = DB::table('radacct')
-            ->where('username', $username)
-            ->orderByDesc('radacctid')
-            ->limit(5)
-            ->get(['acctsessionid', 'nasipaddress', 'acctstarttime', 'acctstoptime', 'terminatecause'])
-            ->toArray();
+        // 3. Fetch Recent radacct sessions (tenant-scoped Citus SET LOCAL when subscriber resolved)
+        $diagTenantId = $subscriber !== null ? (int) $subscriber->tenant_id : ($user !== null ? (int) $user->tenant_id : 0);
+        if ($diagTenantId > 0) {
+            $recentAcct = DB::transaction(function () use ($username, $diagTenantId): array {
+                PostgresTenantGuc::set($diagTenantId);
+
+                return DB::table('radacct')
+                    ->where('username', $username)
+                    ->where('tenant_id', $diagTenantId)
+                    ->orderByDesc('radacctid')
+                    ->limit(5)
+                    ->get(['acctsessionid', 'nasipaddress', 'acctstarttime', 'acctstoptime', 'terminatecause'])
+                    ->toArray();
+            });
+        } else {
+            $recentAcct = [];
+        }
 
         // 4. Fetch Failed CoA jobs
         $failedCoa = DB::table('failed_coa_jobs')

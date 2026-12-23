@@ -67,7 +67,7 @@ for name in "${secret_names[@]}"; do
 done
 
 # Also ensure _prev secret files exist for dual-key rotation (can be empty initially)
-for name in ("bkash_secret" "nagad_secret"); do
+for name in "bkash_secret" "nagad_secret"; do
     s1="./secrets/${name}_prev.txt"
     s2="./infra/secrets/${name}_prev.txt"
     [[ -f "$s1" ]] || touch "$s1"

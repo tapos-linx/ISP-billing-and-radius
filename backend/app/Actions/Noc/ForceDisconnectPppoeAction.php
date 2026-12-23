@@ -6,6 +6,7 @@ namespace App\Actions\Noc;
 
 use App\Jobs\ForceDisconnectSessionJob;
 use Illuminate\Auth\Access\AuthorizationException;
+use InvalidArgumentException;
 
 class ForceDisconnectPppoeAction
 {
@@ -28,7 +29,10 @@ class ForceDisconnectPppoeAction
         }
 
         $userId = isset($userContext['user_id']) ? (int) $userContext['user_id'] : null;
-        $tenantId = isset($userContext['tenant_id']) ? (int) $userContext['tenant_id'] : 1;
+        $tenantId = isset($userContext['tenant_id']) ? (int) $userContext['tenant_id'] : 0;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('Explicit tenant_id is required to execute force-disconnect.');
+        }
 
         ForceDisconnectSessionJob::dispatch(
             $username,

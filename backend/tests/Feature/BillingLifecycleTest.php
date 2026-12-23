@@ -49,6 +49,17 @@ class BillingLifecycleTest extends TestCase
                 'validity_days' => 30,
             ]);
         }
+
+        // Raw explicit-id inserts above bypass the tariffs_tariff_id_seq sequence.
+        // Advance it to MAX(tariff_id) so a later auto-increment insert (e.g. a
+        // Tariff::firstOrCreate()->create() in another test class) cannot collide
+        // with an id already committed here. Postgres sequences are not reset by
+        // transaction rollback, so keep it aligned unconditionally.
+        // Under a multi-node Citus cluster the sequence is re-based to a large
+        // per-node range, so explicit ids 101/102 can never collide with
+        // auto-increment values; in that case setval() is out of bounds and is
+        // safely skipped.
+        DB::statement('DO $sync$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(tariff_id), 0) INTO max_id FROM tariffs; WHILE nextval(\'tariffs_tariff_id_seq\') <= max_id LOOP END LOOP; END $sync$;');
     }
 
     public function test_pro_rata_calculation_and_plan_upgrade(): void
@@ -65,6 +76,16 @@ class BillingLifecycleTest extends TestCase
             'status' => 'active',
             'expires_at' => Carbon::now()->addDays(15),
             'created_at' => Carbon::now(),
+        ]);
+
+        // Seed a valid RADIUS credential so the fail-closed plan-change sync can proceed.
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => $username,
+            'attribute' => 'Cleartext-Password',
+            'op' => ':=',
+            'value' => 'SubPass@2026',
+            'tenant_id' => 1,
         ]);
 
         // 1. Calculate
@@ -177,6 +198,16 @@ class BillingLifecycleTest extends TestCase
             'status' => 'active',
             'expires_at' => Carbon::now()->addDays(20),
             'created_at' => Carbon::now(),
+        ]);
+
+        // Seed a valid RADIUS credential so the fail-closed vacation-mode sync can proceed.
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => $username,
+            'attribute' => 'Cleartext-Password',
+            'op' => ':=',
+            'value' => 'SubPass@2026',
+            'tenant_id' => 1,
         ]);
 
         $response = $this->postJson("/api/v1/billing/subscribers/{$subId}/vacation-mode", [

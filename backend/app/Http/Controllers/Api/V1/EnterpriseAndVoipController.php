@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Billing\PercentileBillingService;
 use App\Services\Enterprise\EnterpriseSlaService;
@@ -19,6 +20,8 @@ use Illuminate\Http\Request;
  */
 class EnterpriseAndVoipController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected EnterpriseSlaService $slaService,
         protected WholesaleCarrierService $wholesaleService,
@@ -43,7 +46,7 @@ class EnterpriseAndVoipController extends Controller
             'monthly_rate_bdt' => 'required|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $circuit = $this->slaService->registerCircuit($tenantId, $validated);
 
         return response()->json([
@@ -79,7 +82,7 @@ class EnterpriseAndVoipController extends Controller
             'rate_per_mbps_bdt' => 'nullable|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $carrier = $this->wholesaleService->registerCarrier($tenantId, $validated);
 
         return response()->json([
@@ -178,7 +181,7 @@ class EnterpriseAndVoipController extends Controller
             'max_channels' => 'nullable|integer',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $trunk = $this->voipService->registerTrunk($tenantId, $validated);
 
         return response()->json([
@@ -201,7 +204,7 @@ class EnterpriseAndVoipController extends Controller
             'disposition' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null, true);
         $cdr = $this->voipService->ingestAndRateCdr($tenantId, $validated);
 
         return response()->json([

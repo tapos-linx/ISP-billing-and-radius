@@ -67,13 +67,3 @@ include:
   - ./infra/monitoring/docker-compose.monitoring.yml
   - ./infra/hardware-simulation/docker-compose.hardware-simulation.yml
 
-# -----------------------------------------------------------------------------
-# Profiles - Define activation groups
-# -----------------------------------------------------------------------------
-profiles:
-  - development
-  - demo
-  - staging
-  - production
-  - monitoring
-  - hardware-simulation

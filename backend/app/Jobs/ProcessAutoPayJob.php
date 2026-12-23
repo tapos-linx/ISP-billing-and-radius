@@ -12,7 +12,9 @@ use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
-use App\Services\Sms\SmsService;
+use App\Services\Sms\SmsDeliveryService;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -38,7 +40,7 @@ class ProcessAutoPayJob implements ShouldQueue
         RadiusSyncService $radiusSync,
         RadiusCoaService $coaService,
         BillingAuditService $auditService,
-        SmsService $smsService
+        SmsDeliveryService $smsService
     ): array {
         $now = Carbon::now();
         $processed = 0;
@@ -92,8 +94,15 @@ class ProcessAutoPayJob implements ShouldQueue
             $chargeSuccess = $this->executeTokenCharge($token, $unpaidInvoice);
 
             if ($chargeSuccess) {
+                $tenantId = (int) $subscriber->tenant_id;
                 DB::beginTransaction();
                 try {
+                    if ($tenantId <= 0) {
+                        throw new \InvalidArgumentException('Auto-pay subscriber tenant_id must be a positive integer.');
+                    }
+                    PostgresTenantGuc::set($tenantId);
+                    app(TenantContext::class)->setTenantId($tenantId);
+
                     $amount = (float) ($unpaidInvoice->total_bdt ?: $unpaidInvoice->amount_bdt);
                     $trxId = 'AUTOPAY-'.strtoupper(Str::random(10));
 
@@ -131,11 +140,22 @@ class ProcessAutoPayJob implements ShouldQueue
                     $token->last_retry_at = $now;
                     $token->save();
 
-                    // FreeRADIUS sync
-                    $password = (string) (DB::table('radcheck')
+                    // FreeRADIUS sync (fail closed — never fall back to a hardcoded password)
+                    $password = DB::table('radcheck')
                         ->where('subscriber_id', (string) $subscriber->subscriber_id)
                         ->where('attribute', 'Cleartext-Password')
-                        ->value('value') ?: 'Tapos@2026');
+                        ->value('value');
+
+                    if (! is_string($password) || $password === '') {
+                        Log::error('AutoPay aborted for subscriber: missing RADIUS Cleartext-Password.', [
+                            'subscriber_id' => (string) $subscriber->subscriber_id,
+                            'tenant_id' => $tenantId,
+                        ]);
+
+                        throw new \RuntimeException(
+                            "Missing RADIUS Cleartext-Password for subscriber {$subscriber->subscriber_id}; refusing to sync fallback credential."
+                        );
+                    }
 
                     $radiusSync->syncSubscriber([
                         'subscriber_id' => (string) $subscriber->subscriber_id,
@@ -166,15 +186,18 @@ class ProcessAutoPayJob implements ShouldQueue
                     }
 
                     // Send SMS confirmation
-                    $smsService->sendPaymentConfirmation(
-                        '01700000000',
-                        $amount,
-                        $trxId
+                    $smsService->send(
+                        $subscriber->subscriber_id,
+                        $subscriber->phone_number ?? '01700000000',
+                        sprintf('Your auto-pay of %.2f BDT for invoice %s was successful. Transaction: %s', $amount, substr((string) $unpaidInvoice->invoice_id, 0, 8), $trxId),
+                        'AUTOPAY_SUCCESS'
                     );
                 } catch (Throwable $e) {
                     DB::rollBack();
                     Log::error('AutoPay settlement failure: '.$e->getMessage());
                     $failed++;
+                } finally {
+                    app(TenantContext::class)->reset();
                 }
             } else {
                 // Charge failed: increment retry count
@@ -192,7 +215,8 @@ class ProcessAutoPayJob implements ShouldQueue
 
                 // Send SMS alert on retry failure
                 $smsService->send(
-                    '01700000000',
+                    $subscriber->subscriber_id,
+                    $subscriber->phone_number ?? '01700000000',
                     sprintf('Auto-pay attempt %d/3 failed for invoice #%s. Please pay manually to avoid disconnection.', $token->retry_count, substr((string) $unpaidInvoice->invoice_id, 0, 8)),
                     'AUTOPAY_FAILED'
                 );

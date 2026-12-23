@@ -12,6 +12,7 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
@@ -82,6 +83,14 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     }
 
     /**
+     * Roles assigned to this user.
+     */
+    public function roles(): BelongsToMany
+    {
+        return $this->belongsToMany(Role::class, 'user_role');
+    }
+
+    /**
      * Filament tenant contract: the tenant-scoped admin panel resolves
      * /admin/{tenant}/{slug} through this method, so a user that does not
      * implement it aborts 404 on every real panel page.
@@ -134,6 +143,16 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     public function isBillingClerk(): bool
     {
         return $this->role === RbacService::ROLE_BILLING_CLERK;
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return $this->role === $role;
+    }
+
+    public function hasAnyRole(array $roles): bool
+    {
+        return in_array($this->role, $roles, true);
     }
 
     public function canAccess(string $permission, ?Model $resource = null): bool

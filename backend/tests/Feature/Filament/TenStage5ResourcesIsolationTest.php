@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Filament;
 
 use App\Filament\Resources\CgnatLogResource;
-use App\Filament\Resources\OltDeviceResource;
+use App\Filament\Resources\OltResource;
 use App\Filament\Resources\PackageResource;
 use App\Filament\Resources\PaymentResource;
 use App\Filament\Resources\ResellerResource;
@@ -13,7 +13,7 @@ use App\Filament\Resources\SubscriptionResource;
 use App\Filament\Resources\TicketResource;
 use App\Filament\Resources\VoucherResource;
 use App\Filament\Resources\WebhookSubscriptionResource;
-use App\Models\OltDevice;
+use App\Models\Olt;
 use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
@@ -23,6 +23,7 @@ use Filament\Panel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use Tests\TestCase;
 
@@ -132,7 +133,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         );
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_tenant_a_cannot_see_tenant_b_in_table_queries(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -174,7 +175,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $response->assertDontSee('Record B');
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_tenant_a_cannot_edit_tenant_b_record(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -201,7 +202,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         );
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_bulk_actions_do_not_expose_tenant_b_records(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -253,7 +254,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         );
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_relationship_selectors_do_not_expose_tenant_b(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -282,7 +283,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         }
     }
 
-    /** @dataProvider resourceProvider */
+    #[DataProvider('resourceProvider')]
     public function test_rbac_role_boundaries(string $resourceClass, string $slug, int $superAdminStatus, int $tenantAdminStatus, int $resellerStatus): void
     {
         $this->setUpTenants();
@@ -314,56 +315,54 @@ class TenStage5ResourcesIsolationTest extends TestCase
     }
 
     /**
-     * Verify OltDeviceResource enforces tenant scope for non-SuperAdmin users.
+     * Verify OltResource enforces tenant scope for non-SuperAdmin users.
      * SuperAdmin can bypass TenantScope but page still uses URL tenant_id context.
      */
-    public function test_olt_device_cross_tenant_access_isolation(): void
+    public function test_olt_cross_tenant_access_isolation(): void
     {
         $this->setUpTenants();
 
-        // Create OltDevice records for both tenants
-        $oltDeviceA = OltDevice::firstOrCreate(
+        // Create Olt records for both tenants
+        $oltA = Olt::firstOrCreate(
             ['name' => 'OLT-A-Tenant1'],
             [
-                'olt_device_id' => 'olt-device-a-1',
+                'olt_id' => (string) Str::uuid(),
                 'tenant_id' => $this->tenantA->id,
-                'olt_id' => 'olt-a-id',
                 'vendor' => 'huawei',
                 'ip_address' => '10.10.1.1',
-                'status' => 'active',
+                'status' => 'online',
             ]
         );
 
-        $oltDeviceB = OltDevice::firstOrCreate(
+        $oltB = Olt::firstOrCreate(
             ['name' => 'OLT-B-Tenant2'],
             [
-                'olt_device_id' => 'olt-device-b-1',
+                'olt_id' => (string) Str::uuid(),
                 'tenant_id' => $this->tenantB->id,
-                'olt_id' => 'olt-b-id',
-                'vendor' => 'cisco',
+                'vendor' => 'zte',
                 'ip_address' => '10.10.2.1',
-                'status' => 'active',
+                'status' => 'online',
             ]
         );
 
-        $this->assertTrue($oltDeviceA->exists, 'OLT Device A must exist');
-        $this->assertTrue($oltDeviceB->exists, 'OLT Device B must exist');
+        $this->assertTrue($oltA->exists, 'OLT A must exist');
+        $this->assertTrue($oltB->exists, 'OLT B must exist');
 
-        // Test 1: SuperAdmin can access OltDevice list (200 status - resource access granted)
+        // Test 1: SuperAdmin can access Olt list (200 status - resource access granted)
         $this->actAsPanelUser($this->superAdmin);
 
-        $response = $this->get($this->listUrl('olt-devices'));
-        $response->assertStatus(200, 'SuperAdmin should access OltDevice list');
+        $response = $this->get($this->listUrl('olts'));
+        $response->assertStatus(200, 'SuperAdmin should access Olt list');
 
         // The Filament panel uses URL tenant context, so SuperAdmin sees tenant A's record
-        $response->assertSee('OLT-A-Tenant1', 'Should see Tenant A device in URL context');
-        $response->assertDontSee('OLT-B-Tenant2', 'Should not see Tenant B device when URL uses tenant A');
+        $response->assertSee('OLT-A-Tenant1', 'Should see Tenant A OLT in URL context');
+        $response->assertDontSee('OLT-B-Tenant2', 'Should not see Tenant B OLT when URL uses tenant A');
 
-        // Test 2: TenantAdmin cannot access OltDevice list (403 - SuperAdmin only resource)
+        // Test 2: TenantAdmin cannot access Olt list (403 - SuperAdmin only resource)
         $this->actAsPanelUser($this->tenantAdminA);
 
-        $response = $this->get($this->listUrl('olt-devices'));
-        $response->assertStatus(403, 'TenantAdmin should not access OltDevice list');
+        $response = $this->get($this->listUrl('olts'));
+        $response->assertStatus(403, 'TenantAdmin should not access Olt list');
 
         // Test 3: Query isolation via TenantScope for non-SuperAdmin
         $tenantContext = app(TenantContext::class);
@@ -371,14 +370,18 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $tenantContext->setSuperAdmin(false);
 
         // Non-SuperAdmin query should be scoped
-        $query = OltDeviceResource::getEloquentQuery();
+        $query = OltResource::getEloquentQuery();
         $this->assertStringContainsString('tenant_id', $query->toSql(), 'Query should include tenant_id scope for non-SuperAdmin');
 
-        $tenantScopedCount = $query->count();
-        // Use withoutGlobalScope to get total count
-        $allCount = OltDevice::query()->withoutGlobalScope(TenantScope::class)->count();
-        $this->assertNotEquals($allCount, $tenantScopedCount, 'Tenant-scoped query should return fewer records than unscoped');
-        $this->assertEquals(1, $tenantScopedCount, 'Tenant-scoped query should return only 1 record for tenant A');
+        $scopedIds = $query->pluck('id')->all();
+        $this->assertContains($oltA->id, $scopedIds, 'Tenant A OLT should be visible in Tenant A scope');
+        $this->assertNotContains($oltB->id, $scopedIds, 'Tenant B OLT must not leak into Tenant A scope');
+
+        // `olts` also has PostgreSQL ENABLE+FORCE RLS (`t|t`), so bypassing Eloquent
+        // TenantScope still cannot leak Tenant B while the session GUC is scoped to Tenant A.
+        $rlsProtectedIds = Olt::query()->withoutGlobalScope(TenantScope::class)->pluck('id')->all();
+        $this->assertNotContains($oltB->id, $rlsProtectedIds, 'PostgreSQL FORCE RLS must block cross-tenant reads even without TenantScope');
+        $this->assertEquals(1, count($scopedIds), 'Tenant-scoped query should return only 1 record for tenant A');
     }
 
     // -------------------------------------------------------------------------
@@ -389,7 +392,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
      * [resource_class, panel slug, expected status for SuperAdmin / TenantAdmin / ResellerAgent]
      *
      * The expected statuses encode each resource's production authorization
-     * boundary: PackageResource and OltDeviceResource are SuperAdmin-only;
+     * boundary: PackageResource and OltResource are SuperAdmin-only;
      * CgnatLog/WebhookSubscription/Voucher resources gate viewAny through
      * Gate::allows() for models with no registered policy, so the gate denies
      * every role on those pages; Subscription/Payment listings are readable by
@@ -411,7 +414,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             // and are accessible to SuperAdmin only (403 for TenantAdmin and ResellerAgent)
             ['App\Filament\Resources\CgnatLogResource', 'cgnat-logs', 200, 403, 403],
             ['App\Filament\Resources\ResellerResource', 'resellers', 200, 200, 403],
-            ['App\Filament\Resources\OltDeviceResource', 'olt-devices', 200, 403, 403],
+            ['App\Filament\Resources\OltResource', 'olts', 200, 403, 403],
             ['App\Filament\Resources\WebhookSubscriptionResource', 'webhook-subscriptions', 200, 403, 403],
             ['App\Filament\Resources\VoucherResource', 'vouchers', 200, 403, 403],
         ];
@@ -455,7 +458,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             TicketResource::class => 'App\Models\Ticket',
             CgnatLogResource::class => 'App\Models\CgnatBinding',
             ResellerResource::class => 'App\Models\User',
-            OltDeviceResource::class => 'App\Models\OltDevice',
+            OltResource::class => 'App\Models\Olt',
             WebhookSubscriptionResource::class => 'App\Models\WebhookSubscription',
             VoucherResource::class => 'App\Models\HotspotVoucher',
         ];
@@ -501,11 +504,11 @@ class TenStage5ResourcesIsolationTest extends TestCase
                 'role' => RbacService::ROLE_RESELLER_AGENT,
                 'status' => 'active',
             ],
-            OltDeviceResource::class => [
-                'olt_device_id' => (string) Str::uuid(),
+            OltResource::class => [
                 'olt_id' => (string) Str::uuid(),
                 'vendor' => 'huawei',
                 'ip_address' => '10.10.1.10',
+                'status' => 'online',
             ],
             WebhookSubscriptionResource::class => [
                 'subscription_id' => (string) Str::uuid(),
@@ -539,7 +542,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             TicketResource::class => 'subject',
             CgnatLogResource::class => 'public_ip',
             ResellerResource::class => 'name',
-            OltDeviceResource::class => 'name',
+            OltResource::class => 'name',
             WebhookSubscriptionResource::class => 'target_url',
             VoucherResource::class => 'code',
         ];

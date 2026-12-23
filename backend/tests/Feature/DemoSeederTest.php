@@ -12,6 +12,7 @@ use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
+use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class DemoSeederTest extends TestCase
@@ -37,7 +38,7 @@ class DemoSeederTest extends TestCase
      */
     private const DEMO_SUBSCRIBER_SUFFIXES = ['-sb', '-dp'];
 
-    /** @test */
+    #[Test]
     public function demo_seeder_is_idempotent_running_twice_yields_identical_counts(): void
     {
         // Run the seeder the first time
@@ -65,7 +66,7 @@ class DemoSeederTest extends TestCase
         $this->assertSame($userCount, User::where('email', 'admin.demo@sbnetworks.bd')->count(), 'Demo admin user count should be identical after second seeder run.');
     }
 
-    /** @test */
+    #[Test]
     public function demo_seeder_populates_all_required_entities(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
@@ -94,7 +95,7 @@ class DemoSeederTest extends TestCase
         $this->assertEquals(1, User::where('email', 'admin.demo@sbnetworks.bd')->count());
     }
 
-    /** @test */
+    #[Test]
     public function demo_seeder_has_distinct_tenants(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
@@ -107,7 +108,7 @@ class DemoSeederTest extends TestCase
         $this->assertNotEquals($tenants->first()?->slug, $tenants->last()?->slug);
     }
 
-    /** @test */
+    #[Test]
     public function demo_seeder_has_packages_with_vat_metadata(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
@@ -124,7 +125,7 @@ class DemoSeederTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function demo_seeder_has_mock_nas_with_rfc5737_ips(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
@@ -141,7 +142,7 @@ class DemoSeederTest extends TestCase
         }
     }
 
-    /** @test */
+    #[Test]
     public function demo_seeder_has_subscribers_with_packages_and_status(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
@@ -157,7 +158,7 @@ class DemoSeederTest extends TestCase
         $this->assertTrue($subscribers->every(fn ($s) => $s->tariff_id !== null));
     }
 
-    /** @test */
+    #[Test]
     public function demo_seeder_has_demo_admin_user_marked_non_production(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);

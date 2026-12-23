@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -17,6 +18,7 @@ use Tests\TestCase;
 class HotspotVoucherTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use AuthenticatesM2mRequests;
 
     private string $profileId;
 
@@ -97,7 +99,7 @@ class HotspotVoucherTest extends TestCase
         $authResponse = $this->postJson('/api/v1/hotspot/vouchers/auth-verify', [
             'code' => $code,
             'mac_address' => 'AA:BB:CC:11:22:33',
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $authResponse->assertStatus(200)
             ->assertJsonPath('authorized', true)
@@ -112,7 +114,7 @@ class HotspotVoucherTest extends TestCase
     {
         $response = $this->postJson('/api/v1/hotspot/vouchers/auth-verify', [
             'code' => 'WIFI-NONEXISTENT',
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $response->assertStatus(401)
             ->assertJsonPath('authorized', false)
@@ -157,7 +159,7 @@ class HotspotVoucherTest extends TestCase
         $consumeResponse = $this->postJson("/api/v1/hotspot/vouchers/{$code}/consume", [
             'added_seconds' => 4000,
             'added_bytes' => 100000,
-        ]);
+        ], $this->m2mTokenHeaders());
 
         $consumeResponse->assertStatus(200)
             ->assertJsonPath('status', 'success')

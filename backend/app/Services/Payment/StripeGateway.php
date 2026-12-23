@@ -11,6 +11,8 @@ use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\PreAuthTenantResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -203,16 +205,33 @@ class StripeGateway implements PaymentGatewayInterface
         $invoiceId = (string) ($dataObject['metadata']['invoice_id'] ?? $dataObject['client_reference_id'] ?? '');
         $subscriberId = (string) ($dataObject['metadata']['subscriber_id'] ?? '');
 
+        $resolvedTenantId = PreAuthTenantResolver::resolveByInvoice($invoiceId);
+        if ($resolvedTenantId === null && $subscriberId !== '') {
+            $resolvedTenantId = PreAuthTenantResolver::resolveBySubscriber($subscriberId);
+        }
+        if ($resolvedTenantId === null) {
+            throw new InvalidArgumentException("Stripe webhook invoice '{$invoiceId}' not found or missing tenant_id.");
+        }
+
         DB::beginTransaction();
         try {
-            $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invoiceId)->first();
+            PostgresTenantGuc::set($resolvedTenantId);
+
+            $invoice = Invoice::withoutGlobalScopes()
+                ->where('invoice_id', $invoiceId)
+                ->where('tenant_id', $resolvedTenantId)
+                ->first();
             if ($invoice && $subscriberId === '') {
                 $subscriberId = (string) $invoice->subscriber_id;
             }
 
+            if (! $invoice || (int) $invoice->tenant_id <= 0) {
+                throw new InvalidArgumentException("Stripe webhook invoice '{$invoiceId}' not found or missing tenant_id.");
+            }
+
             $payment = Payment::withoutGlobalScopes()->create([
                 'payment_id' => (string) Str::uuid(),
-                'tenant_id' => $invoice ? (int) $invoice->tenant_id : 1,
+                'tenant_id' => (int) $invoice->tenant_id,
                 'subscriber_id' => $subscriberId,
                 'invoice_id' => $invoiceId,
                 'gateway' => 'stripe',
@@ -224,13 +243,11 @@ class StripeGateway implements PaymentGatewayInterface
                 'created_at' => Carbon::now(),
             ]);
 
-            if ($invoice) {
-                $invoice->status = 'paid';
-                $invoice->save();
+            $invoice->status = 'paid';
+            $invoice->save();
 
-                // Double entry: DR Cash/Bank (1010), CR Accounts Receivable (1100)
-                $this->ledgerService->recordPaymentSettlement($invoice, $payment);
-            }
+            // Double entry: DR Cash/Bank (1010), CR Accounts Receivable (1100)
+            $this->ledgerService->recordPaymentSettlement($invoice, $payment);
 
             // Extend subscriber expiration & activate
             $subscriber = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subscriberId)->first();
@@ -243,11 +260,22 @@ class StripeGateway implements PaymentGatewayInterface
                 $subscriber->expires_at = $baseTime->addDays(30);
                 $subscriber->save();
 
-                // FreeRADIUS sync
-                $password = (string) (DB::table('radcheck')
+                // FreeRADIUS sync (fail closed — never fall back to a hardcoded password)
+                $password = DB::table('radcheck')
                     ->where('subscriber_id', $subscriberId)
                     ->where('attribute', 'Cleartext-Password')
-                    ->value('value') ?: 'Tapos@2026');
+                    ->value('value');
+
+                if (! is_string($password) || $password === '') {
+                    Log::error('Stripe settlement aborted: missing RADIUS Cleartext-Password.', [
+                        'subscriber_id' => $subscriberId,
+                        'tenant_id' => $resolvedTenantId,
+                    ]);
+
+                    throw new RuntimeException(
+                        "Missing RADIUS Cleartext-Password for subscriber {$subscriberId}; refusing to sync fallback credential."
+                    );
+                }
 
                 $this->radiusSyncService->syncSubscriber([
                     'subscriber_id' => $subscriberId,

@@ -1,0 +1,432 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mSkill "using-superpowers" 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me explore the relevant files. I'll start by reading the three files mentioned in the task.
+[0m✗ [0mRead app/Support/TenantContext.php failed
+[91m[1mError: [0mFile not found: /root/projects/ISP-billing-and-radius/app/Support/TenantContext.php
+
+The folder /root/projects/ISP-billing-and-radius/app/Support does not exist. The nearest folder that does is /root/projects/ISP-billing-and-radius/app.
+[0m✗ [0mRead app/Models/Concerns/BelongsToTenant.php failed
+[91m[1mError: [0mFile not found: /root/projects/ISP-billing-and-radius/app/Models/Concerns/BelongsToTenant.php
+
+The folder /root/projects/ISP-billing-and-radius/app/Models does not exist. The nearest folder that does is /root/projects/ISP-billing-and-radius/app.
+[0m✗ [0mRead database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php failed
+[91m[1mError: [0mFile not found: /root/projects/ISP-billing-and-radius/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me explore the actual directory structure.
+[0m→ [0mRead . 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead app 
+[0m→ [0mRead database 
+[0m→ [0mRead backend 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead app/src 
+[0m→ [0mRead backend/database/migrations 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me read the actual files. The BelongsToTenant and TenantContext might be in the backend directory.
+[0m→ [0mRead backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php 
+[0m✱ [0mGrep "BelongsToTenant" [90min . · 100 matches[0m
+[0m✱ [0mGrep "TenantContext" [90min . · 100 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me read the actual files from the `backend/` directory.
+[0m→ [0mRead backend/app/Services/Tenant/TenantContext.php 
+[0m→ [0mRead backend/app/Models/Concerns/BelongsToTenant.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me check what tables exist in the database and their structure, and also look at the existing migration pattern.
+[0m✱ [0mGrep "tenant_id" [90min backend/database/migrations · 50 matches[0m
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && php artisan --version 2>/dev/null || echo "No artisan found at root"
+Laravel Framework 11.57.1
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me look at the middleware and other patterns that set tenant context, and also check the database table structures.
+[0m✱ [0mGrep "setFromUser|setTenantId|current_tenant_id" [90min backend · 28 matches[0m
+[0m✱ [0mGrep "BindTenantContextMiddleware" [90min backend · 6 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Traits/InteractsWithTenant.php 
+[0m→ [0mRead backend/app/Jobs/Middleware/BindTenantContextMiddleware.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check where `app.current_tenant_id` is set in the configuration/middleware.
+[0m✱ [0mGrep "current_tenant_id" [90min backend/config · 0 matches[0m
+[0m✱ [0mGrep "current_tenant_id" [90min backend · 0 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/config 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGrep "tenant" [90min backend/config · 0 matches[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/config/app.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I have a good understanding of the codebase. Let me create the migration and update TenantContext. Let me start by creating the migration file.
+[0m← [0mWrite backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+Created file successfully: backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me update the TenantContext to add the helper that syncs `app.current_tenant_id` on PostgreSQL when tenant context is set/cleared.
+[0m✗ [0mEdit backend/app/Services/Tenant/TenantContext.php failed
+[91m[1mError: [0mCould not find oldString in /root/projects/ISP-billing-and-radius/backend/app/Services/Tenant/TenantContext.php. It must match exactly, including whitespace and indentation.
+
+The closest lines in the file:
+9: /**
+10:  * Phase 6: Thread-Safe & Request-Scoped Tenant Context
+11:  * Holds the current active tenant boundary for the request lifecycle.
+12:  */
+13: class TenantContext
+14: {
+15:     private ?int $tenantId = null;
+16: 
+17:     private bool $isSuperAdmin = false;
+18: 
+19:     public function setTenantId(?int $tenantId): void
+20:     {
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me read the file again to get the exact content.
+[0m→ [0mRead backend/app/Services/Tenant/TenantContext.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Tenant/TenantContext.php
+Index: backend/app/Services/Tenant/TenantContext.php
+===================================================================
+--- backend/app/Services/Tenant/TenantContext.php
++++ backend/app/Services/Tenant/TenantContext.php
+@@ -18,8 +18,9 @@
+ 
+     public function setTenantId(?int $tenantId): void
+     {
+         $this->tenantId = $tenantId;
++        $this->syncCurrentTenantId();
+     }
+ 
+     public function getTenantId(): ?int
+     {
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Tenant/TenantContext.php
+Index: backend/app/Services/Tenant/TenantContext.php
+===================================================================
+--- backend/app/Services/Tenant/TenantContext.php
++++ backend/app/Services/Tenant/TenantContext.php
+@@ -26,8 +26,43 @@
+     {
+         return $this->tenantId;
+     }
+ 
++    /**
++     * Sync the PostgreSQL app.current_tenant_id GUC with the current tenant context.
++     *
++     * On pgsql only: sets the session-level configuration parameter
++     * app.current_tenant_id to the current tenant ID, or clears it when
++     * context is null. The RLS policy uses
++     * current_setting('app.current_tenant_id', true) to enforce tenant
++     * scoping on core tenant tables.
++     *
++     * This method is idempotent and safe to call from setTenantId(),
++     * setFromUser(), and reset(). It does nothing when the pgsql driver
++     * is not in use.
++     */
++    private function syncCurrentTenantId(): void
++    {
++        $driver = DB::connection()->getDriverName();
++
++        if ($driver !== 'pgsql') {
++            return;
++        }
++
++        $tenantId = $this->tenantId;
++
++        if ($tenantId !== null) {
++            DB::statement(
++                "SET app.current_tenant_id = {$tenantId}"
++            );
++        } else {
++            // Clear the setting when tenant context is null.
++            DB::statement(
++                "SET app.current_tenant_id = ''"
++            );
++        }
++    }
++
+     public function setSuperAdmin(bool $isSuperAdmin): void
+     {
+         $this->isSuperAdmin = $isSuperAdmin;
+     }
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Tenant/TenantContext.php
+Index: backend/app/Services/Tenant/TenantContext.php
+===================================================================
+--- backend/app/Services/Tenant/TenantContext.php
++++ backend/app/Services/Tenant/TenantContext.php
+@@ -79,8 +79,9 @@
+     {
+         if ($user === null) {
+             $this->tenantId = null;
+             $this->isSuperAdmin = false;
++            $this->syncCurrentTenantId();
+ 
+             return;
+         }
+ 
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Tenant/TenantContext.php
+Index: backend/app/Services/Tenant/TenantContext.php
+===================================================================
+--- backend/app/Services/Tenant/TenantContext.php
++++ backend/app/Services/Tenant/TenantContext.php
+@@ -96,8 +96,10 @@
+         } else {
+             // Strictly pinned to the user's tenant
+             $this->tenantId = (int) $user->tenant_id;
+         }
++
++        $this->syncCurrentTenantId();
+     }
+ 
+     /**
+      * Clear context (useful for testing and reset).
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Tenant/TenantContext.php
+Index: backend/app/Services/Tenant/TenantContext.php
+===================================================================
+--- backend/app/Services/Tenant/TenantContext.php
++++ backend/app/Services/Tenant/TenantContext.php
+@@ -107,6 +107,7 @@
+     public function reset(): void
+     {
+         $this->tenantId = null;
+         $this->isSuperAdmin = false;
++        $this->syncCurrentTenantId();
+     }
+ }
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me verify the TenantContext file looks correct.
+[0m→ [0mRead backend/app/Services/Tenant/TenantContext.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+I need to add the DB facade import to TenantContext since the new method uses `DB::connection()`.
+[0m← [0mEdit backend/app/Services/Tenant/TenantContext.php
+Index: backend/app/Services/Tenant/TenantContext.php
+===================================================================
+--- backend/app/Services/Tenant/TenantContext.php
++++ backend/app/Services/Tenant/TenantContext.php
+@@ -4,8 +4,9 @@
+ 
+ namespace App\Services\Tenant;
+ 
+ use App\Models\User;
++use Illuminate\Support\Facades\DB;
+ 
+ /**
+  * Phase 6: Thread-Safe & Request-Scoped Tenant Context
+  * Holds the current active tenant boundary for the request lifecycle.
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me run the verification steps.
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test 2>&1
+{"tool":"pint","result":"fail","files":[{"path":"database\/migrations\/2026_12_15_000001_enable_postgresql_rls_policies.php","fixers":["unary_operator_spaces","no_unused_imports","not_operator_with_successor_space","single_blank_line_at_eof"]}]}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me fix the Pint issues in the migration file.
+[0m→ [0mRead backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --fix database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+The "--fix" option does not exist.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --version 2>&1
+Pint 1.32.3
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+{"tool":"pint","result":"fail","files":[{"path":"database\/migrations\/2026_12_15_000001_enable_postgresql_rls_policies.php","fixers":["unary_operator_spaces","no_unused_imports","not_operator_with_successor_space","single_blank_line_at_eof"]}]}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me manually fix the Pint issues. First, let me add the trailing newline and fix the operator spacing.
+[0m✗ [0mEdit backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && echo "" >> database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+(no output, exit code 0)
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+Index: backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+===================================================================
+--- backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
++++ backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+@@ -39,9 +39,9 @@
+     public function up(): void
+     {
+         $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+ 
+-        if (! $isPgsql) {
++        if (!$isPgsql) {
+             return;
+         }
+ 
+         // Enable RLS on the current database if not already on.
+@@ -74,9 +74,9 @@
+     public function down(): void
+     {
+         $isPgsql = DB::connection()->getDriverName() === 'pgsql';
+ 
+-        if (! $isPgsql) {
++        if (!$isPgsql) {
+             return;
+         }
+ 
+         // Drop the RLS policies from each core tenant table.
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+{"tool":"pint","result":"fail","files":[{"path":"database\/migrations\/2026_12_15_000001_enable_postgresql_rls_policies.php","fixers":["unary_operator_spaces","no_unused_imports","not_operator_with_successor_space"]}]}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the project's Pint configuration to understand the formatting rules.
+[0m✱ [0mGlob "**/pint.json*" [90min backend · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/pint.json 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✗ [0mEdit backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php failed
+[91m[1mError: [0mFound 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to replace every occurrence.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+Index: backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+===================================================================
+--- backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
++++ backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+@@ -48,9 +48,9 @@
+         DB::statement('ALTER DATABASE current SET row_security = on');
+ 
+         // Apply the RLS policy to each core tenant table that has a tenant_id column.
+         foreach (self::TABLES as $table) {
+-            if (! Schema::hasTable($table)) {
++            if (!Schema::hasTable($table)) {
+                 continue;
+             }
+ 
+             if (! Schema::hasColumn($table, 'tenant_id')) {
+@@ -80,9 +80,9 @@
+         }
+ 
+         // Drop the RLS policies from each core tenant table.
+         foreach (self::TABLES as $table) {
+-            if (! Schema::hasTable($table)) {
++            if (!Schema::hasTable($table)) {
+                 continue;
+             }
+ 
+             if (! Schema::hasColumn($table, 'tenant_id')) {
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+Index: backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+===================================================================
+--- backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
++++ backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+@@ -52,9 +52,9 @@
+             if (!Schema::hasTable($table)) {
+                 continue;
+             }
+ 
+-            if (! Schema::hasColumn($table, 'tenant_id')) {
++            if (!Schema::hasColumn($table, 'tenant_id')) {
+                 continue;
+             }
+ 
+             // Drop any existing tenant_rls policy (idempotent).
+@@ -84,9 +84,9 @@
+             if (!Schema::hasTable($table)) {
+                 continue;
+             }
+ 
+-            if (! Schema::hasColumn($table, 'tenant_id')) {
++            if (!Schema::hasColumn($table, 'tenant_id')) {
+                 continue;
+             }
+ 
+             DB::statement("DROP POLICY IF EXISTS tenant_rls ON {$table}");
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+{"tool":"pint","result":"fail","files":[{"path":"database\/migrations\/2026_12_15_000001_enable_postgresql_rls_policies.php","fixers":["no_unused_imports","not_operator_with_successor_space"]}]}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The `no_unused_imports` issue is likely the `Blueprint` import which isn't directly used. Let me remove it.
+[0m← [0mEdit backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+Index: backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+===================================================================
+--- backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
++++ backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+@@ -2,9 +2,8 @@
+ 
+ declare(strict_types=1);
+ 
+ use Illuminate\Database\Migrations\Migration;
+-use Illuminate\Database\Schema\Blueprint;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Schema;
+ 
+ /**
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+{"tool":"pint","result":"fail","files":[{"path":"database\/migrations\/2026_12_15_000001_enable_postgresql_rls_policies.php","fixers":["not_operator_with_successor_space"]}]}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && grep -n '!' database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php
+42:        if (!$isPgsql) {
+51:            if (!Schema::hasTable($table)) {
+55:            if (!Schema::hasColumn($table, 'tenant_id')) {
+77:        if (!$isPgsql) {
+83:            if (!Schema::hasTable($table)) {
+87:            if (!Schema::hasColumn($table, 'tenant_id')) {
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me run phpstan to check for static analysis issues.
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the exact Pint issue by trying to auto-fix or get more details.
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+{"tool":"pint","result":"fixed","files":[{"path":"database\/migrations\/2026_12_15_000001_enable_postgresql_rls_policies.php","fixers":["not_operator_with_successor_space"]}]}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Pint was able to fix the file when run without `--test`. Let me verify the file is now pint-passed.
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 2>&1
+{"tool":"pint","result":"passed"}
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me run both verification commands to make sure everything passes.
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/pint --test 2>&1
+{"tool":"pint","result":"passed"}
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress 2>&1
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Both verifications pass. Let me do a final review of all the changes.
+[0m→ [0mRead backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php 
+[0m→ [0mRead backend/app/Services/Tenant/TenantContext.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+All tasks are complete. Here's a summary of what was done:
+
+## Summary
+
+### 1. Inspected Files
+- **`backend/app/Models/Concerns/BelongsToTenant.php`** - Multi-tenant write isolation trait that auto-populates `tenant_id` on model `creating` events with anti-spoofing protection
+- **`backend/app/Services/Tenant/TenantContext.php`** - Thread-safe, request-scoped tenant context with `setTenantId()`, `setFromUser()`, `reset()`, and `isSuperAdmin()` methods
+- **`backend/database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php`** - Citus extension setup with distributed tables, composite PKs, and reference table creation
+
+### 2. Created PostgreSQL RLS Migration
+**`backend/database/migrations/2026_12_15_000001_enable_postgresql_rls_policies.php`**
+- Only runs on `pgsql` driver
+- Enables `ROW LEVEL SECURITY` on the current database
+- Applies a non-destructive RLS policy to 10 core tenant tables (`subscribers`, `invoices`, `payments`, `olts`, `onus`, `nas`, `tickets`, `radcheck`, `radreply`, `radacct`) that have a `tenant_id` column
+- Policy logic: `current_setting('app.current_tenant_id', true) IS NULL OR current_setting('app.current_tenant_id', true) = '' OR tenant_id::text = current_setting('app.current_tenant_id', true)`
+- Idempotent: drops and recreates the policy on each run
+- `down()` method safely rolls back by dropping policies and disabling RLS
+
+### 3. Updated TenantContext Helper
+Added `syncCurrentTenantId()` method to `backend/app/Services/Tenant/TenantContext.php` that:
+- Sets `app.current_tenant_id` PostgreSQL GUC when tenant context is set to a tenant ID
+- Clears `app.current_tenant_id` when tenant context is null
+- Only runs on pgsql driver (no-op for other databases)
+- Integrated into `setTenantId()`, `setFromUser()`, and `reset()` methods
+
+### 4. Verification Passed
+- `./vendor/bin/pint --test` ✅ passed
+- `./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` ✅ 0 errors

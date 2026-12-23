@@ -9,11 +9,11 @@ use App\Models\BandwidthProfile;
 use App\Models\Nas;
 use App\Models\Package;
 use App\Models\Subscriber;
+use App\Services\Network\Support\SafeSshExecutor;
 use App\Services\Radius\RadiusCoaService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 
 final class AccelPppRouterDriver implements RouterDriverInterface
 {
@@ -41,42 +41,15 @@ final class AccelPppRouterDriver implements RouterDriverInterface
             throw new \RuntimeException('NAS not set on driver');
         }
 
-        $host = $nas->nasname;
-        $port = $nas->ssh_port ?? 22;
-        $username = $nas->api_username ?? 'admin';
-
-        $password = '';
-        if (! empty($nas->api_password_encrypted)) {
-            try {
-                $password = decrypt((string) $nas->api_password_encrypted);
-            } catch (\Throwable) {
-                $password = (string) $nas->api_password_encrypted;
-            }
-        } elseif (! empty($nas->secret)) {
-            $password = (string) $nas->secret;
-        }
-
-        $sshCmd = "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p {$port} {$username}@{$host} '{$command}'";
-
-        $result = Process::run($sshCmd);
-
-        return [
-            'success' => $result->successful(),
-            'output' => $result->output(),
-            'error' => $result->errorOutput(),
-        ];
+        return SafeSshExecutor::runSsh($nas, $command);
     }
 
     private function executeAccelCmd(string $command): array
     {
-        // Try accel-cmd first, fallback to SSH
-        $result = Process::run("accel-cmd {$command}");
-        if ($result->successful()) {
-            return [
-                'success' => true,
-                'output' => $result->output(),
-                'error' => $result->errorOutput(),
-            ];
+        // Try accel-cmd via argv first, fallback to safe SSH
+        $result = SafeSshExecutor::runAccelCmd($command);
+        if ($result['success']) {
+            return $result;
         }
 
         // Fallback to SSH
@@ -262,17 +235,17 @@ final class AccelPppRouterDriver implements RouterDriverInterface
 
         $start = microtime(true);
         try {
-            // Try local accel-cmd first
-            $result = Process::run('accel-cmd show version');
+            // Try local accel-cmd first via shell-free argv
+            $result = SafeSshExecutor::runAccelCmd('show version');
             $duration = (microtime(true) - $start) * 1000;
 
-            if ($result->successful() && str_contains($result->output(), 'Accel-PPP')) {
+            if ($result['success'] && str_contains($result['output'], 'Accel-PPP')) {
                 return [
                     'success' => true,
                     'latency_ms' => round($duration, 2),
                     'message' => 'Accel-PPP Linux BNG connection verified (local).',
                     'version' => 'Accel-PPP 1.12',
-                    'output' => trim($result->output()),
+                    'output' => trim($result['output']),
                 ];
             }
 

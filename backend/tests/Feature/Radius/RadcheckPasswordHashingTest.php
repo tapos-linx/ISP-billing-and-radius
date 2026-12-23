@@ -35,6 +35,7 @@ class RadcheckPasswordHashingTest extends TestCase
             'password' => 'SuperSecret@2026',
             'rate_limit' => '20M/20M',
             'status' => 'active',
+            'tenant_id' => 1,
         ]);
 
         $row = DB::table('radcheck')
@@ -67,6 +68,7 @@ class RadcheckPasswordHashingTest extends TestCase
             'password' => 'PasswordOne@2026',
             'rate_limit' => '20M/20M',
             'status' => 'active',
+            'tenant_id' => 1,
         ]);
         $service->syncSubscriber([
             'subscriber_id' => $subId,
@@ -74,6 +76,7 @@ class RadcheckPasswordHashingTest extends TestCase
             'password' => 'PasswordTwo@2026',
             'rate_limit' => '20M/20M',
             'status' => 'active',
+            'tenant_id' => 1,
         ]);
 
         $count = DB::table('radcheck')

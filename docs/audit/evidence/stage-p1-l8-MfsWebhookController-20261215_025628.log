@@ -1,0 +1,48 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Http/Controllers/Api/V1/MfsWebhookController.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I can see the issue. On lines 283-284, `$expiresAt` comes from `$existingSub->expires_at`, which could be a `Carbon` instance (if the Subscriber model has date casting). `strtotime()` expects a string, not a Carbon object.
+
+Let me fix both lines by ensuring `$expiresAt` is cast to string before passing to `strtotime`:
+[0m← [0mEdit backend/app/Http/Controllers/Api/V1/MfsWebhookController.php
+Index: backend/app/Http/Controllers/Api/V1/MfsWebhookController.php
+===================================================================
+--- backend/app/Http/Controllers/Api/V1/MfsWebhookController.php
++++ backend/app/Http/Controllers/Api/V1/MfsWebhookController.php
+@@ -279,10 +279,11 @@
+                 ->where('tenant_id', $tenantId)
+                 ->first();
+ 
+             $expiresAt = $existingSub ? ($existingSub->expires_at ?? null) : null;
+-            $baseTime = ($expiresAt && strtotime($expiresAt) > time())
+-                ? strtotime($expiresAt)
++            $expiresAtStr = (string) $expiresAt;
++            $baseTime = ($expiresAt && strtotime($expiresAtStr) > time())
++                ? strtotime($expiresAtStr)
+                 : time();
+             $newExpiry = date('Y-m-d H:i:sP', $baseTime + (30 * 86400));
+ 
+             $updated = Subscriber::where('subscriber_id', $data['subscriber_id'])
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fix by running the PHPStan analysis:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Http/Controllers/Api/V1/MfsWebhookController.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fix is complete. PHPStan reports no errors.
+
+**Summary of the fix:**
+
+The two PHPStan Level 8 errors were caused by `$expiresAt` being a `Carbon\Carbon` instance (from the Subscriber model's date casting) being passed to `strtotime()`, which expects a string parameter.
+
+**The fix** (in `/root/projects/ISP-billing-and-radius/backend/app/Http/Controllers/Api/V1/MfsWebhookController.php`):
+
+- Added `$expiresAtStr = (string) $expiresAt;` to cast the value to string
+- Both `strtotime($expiresAt)` calls now use `strtotime($expiresAtStr)` instead
+
+The `(string)` cast works correctly in both cases:
+- If `$expiresAt` is already a string (from the DB), it's a no-op
+- If `$expiresAt` is a Carbon object, `__toString()` returns an ISO-format date string that `strtotime()` can parse

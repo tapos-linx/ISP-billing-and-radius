@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Voip\SipSignalingBridgeService;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +15,8 @@ use Illuminate\Http\Request;
  */
 class SipSignalingController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected SipSignalingBridgeService $signalingService
     ) {}
@@ -33,7 +36,7 @@ class SipSignalingController extends Controller
         ]);
 
         $result = $this->signalingService->authorizeInvite(
-            $validated['tenant_id'] ?? 1,
+            $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null, true),
             $validated
         );
 
@@ -60,7 +63,7 @@ class SipSignalingController extends Controller
         ]);
 
         $summary = $this->signalingService->processBye(
-            $validated['tenant_id'] ?? 1,
+            $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null, true),
             $validated
         );
 

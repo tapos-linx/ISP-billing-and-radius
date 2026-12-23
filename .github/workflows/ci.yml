@@ -65,6 +65,12 @@ jobs:
           find scripts stage1 -name '*.sh' -exec bash -n {} +
 
       - name: Validate Docker Compose Configurations
+        env:
+          REPLICATION_PASSWORD: ci-validation-only-not-a-secret
+          REDIS_PASSWORD: ci-validation-only-not-a-secret
+          GRAFANA_ADMIN_PASSWORD: ci-validation-only-not-a-secret
+          DB_PASSWORD: ci-validation-only-not-a-secret
+          RABBITMQ_PASSWORD: ci-validation-only-not-a-secret
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f infra/docker-compose.yml config --quiet
@@ -146,7 +152,7 @@ jobs:
         env:
           POSTGRES_DB: isp_bss_oss
           POSTGRES_USER: isp_admin
-          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         ports:
           - 5432:5432
         options: >-
@@ -160,7 +166,7 @@ jobs:
         env:
           POSTGRES_DB: isp_bss_oss
           POSTGRES_USER: isp_admin
-          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         ports:
           - 5433:5432
         options: >-
@@ -174,7 +180,7 @@ jobs:
         env:
           POSTGRES_DB: isp_bss_oss
           POSTGRES_USER: isp_admin
-          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         ports:
           - 5434:5432
         options: >-
@@ -240,7 +246,7 @@ jobs:
 
       - name: Initialize Citus Cluster (Add Workers)
         env:
-          PGPASSWORD: ${{ secrets.DB_PASSWORD }}
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         run: |
           # Wait a bit more for workers to be ready
           sleep 10
@@ -250,22 +256,6 @@ jobs:
             SELECT * FROM citus_add_node('citus_worker_2', 5432);
           " || echo "Workers may already be added"
 
-      - name: Run Citus Migrations (000003, 000004)
-        working-directory: backend
-        env:
-          DB_CONNECTION: pgsql
-          DB_HOST: 127.0.0.1
-          DB_PORT: 5432
-          DB_DATABASE: isp_bss_oss
-          DB_USERNAME: isp_admin
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-          REDIS_HOST: 127.0.0.1
-          REDIS_PORT: 6379
-          REDIS_PASSWORD: ""
-        run: |
-          php artisan migrate --path=database/migrations/2026_12_09_000003_add_citus_extension_and_distributed_tables.php --force
-          php artisan migrate --path=database/migrations/2026_12_09_000004_composite_tenant_primary_keys.php --force
-
       - name: Run All Laravel Migrations
         working-directory: backend
         env:
@@ -274,11 +264,66 @@ jobs:
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
           DB_USERNAME: isp_admin
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""
         run: php artisan migrate --force
+
+      # Citus Docker image creates POSTGRES_USER (isp_admin) as a superuser.
+      # Superusers bypass PostgreSQL RLS, which breaks RLS enforcement tests.
+      # Create a non-superuser role for PHPUnit so FORCE RLS is actually applied,
+      # then transfer ownership of all tables/sequences/functions so tests can
+      # truncate tables and replace functions. Citus distributed tables require
+      # sequential shard modification mode for ALTER TABLE OWNER.
+      - name: Create non-superuser DB role for RLS enforcement
+        env:
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'isp_test') THEN CREATE ROLE isp_test WITH LOGIN PASSWORD 'ci_test_password' NOSUPERUSER NOBYPASSRLS; END IF; END \$\$;"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "GRANT CONNECT ON DATABASE isp_bss_oss TO isp_test"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "GRANT USAGE, CREATE ON SCHEMA public TO isp_test"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "BEGIN; SET LOCAL citus.multi_shard_modify_mode = 'sequential'; DO \$\$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP EXECUTE format('ALTER TABLE %I OWNER TO isp_test', r.tablename); END LOOP; FOR r IN SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public' LOOP EXECUTE format('ALTER SEQUENCE %I OWNER TO isp_test', r.sequence_name); END LOOP; END \$\$; COMMIT;"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$\$ DECLARE r record; BEGIN FOR r IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO isp_test', r.oid::regprocedure); END LOOP; END \$\$;"
+
+      # Reset sequences on all Citus nodes (coordinator + workers). The Laravel migration
+      # resets coordinator sequences after seeding, but Citus reference tables create
+      # per-shard sequences on every worker node that are NOT reset by the migration.
+      # Without this, tests running as isp_test hit duplicate key violations on worker
+      # shards when inserting into reference tables (tenants, tariffs, etc.).
+      - name: Reset Citus sequences on all nodes
+        env:
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
+        run: |
+          cat > /tmp/reset_sequences.sql << 'SQLEOF'
+          SELECT run_command_on_all_nodes($cmd$
+          DO $$
+          DECLARE
+              r record;
+          BEGIN
+              FOR r IN
+                  SELECT s.relname AS seq_name,
+                         c.relname AS table_name,
+                         a.attname AS column_name,
+                         COALESCE(seq.start_value, 1) AS seq_start
+                  FROM pg_class s
+                  JOIN pg_depend d ON d.objid = s.oid AND d.deptype = 'a'
+                  JOIN pg_class c ON c.oid = d.refobjid
+                  JOIN pg_attribute a ON a.attrelid = d.refobjid AND a.attnum = d.refobjsubid
+                  JOIN pg_namespace n ON n.oid = s.relnamespace
+                  LEFT JOIN pg_sequences seq ON seq.schemaname = 'public' AND seq.sequencename = s.relname
+                  WHERE n.nspname = 'public'
+                    AND s.relkind = 'S'
+              LOOP
+                  EXECUTE format('SELECT setval(%L, GREATEST(COALESCE((SELECT max(%I) FROM %I.%I), 0), %L)::bigint, true)',
+                                 r.seq_name, r.column_name, 'public', r.table_name, r.seq_start);
+              END LOOP;
+          END
+          $$;
+          $cmd$);
+          SQLEOF
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -f /tmp/reset_sequences.sql
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$sync\$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(id), 0) INTO max_id FROM tenants; WHILE nextval('tenants_id_seq') <= max_id LOOP END LOOP; END \$sync\$; DO \$sync\$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(tariff_id), 0) INTO max_id FROM tariffs; WHILE nextval('tariffs_tariff_id_seq') <= max_id LOOP END LOOP; END \$sync\$;"
 
       - name: Run PHPUnit Test Suite
         working-directory: backend
@@ -287,12 +332,14 @@ jobs:
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
-          DB_USERNAME: isp_admin
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_USERNAME: isp_test
+          DB_PASSWORD: ci_test_password
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
           REDIS_PASSWORD: ""
-        run: vendor/bin/phpunit --testdox --coverage-clover=coverage.xml
+          CLICKHOUSE_HOST: 127.0.0.1
+          CLICKHOUSE_PORT: 8123
+        run: php -d memory_limit=1G vendor/bin/phpunit --testdox --coverage-clover=coverage.xml
 
       - name: Upload PHPUnit Test Evidence
         uses: actions/upload-artifact@v4
@@ -341,12 +388,12 @@ jobs:
       - name: Generate Local Docker Secrets
         run: |
           mkdir -p secrets
-          echo "${{ secrets.DB_PASSWORD }}" > secrets/db_password.txt
-          echo "${{ secrets.REDIS_PASSWORD }}" > secrets/redis_password.txt
-          echo "${{ secrets.RADIUS_SECRET }}" > secrets/radius_secret.txt
-          echo "${{ secrets.BKASH_SECRET }}" > secrets/bkash_secret.txt
-          echo "${{ secrets.NAGAD_SECRET }}" > secrets/nagad_secret.txt
-          echo "${{ secrets.SSLCOMMERZ_SECRET }}" > secrets/sslcommerz_secret.txt
+          echo "${{ secrets.DB_PASSWORD || 'ci_test_password' }}" > secrets/db_password.txt
+          echo "${{ secrets.REDIS_PASSWORD || '' }}" > secrets/redis_password.txt
+          echo "${{ secrets.RADIUS_SECRET || 'ci_test_radius_secret_2026_not_for_prod' }}" > secrets/radius_secret.txt
+          echo "${{ secrets.BKASH_SECRET || 'ci_test_bkash_secret_2026_not_for_prod' }}" > secrets/bkash_secret.txt
+          echo "${{ secrets.NAGAD_SECRET || 'ci_test_nagad_secret_2026_not_for_prod' }}" > secrets/nagad_secret.txt
+          echo "${{ secrets.SSLCOMMERZ_SECRET || 'ci_test_sslcommerz_secret_2026_not_for_prod' }}" > secrets/sslcommerz_secret.txt
 
       - name: Spin Up Docker Compose Infrastructure (Authoritative)
         run: |

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Analytics\CapacityForecastingService;
 use App\Services\FieldOps\MobileFieldOpsService;
@@ -19,6 +20,8 @@ use Illuminate\Http\Request;
  */
 class NetworkAndFieldIntelligenceController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected BgpPeeringAnalysisService $bgpService,
         protected DnsSinkholeService $dnsService,
@@ -43,7 +46,7 @@ class NetworkAndFieldIntelligenceController extends Controller
             'prefixes_received' => 'nullable|integer',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $peer = $this->bgpService->registerPeer($tenantId, $validated);
 
         return response()->json([
@@ -77,7 +80,7 @@ class NetworkAndFieldIntelligenceController extends Controller
 
     public function getPeeringRatios(Request $request): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
         $ratios = $this->bgpService->analyzePeeringRatios($tenantId);
 
         return response()->json([
@@ -97,7 +100,7 @@ class NetworkAndFieldIntelligenceController extends Controller
             'sinkhole_ip' => 'nullable|ip',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $rule = $this->dnsService->addRule(
             $tenantId,
             $validated['domain'],
@@ -119,7 +122,7 @@ class NetworkAndFieldIntelligenceController extends Controller
             'client_ip' => 'required|ip',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null, allowUnauthenticatedExplicit: true);
         $result = $this->dnsService->evaluateDnsQuery($tenantId, $validated['domain'], $validated['client_ip']);
 
         return response()->json([
@@ -130,7 +133,7 @@ class NetworkAndFieldIntelligenceController extends Controller
 
     public function getDnsCompliance(Request $request): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
         $summary = $this->dnsService->getComplianceSummary($tenantId);
 
         return response()->json([
@@ -153,7 +156,7 @@ class NetworkAndFieldIntelligenceController extends Controller
             'estimated_location_address' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $trace = $this->otdrService->analyzeTrace($tenantId, $validated);
 
         return response()->json([
@@ -168,11 +171,11 @@ class NetworkAndFieldIntelligenceController extends Controller
     {
         $validated = $request->validate([
             'tenant_id' => 'nullable|integer',
-            'qr_token' => 'required|string',
+            'qr_token' => 'required|string|max:255',
             'technician_id' => 'required|uuid',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $result = $this->mobileService->scanAssetQr($tenantId, $validated['qr_token'], $validated['technician_id']);
 
         return response()->json([
@@ -186,16 +189,26 @@ class NetworkAndFieldIntelligenceController extends Controller
         $validated = $request->validate([
             'tenant_id' => 'nullable|integer',
             'technician_id' => 'required|uuid',
-            'device_uuid' => 'required|string',
-            'events' => 'required|array',
+            'device_uuid' => 'required|string|max:64',
+            'events' => 'required|array|max:200',
+            'events.*.event_id' => 'nullable|uuid',
+            'events.*.client_event_id' => 'nullable|string|max:128',
+            'events.*.idempotency_key' => 'nullable|string|max:128',
+            'events.*.event_type' => 'nullable|string|max:64',
+            'events.*.event_data' => 'nullable|array',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
+
+        /** @var array<int, array<string, mixed>> $events */
+        $events = $validated['events'];
+        ksort($events);
+
         $result = $this->mobileService->syncOfflineEvents(
             $tenantId,
             $validated['technician_id'],
             $validated['device_uuid'],
-            $validated['events']
+            array_values($events)
         );
 
         return response()->json($result, 201);
@@ -213,7 +226,7 @@ class NetworkAndFieldIntelligenceController extends Controller
             'daily_growth_rate_pct' => 'required|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $forecast = $this->capacityService->forecastResource(
             $tenantId,
             $validated['resource_type'],
@@ -232,11 +245,11 @@ class NetworkAndFieldIntelligenceController extends Controller
     {
         $validated = $request->validate([
             'tenant_id' => 'nullable|integer',
-            'lat' => 'required|numeric',
-            'lng' => 'required|numeric',
+            'lat' => 'required|numeric|between:-90,90',
+            'lng' => 'required|numeric|between:-180,180',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $tech = $this->capacityService->findNearestTechnician($tenantId, (float) $validated['lat'], (float) $validated['lng']);
 
         return response()->json([

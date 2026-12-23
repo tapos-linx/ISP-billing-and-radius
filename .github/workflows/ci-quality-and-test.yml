@@ -125,6 +125,22 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
         run: php artisan migrate --force
 
+      # Citus Docker image creates POSTGRES_USER (isp_admin) as a superuser.
+      # Superusers bypass PostgreSQL RLS, which breaks RLS enforcement tests.
+      # Create a non-superuser role for PHPUnit so FORCE RLS is actually applied,
+      # then transfer ownership of all tables/sequences/functions so tests can
+      # truncate tables and replace functions. Citus distributed tables require
+      # sequential shard modification mode for ALTER TABLE OWNER.
+      - name: Create non-superuser DB role for RLS enforcement
+        env:
+          PGPASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
+        run: |
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'isp_test') THEN CREATE ROLE isp_test WITH LOGIN PASSWORD 'ci_test_password' NOSUPERUSER NOBYPASSRLS; END IF; END \$\$;"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "GRANT CONNECT ON DATABASE isp_bss_oss TO isp_test"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "GRANT USAGE, CREATE ON SCHEMA public TO isp_test"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "BEGIN; SET LOCAL citus.multi_shard_modify_mode = 'sequential'; DO \$\$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP EXECUTE format('ALTER TABLE %I OWNER TO isp_test', r.tablename); END LOOP; FOR r IN SELECT sequence_name FROM information_schema.sequences WHERE sequence_schema = 'public' LOOP EXECUTE format('ALTER SEQUENCE %I OWNER TO isp_test', r.sequence_name); END LOOP; END \$\$; COMMIT;"
+          psql -h 127.0.0.1 -p 5432 -U isp_admin -d isp_bss_oss -c "DO \$\$ DECLARE r record; BEGIN FOR r IN SELECT p.oid FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' LOOP EXECUTE format('ALTER FUNCTION %s OWNER TO isp_test', r.oid::regprocedure); END LOOP; END \$\$;"
+
       - name: Execute PHPUnit Test Suite
         working-directory: backend
         env:
@@ -132,10 +148,11 @@ jobs:
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_DATABASE: isp_bss_oss
-          DB_USERNAME: isp_admin
-          DB_PASSWORD: ${{ secrets.DB_PASSWORD || 'ci_test_password' }}
+          DB_USERNAME: isp_test
+          DB_PASSWORD: ci_test_password
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: 6379
+          REDIS_PASSWORD: ""
           CLICKHOUSE_HOST: 127.0.0.1
           CLICKHOUSE_PORT: 8123
         run: ./vendor/bin/phpunit --testdox

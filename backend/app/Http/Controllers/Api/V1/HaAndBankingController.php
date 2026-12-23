@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
 use App\Services\Audit\AuditChainVerificationService;
 use App\Services\Operations\DisasterRecoveryDrillService;
@@ -18,6 +19,8 @@ use Illuminate\Http\Response;
  */
 class HaAndBankingController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected DirectDebitClearingService $clearingService,
         protected AnycastRadiusTopologyService $anycastService,
@@ -44,7 +47,7 @@ class HaAndBankingController extends Controller
         ]);
 
         $batch = $this->clearingService->generateBatch(
-            $validated['tenant_id'] ?? 1,
+            $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null),
             $validated['clearing_type'],
             $validated['invoice_ids'],
             $validated['originator_info'],
@@ -107,6 +110,7 @@ class HaAndBankingController extends Controller
             'weight' => 'nullable|integer',
         ]);
 
+        $validated['tenant_id'] = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $node = $this->anycastService->registerNode($validated);
 
         return response()->json([
@@ -183,6 +187,7 @@ class HaAndBankingController extends Controller
     public function executeDrill(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'tenant_id' => 'nullable|integer',
             'drill_type' => 'required|string',
             'initiated_by' => 'required|string',
             'primary_region' => 'nullable|string',
@@ -190,6 +195,8 @@ class HaAndBankingController extends Controller
             'simulated_rto_seconds' => 'nullable|numeric|min:0',
             'simulated_rpo_seconds' => 'nullable|numeric|min:0',
         ]);
+
+        $validated['tenant_id'] = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
 
         $drill = $this->drService->executeDrill(
             $validated['drill_type'],

@@ -1,0 +1,117 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Billing/DunningStateMachine.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Let me check the interface and any related models to understand the expected types.
+[0m✱ [0mGrep "subscribers" [90min backend/app · 30 matches[0m
+[0m✱ [0mGlob "**/Models/**Subscriber*.php" [90min . · 3 matches[0m
+[0m✱ [0mGlob "**/DunningStateMachineInterface.php" [90min . · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Contracts/Billing/DunningStateMachineInterface.php 
+[0m→ [0mRead backend/app/Models/Subscriber.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m✱ [0mGlob "**/Models/Invoice*.php" [90min backend/app · 1 match[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Models/Invoice.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I understand the issue. The code uses `DB::table()` which returns `stdClass` objects without type information, causing PHPStan to report undefined property errors. The project has Eloquent models (`Subscriber` and `Invoice`) with `@property` annotations that would provide the type info. The fix is to use the Eloquent models instead of the query builder.
+
+Let me fix the file:
+[0m← [0mEdit backend/app/Services/Billing/DunningStateMachine.php
+Index: backend/app/Services/Billing/DunningStateMachine.php
+===================================================================
+--- backend/app/Services/Billing/DunningStateMachine.php
++++ backend/app/Services/Billing/DunningStateMachine.php
+@@ -5,8 +5,10 @@
+ namespace App\Services\Billing;
+ 
+ use App\Contracts\Billing\DunningStateMachineInterface;
+ use App\Jobs\DispatchCoaDisconnectJob;
++use App\Models\Invoice;
++use App\Models\Subscriber;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Str;
+ use InvalidArgumentException;
+ 
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Billing/DunningStateMachine.php
+Index: backend/app/Services/Billing/DunningStateMachine.php
+===================================================================
+--- backend/app/Services/Billing/DunningStateMachine.php
++++ backend/app/Services/Billing/DunningStateMachine.php
+@@ -21,10 +21,9 @@
+         if (! in_array($targetState, self::VALID_STATES, true)) {
+             throw new InvalidArgumentException("Invalid dunning state: {$targetState}");
+         }
+ 
+-        $subscriber = DB::table('subscribers')
+-            ->where('subscriber_id', $subscriberId)
++        $subscriber = Subscriber::where('subscriber_id', $subscriberId)
+             ->first();
+ 
+         if (! $subscriber) {
+             return false;
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Billing/DunningStateMachine.php
+Index: backend/app/Services/Billing/DunningStateMachine.php
+===================================================================
+--- backend/app/Services/Billing/DunningStateMachine.php
++++ backend/app/Services/Billing/DunningStateMachine.php
+@@ -85,10 +85,9 @@
+             )->onQueue('critical');
+         }
+ 
+         // 2. Audit in dunning_events
+-        $activeInvoice = DB::table('invoices')
+-            ->where('subscriber_id', $subscriberId)
++        $activeInvoice = Invoice::where('subscriber_id', $subscriberId)
+             ->where('status', 'unpaid')
+             ->latest('created_at')
+             ->first();
+ 
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the file looks correct:
+[0m→ [0mRead backend/app/Services/Billing/DunningStateMachine.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Good, the changes look correct. Now let me verify by running the phpstan command:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress backend/app/Services/Billing/DunningStateMachine.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+Path /root/projects/ISP-billing-and-radius/backend/backend/app/Services/Billing/DunningStateMachine.php does not exist
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0m./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/DunningStateMachine.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan reports no errors. The fix is complete.
+
+**Summary of changes** to `backend/app/Services/Billing/DunningStateMachine.php`:
+
+1. **Added imports** for `App\Models\Invoice` and `App\Models\Subscriber` (lines 9-10)
+2. **Changed line 25-26**: `DB::table('subscribers')` → `Subscriber::where()` — this resolves the `$subscriber->username` and `$subscriber->tenant_id` undefined property errors, because the `Subscriber` Eloquent model has `@property` annotations for these fields
+3. **Changed line 89-92**: `DB::table('invoices')` → `Invoice::where()` — this resolves the `$activeInvoice->invoice_id` undefined property error, because the `Invoice` Eloquent model has a `@property` annotation for `invoice_id`
+
+By using Eloquent models instead of the query builder, PHPStan inherits the `@property` type declarations from the model classes, making the properties known and eliminating the Level 8 undefined property errors.
+[0m✗ [0mend-turn/ Unknown failed
+[91m[1mError: [0mNo tool named "end-turn/" is currently available. Please use a tool from the available tool list.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The task is complete. Here's what was done:
+
+**Fixed 4 PHPStan Level 8 undefined property errors** in `backend/app/Services/Billing/DunningStateMachine.php` by replacing `DB::table()` queries with Eloquent model queries, which provide proper type information through the existing `@property` annotations:
+
+| Error | Before | After |
+|-------|--------|-------|
+| Line 31 | `$subscriber->username` (via `DB::table`) | `$subscriber->username` (via `Subscriber` model) |
+| Line 32 | `$subscriber->tenant_id` (via `DB::table`) | `$subscriber->tenant_id` (via `Subscriber` model) |
+| Line 94 | `$activeInvoice->invoice_id` (via `DB::table`) | `$activeInvoice->invoice_id` (via `Invoice` model) |
+| Line 97 | `$subscriber->tenant_id` (via `DB::table`) | `$subscriber->tenant_id` (via `Subscriber` model) |
+
+**Changes made:**
+- Added `use App\Models\Invoice;` and `use App\Models\Subscriber;` imports
+- Changed `$subscriber = DB::table('subscribers')->where(...)->first()` → `$subscriber = Subscriber::where(...)->first()`
+- Changed `$activeInvoice = DB::table('invoices')->where(...)->first()` → `$activeInvoice = Invoice::where(...)->first()`
+
+**Verification:** `phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/DunningStateMachine.php` returns `[OK] No errors`.

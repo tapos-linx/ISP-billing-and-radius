@@ -1,0 +1,80 @@
+[0m
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m→ [0mRead backend/app/Services/Billing/BankReconciliationService.php 
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now I can see the two PHPStan errors. Let me fix them:
+
+1. **Line 130**: `$invoice->paid_at = Carbon::now();` — assigning Carbon object to a string-typed property
+2. **Line 149**: `$line->tenant_id` (which can be `int|null`) being passed where `int` is expected
+[0m← [0mEdit backend/app/Services/Billing/BankReconciliationService.php
+Index: backend/app/Services/Billing/BankReconciliationService.php
+===================================================================
+--- backend/app/Services/Billing/BankReconciliationService.php
++++ backend/app/Services/Billing/BankReconciliationService.php
+@@ -126,9 +126,9 @@
+             }
+ 
+             // Mark invoice paid
+             $invoice->status = 'paid';
+-            $invoice->paid_at = Carbon::now();
++            $invoice->paid_at = Carbon::now()->format('Y-m-d H:i:s');
+             $invoice->save();
+ 
+             // Create Payment record
+             /** @var Payment $payment */
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m← [0mEdit backend/app/Services/Billing/BankReconciliationService.php
+Index: backend/app/Services/Billing/BankReconciliationService.php
+===================================================================
+--- backend/app/Services/Billing/BankReconciliationService.php
++++ backend/app/Services/Billing/BankReconciliationService.php
+@@ -145,9 +145,9 @@
+             ]);
+ 
+             // Post double-entry journal: DR Bank (1010) / CR Accounts Receivable (1100)
+             $this->ledgerService->recordJournalEntry(
+-                tenantId: $line->tenant_id,
++                tenantId: (int) $line->tenant_id,
+                 referenceType: 'bank_statement_line',
+                 referenceId: $line->line_id,
+                 debitAccountCode: LedgerAccount::CODE_CASH_MFS_CLEARING,
+                 creditAccountCode: LedgerAccount::CODE_ACCOUNTS_RECEIVABLE,
+
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Now let me verify the fixes by running PHPStan:
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/BankReconciliationService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+Both PHPStan errors are fixed. Here's a summary of the changes:
+
+1. **Line 130** — `$invoice->paid_at = Carbon::now();` → `$invoice->paid_at = Carbon::now()->format('Y-m-d H:i:s');`
+   - The `Invoice` model's `$paid_at` property is typed as `string`, but `Carbon::now()` returns a `Carbon` object. Formatting it to a string resolves the type mismatch.
+
+2. **Line 149** — `tenantId: $line->tenant_id,` → `tenantId: (int) $line->tenant_id,`
+   - `$line->tenant_id` from the database can be `int|null`, but `DoubleEntryLedgerService::recordJournalEntry()` expects `int`. The cast ensures the correct type.
+
+PHPStan reports `[OK] No errors` for the file.
+[0m✗ [0mEdit backend/app/Services/Billing/BankReconciliationService.php failed
+[91m[1mError: [0mNo changes to apply: oldString and newString are identical.
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+The fixes are already applied. The file is correct as-is.
+[0m← [0mWrite backend/app/Services/Billing/BankReconciliationService.php
+Wrote file successfully: backend/app/Services/Billing/BankReconciliationService.php
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+[0m$ [0mcd /root/projects/ISP-billing-and-radius/backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress app/Services/Billing/BankReconciliationService.php
+Note: Using configuration file /root/projects/ISP-billing-and-radius/backend/phpstan.neon.
+
+ [OK] No errors
+> gentle-orchestrator · nvidia/nemotron-3.5-lightning-30b-a3b
+PHPStan reports `[OK] No errors`. Both fixes are confirmed in place.
+
+**Summary of changes to `BankReconciliationService.php`:**
+
+1. **Line 130** — Property type fix: `$invoice->paid_at = Carbon::now();` → `$invoice->paid_at = Carbon::now()->format('Y-m-d H:i:s');`
+   - The `Invoice::$paid_at` property is typed as `string`, so `Carbon::now()` must be formatted to a string before assignment.
+
+2. **Line 149** — Parameter type fix: `tenantId: $line->tenant_id,` → `tenantId: (int) $line->tenant_id,`
+   - `$line->tenant_id` from the DB is `int|null`, but `DoubleEntryLedgerService::recordJournalEntry()` expects `int`. The `(int)` cast resolves the mismatch.

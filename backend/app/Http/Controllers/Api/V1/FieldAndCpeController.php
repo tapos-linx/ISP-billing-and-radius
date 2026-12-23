@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Concerns\ResolvesStrictTenantContext;
 use App\Http\Controllers\Controller;
+use App\Models\InventoryItem;
+use App\Models\InventoryMovement;
+use App\Models\InventoryWarehouse;
 use App\Models\NetworkAlarm;
 use App\Services\Cpe\GenieAcsClient;
 use App\Services\FieldOps\FieldWorkforceService;
@@ -24,6 +28,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class FieldAndCpeController extends Controller
 {
+    use ResolvesStrictTenantContext;
+
     public function __construct(
         protected GenieAcsClient $cpeClient,
         protected OpticalAlarmService $alarmService,
@@ -126,7 +132,7 @@ class FieldAndCpeController extends Controller
             'optical_power_dbm' => 'nullable|numeric',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null, allowUnauthenticatedExplicit: true);
         $alarm = $this->alarmService->processEvent($tenantId, $validated);
 
         return response()->json([
@@ -137,7 +143,8 @@ class FieldAndCpeController extends Controller
 
     public function getActiveAlarms(Request $request): JsonResponse
     {
-        $tenantId = (int) ($request->query('tenant_id', $this->tenantContext->getTenantId() ?? 1));
+        $tenantId = $this->resolveStrictTenantId($request, $request->query('tenant_id'));
+
         $alarms = $this->alarmService->getActiveAlarms($tenantId);
 
         return response()->json([
@@ -205,7 +212,7 @@ class FieldAndCpeController extends Controller
             'lng' => 'nullable|numeric',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $technician = $this->fieldService->registerTechnician($tenantId, $validated);
 
         return response()->json([
@@ -245,7 +252,7 @@ class FieldAndCpeController extends Controller
             'notes' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $order = $this->fieldService->createWorkOrder($tenantId, $validated);
 
         return response()->json([
@@ -294,7 +301,7 @@ class FieldAndCpeController extends Controller
             'manager_name' => 'nullable|string',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $warehouse = $this->inventoryService->createWarehouse(
             $tenantId,
             $validated['name'],
@@ -319,7 +326,7 @@ class FieldAndCpeController extends Controller
             'unit_cost_bdt' => 'nullable|numeric|min:0',
         ]);
 
-        $tenantId = (int) ($validated['tenant_id'] ?? $this->tenantContext->getTenantId() ?? 1);
+        $tenantId = $this->resolveStrictTenantId($request, $validated['tenant_id'] ?? null);
         $item = $this->inventoryService->receiveItem($tenantId, $validated);
 
         return response()->json([
@@ -359,11 +366,157 @@ class FieldAndCpeController extends Controller
 
     public function getWarehouseStock(string $warehouseId): JsonResponse
     {
+        $user = Auth::user();
+        $isSuperAdmin = $user !== null && app(RbacService::class)->normalizeRole($user->role) === RbacService::ROLE_SUPER_ADMIN;
+
+        if (! $isSuperAdmin) {
+            if ($user === null || $user->tenant_id === null) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Tenant context is required.'], Response::HTTP_FORBIDDEN);
+            }
+
+            $warehouse = InventoryWarehouse::withoutGlobalScopes()->find($warehouseId);
+            if ($warehouse === null) {
+                return response()->json(['error' => 'Not Found', 'message' => 'Warehouse not found.'], Response::HTTP_NOT_FOUND);
+            }
+
+            if ((int) $warehouse->tenant_id !== (int) $user->tenant_id) {
+                return response()->json(['error' => 'Forbidden', 'message' => 'Cross-tenant access denied.'], Response::HTTP_FORBIDDEN);
+            }
+        }
+
         $summary = $this->inventoryService->getWarehouseStockSummary($warehouseId);
 
         return response()->json([
             'status' => 'success',
             'data' => $summary,
+        ]);
+    }
+
+    // P0-1: Inventory & Procurement GUI endpoints
+
+    public function listWarehouses(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolveStrictTenantId($request);
+
+        $warehouses = InventoryWarehouse::where('tenant_id', $tenantId)
+            ->paginate((int) $request->query('per_page', 20));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $warehouses,
+        ]);
+    }
+
+    public function updateWarehouse(Request $request, string $warehouseId): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'location' => 'sometimes|required|string|max:255',
+            'manager_name' => 'nullable|string|max:255',
+        ]);
+
+        $warehouse = InventoryWarehouse::where('warehouse_id', $warehouseId)
+            ->where('tenant_id', $this->resolveStrictTenantId($request))
+            ->firstOrFail();
+
+        $warehouse->name = $validated['name'] ?? $warehouse->name;
+        $warehouse->location = $validated['location'] ?? $warehouse->location;
+        $warehouse->manager_name = $validated['manager_name'] ?? $warehouse->manager_name;
+        $warehouse->save();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $warehouse,
+        ]);
+    }
+
+    public function deleteWarehouse(string $warehouseId): JsonResponse
+    {
+        $warehouse = InventoryWarehouse::where('warehouse_id', $warehouseId)
+            ->where('tenant_id', $this->resolveStrictTenantId())
+            ->firstOrFail();
+
+        $warehouse->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => null,
+        ]);
+    }
+
+    public function listInventoryItems(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolveStrictTenantId($request);
+        $warehouseId = $request->query('warehouse_id');
+
+        $query = InventoryItem::where('tenant_id', $tenantId);
+
+        if ($warehouseId) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        $items = $query->paginate((int) $request->query('per_page', 20));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $items,
+        ]);
+    }
+
+    public function updateInventoryItem(Request $request, string $itemId): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => 'sometimes|required|string|in:in_stock,assigned,in_transit,maintenance,retired',
+            'warehouse_id' => 'sometimes|required|uuid',
+            'subscriber_id' => 'nullable|uuid',
+        ]);
+
+        $item = InventoryItem::where('item_id', $itemId)
+            ->where('tenant_id', $this->resolveStrictTenantId($request))
+            ->firstOrFail();
+
+        if (isset($validated['status'])) {
+            $item->status = $validated['status'];
+        }
+        if (isset($validated['warehouse_id'])) {
+            $item->warehouse_id = $validated['warehouse_id'];
+        }
+        if (isset($validated['subscriber_id'])) {
+            $item->subscriber_id = $validated['subscriber_id'];
+        }
+        $item->save();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $item,
+        ]);
+    }
+
+    public function deleteInventoryItem(string $itemId): JsonResponse
+    {
+        $item = InventoryItem::where('item_id', $itemId)
+            ->where('tenant_id', $this->resolveStrictTenantId())
+            ->firstOrFail();
+
+        $item->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => null,
+        ]);
+    }
+
+    public function listInventoryMovements(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolveStrictTenantId($request);
+
+        $movements = InventoryMovement::where('tenant_id', $tenantId)
+            ->orderByDesc('created_at')
+            ->paginate((int) $request->query('per_page', 20));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $movements,
         ]);
     }
 }

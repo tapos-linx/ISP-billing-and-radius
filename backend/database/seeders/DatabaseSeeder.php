@@ -32,5 +32,9 @@ class DatabaseSeeder extends Seeder
 
         // Stage 07: Multi-Vendor DB Profiles
         $this->call(VendorProfileSeeder::class);
+
+        // P0-9: Expense, Vendor & Purchase Management seeders
+        $this->call(ExpenseCategorySeeder::class);
+        $this->call(VendorSeeder::class);
     }
 }

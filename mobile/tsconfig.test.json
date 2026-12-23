@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "outDir": ".test-dist",
+    "rootDir": "."
+  },
+  "include": [
+    "services/api.ts",
+    "utils/reseller-helpers.ts",
+    "types/**/*.ts",
+    "tests/**/*.test.ts"
+  ]
+}

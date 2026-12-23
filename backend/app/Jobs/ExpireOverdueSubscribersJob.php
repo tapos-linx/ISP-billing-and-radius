@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -28,20 +29,29 @@ class ExpireOverdueSubscribersJob implements ShouldQueue
     public function handle(RadiusCoaService $coa): void
     {
         $this->withTenantContext(function () use ($coa) {
-            $overdue = DB::table('subscribers')
-                ->where('status', 'active')
-                ->where('expires_at', '<', now())
-                ->limit(500)
-                ->get();
+            $overdue = DB::transaction(function () {
+                PostgresTenantGuc::set($this->tenantId);
+
+                return DB::table('subscribers')
+                    ->where('tenant_id', $this->tenantId)
+                    ->where('status', 'active')
+                    ->where('expires_at', '<', now())
+                    ->limit(500)
+                    ->get();
+            });
 
             foreach ($overdue as $sub) {
                 DB::transaction(function () use ($sub) {
+                    PostgresTenantGuc::set($this->tenantId);
+
                     DB::table('subscribers')
                         ->where('subscriber_id', $sub->subscriber_id)
+                        ->where('tenant_id', $this->tenantId)
                         ->update(['status' => 'expired', 'updated_at' => now()]);
 
                     DB::table('radreply')
                         ->where('subscriber_id', $sub->subscriber_id)
+                        ->where('tenant_id', $this->tenantId)
                         ->where('attribute', 'Mikrotik-Rate-Limit')
                         ->update(['value' => '128k/128k']);
                 });

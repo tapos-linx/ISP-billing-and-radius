@@ -25,11 +25,11 @@ The MikroTik Cloud Hosted Router (CHR) or CCR-series edge router functions as th
 /radius incoming set accept=yes port=3799
 
 # Configure Active-Active Carrier RADIUS Servers
-/radius add address=10.0.0.254 secret="CarrierRadiusSecret2026!" \
+/radius add address=10.0.0.254 secret="<RADIUS_SECRET>" \
     service=ppp,hotspot authentication-port=1812 accounting-port=1813 \
     timeout=3000ms protocol=udp comment="Anycast-Primary-AAA"
 
-/radius add address=10.0.0.2 secret="CarrierRadiusSecret2026!" \
+/radius add address=10.0.0.2 secret="<RADIUS_SECRET>" \
     service=ppp,hotspot authentication-port=1812 accounting-port=1813 \
     timeout=3000ms protocol=udp comment="Node2-Secondary-AAA"
 ```
@@ -87,7 +87,7 @@ RouterOS v7 provides native JSON REST endpoints on `/rest/`.
 ### 4.1 Non-Payment Walled Garden Injection
 Instead of disconnecting, overdue subscribers are placed into a restrictive address list that redirects HTTP/HTTPS to the payment self-care portal:
 ```bash
-curl -k -u "billing_api:SecureApiToken2026!" -X PUT \
+curl -k -u "billing_api:<PLACEHOLDER>" -X PUT \
   https://10.0.0.1/rest/ip/firewall/address-list \
   -H "Content-Type: application/json" \
   -d '{"list": "WALLED_GARDEN", "address": "100.64.10.15", "comment": "Overdue invoice #INV-2026-9921"}'

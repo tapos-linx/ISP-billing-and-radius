@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Traffic;
 
 use App\Models\NetflowRecord;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * P1-9: NetFlow v5/v9 Flow Ingestion, Categorization & Usage Analysis Service
@@ -31,9 +33,16 @@ class NetflowAnalysisService
     public function ingestFlows(array $flows): int
     {
         $now = Carbon::now();
-        $records = [];
+        /** @var array<int, array<int, array<string, mixed>>> $grouped */
+        $grouped = [];
+        $total = 0;
 
         foreach ($flows as $flow) {
+            $tenantId = (int) $flow['tenant_id'];
+            if ($tenantId <= 0) {
+                throw new InvalidArgumentException('NetFlow record tenant_id must be a positive integer.');
+            }
+
             $category = $this->classifyTraffic(
                 srcIp: $flow['src_ip'],
                 dstIp: $flow['dst_ip'],
@@ -42,8 +51,8 @@ class NetflowAnalysisService
                 protocol: $flow['protocol']
             );
 
-            $records[] = [
-                'tenant_id' => $flow['tenant_id'],
+            $grouped[$tenantId][] = [
+                'tenant_id' => $tenantId,
                 'subscriber_id' => $flow['subscriber_id'] ?? null,
                 'src_ip' => $flow['src_ip'],
                 'dst_ip' => $flow['dst_ip'],
@@ -55,11 +64,17 @@ class NetflowAnalysisService
                 'category' => $category,
                 'captured_at' => $now,
             ];
+            $total++;
         }
 
-        NetflowRecord::withoutGlobalScopes()->insert($records);
+        foreach ($grouped as $tenantId => $records) {
+            DB::transaction(function () use ($tenantId, $records): void {
+                PostgresTenantGuc::set($tenantId);
+                NetflowRecord::withoutGlobalScopes()->insert($records);
+            });
+        }
 
-        return count($records);
+        return $total;
     }
 
     /**

@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
+use Tests\Support\AuthenticatesM2mRequests;
 use Tests\TestCase;
 
 /**
@@ -21,6 +22,7 @@ use Tests\TestCase;
 class FieldOpsAndCpeTest extends TestCase
 {
     use AuthenticatesApiUsers;
+    use AuthenticatesM2mRequests;
     use DatabaseTransactions;
 
     protected function setUp(): void
@@ -80,7 +82,7 @@ class FieldOpsAndCpeTest extends TestCase
             'device_id' => $deviceId,
             'onu_id' => $onuId1,
             'alarm_type' => 'DYING_GASP',
-        ]);
+        ], $this->m2mTokenHeaders());
         $dyingGaspResp->assertStatus(200);
         $this->assertEquals('DYING_GASP', $dyingGaspResp->json('data.alarm_type'));
         $this->assertEquals('major', $dyingGaspResp->json('data.severity'));
@@ -92,7 +94,7 @@ class FieldOpsAndCpeTest extends TestCase
             'device_id' => $deviceId,
             'onu_id' => $onuId2,
             'optical_power_dbm' => -38.5,
-        ]);
+        ], $this->m2mTokenHeaders());
         $losResp->assertStatus(200);
         $this->assertEquals('LOS', $losResp->json('data.alarm_type'));
         $this->assertEquals('critical', $losResp->json('data.severity'));

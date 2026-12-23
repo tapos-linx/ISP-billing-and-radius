@@ -176,7 +176,7 @@ class ResellerResourceTest extends TestCase
         // TenantAdmin only sees resellers for their tenant via tenant scope
         $this->acting($tenantAdmin);
         $tenantAdminResellers = User::where('role', 'ResellerAgent')
-            ->whereHas('tenant', fn ($q) => $q->where('id', $tenant2->id))
+            ->where('tenant_id', $tenant2->id)
             ->get();
         $this->assertEquals(1, $tenantAdminResellers->count(), 'TenantAdmin should only see resellers for their tenant');
     }
