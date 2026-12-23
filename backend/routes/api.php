@@ -663,8 +663,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // Phase 5: Bulk Subscriber Import Routes — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('subscribers/import')->group(function (): void {
         Route::post('/', [ImportController::class, 'store'])->middleware('permission:subscribers.create');
-        Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
         Route::get('/', [ImportController::class, 'index'])->middleware('permission:subscribers.view');
+        Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
     });
 
     // Phase 6: Reseller Profitability & Commission Report Routes — Authenticated + RBAC
