@@ -39,3 +39,16 @@
 | **P1-1** | High (RBAC / GUI / API) | Filament Policies, custom pages, widgets, API route auth/RBAC, M2M ingest auth & `?? 1` tenant fallbacks | **`[IMPLEMENTED & TESTED]`** *(GUI `100%` + 18 API + **`13/13` M2M** + **`0` `?? 1` in `backend/app/`**)* | **`49/49`** Filament Policies (`278f1112`), **`5/5`** custom Pages fail-closed (`f9ace7f9`), **`2/2`** Widgets fail-closed (`11fbcc7e`), **18** API routes hardened (`394bb95f`), **`132/132`** `?? 1` / `: 1` tenant fallbacks eliminated (`4bfbec4d` + `b4f14726` + `7aed2058` + `b11dec0a`), **`13/13` M2M telemetry/ingest/signaling endpoints** protected by fail-closed **`auth.m2m`** (`AuthenticateMachineIngest`: HMAC-SHA256 `±300s` or constant-time `X-Machine-Token`, `503` unconfigured, `401` invalid); fixed `RunContainerlabDrillCommand` `tenant_id`. Full suite **`713/713` (`72,457` assertions, `PHPStan L8` `0`, `Pint 937/937` on `PHP 8.3.38`)**. |
 | **P1-2** | High (CI / Style) | Pint parity & duplicate workflows (`ci.yml` vs `ci-quality-and-test.yml`) | **`[IMPLEMENTED & TESTED]`** (Pint `b617c02`) / **`[PARTIAL]`** (CI) | `pint --test` `900/900` at `b617c02`; duplicate workflow consolidation still open. |
 | **P1-3** | High (Multi-Vendor) | All 5 GPON OLT drivers return synthetic arrays (no live SNMP/SSH/NETCONF/TL1 transport) | **`[BLOCKED]`** | Mocked implementations in `backend/app/Services/Olt/Drivers/*.php`. |
+
+---
+
+## Baseline Update — 2026-12-23 (HEAD `2376bd22`)
+
+All P0-01..P0-14 are **CLOSED**; no open P0 gates. Verified current state:
+- `46/46` tenant tables with live `FORCE RLS`; `50` policies; `freeradius_aaa` healthy on dedicated `freeradius_app` role.
+- PHPStan Level 8 `0` errors; Pint `PASS`. PHPUnit suite present (`759` tests) — blocked in this sandbox by missing DB/Redis containers (all runs `connection refused`); previously verified green on `infra-laravel_app:latest`.
+- PR #3 (`22104b93`): both GitHub Actions workflows 100% GREEN (`CI Quality and Test` #79 + `Carrier BSS/OSS CI/CD Pipeline` #125 incl. 3-node Citus + E2E).
+- `scripts/` tree complete: 11 subdirs, `32/32` `.sh` PASS `bash -n` & `shellcheck -S error` (commit `2898fa86`).
+- AGENTS.md reconciled to current truth (HEAD `2376bd22`; stale `canEdit`/`123 errors` claims removed).
+- Part 10 isolated-lab benchmarks recorded `[BLOCKED]` in `docs/audit/CAPACITY_BENCHMARK_PLAN.md` (commit `2376bd22`) — no fabricated numbers; RADIUS/CoA/MFS probes blocked by secret access and unreachable test services.
+- Production remains `CONDITIONAL GO` pending external/lab gates: live OLT/ONU, live bank BEFTN, physical mobile E2E, `M2M_INGEST_SECRET`, isolated-lab Part 10 benchmarks `[BLOCKED]`.

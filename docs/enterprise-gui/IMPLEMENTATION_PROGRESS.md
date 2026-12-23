@@ -315,6 +315,34 @@ Test file: `backend/tests/Feature/InventoryGuiFeatureTest.php`
 - **Verification:** `PHPStan L8` **`0` errors**, `Pint --test` **`PASS` (`939` files)**, PHPUnit (`ApiAuthLoginTest`, `ApiRouteAuthorizationHardeningTest`, `M2mIngestAuthTest`) **`12/12` (`168` assertions, `00:01.385`)**; mobile `tsc --noEmit` **`0` errors**, `expo export android --clear` **`PASS` (`693` modules)**, `Trivy` `mobile/package-lock.json` **`0` HIGH/CRITICAL**.
 
 
+---
+
+## Baseline Update — 2026-12-23 (HEAD `2376bd22`)
+
+Part 16 docs (`AGENTS.md`, `docs/audit/REMEDIATION_MATRIX.md`, `docs/audit/RELEASE_READINESS.md`) reconciled to current truth. All P0-01..P0-14 CLOSED; no open P0 gates. PHPStan Level 8 `0` errors; Pint `PASS`. PHPUnit suite (`759` tests) blocked in sandbox by missing DB/Redis containers (previously verified green on `infra-laravel_app:latest`). `scripts/` tree `32/32` `.sh` PASS. Part 10 isolated-lab benchmarks recorded `[BLOCKED]` (CAPACITY_BENCHMARK_PLAN.md). Production remains `CONDITIONAL GO` pending external/lab gates (live OLT/ONU, live bank BEFTN, physical mobile E2E, `M2M_INGEST_SECRET`, Part 10 benchmarks `[BLOCKED]`).
+
+---
+
+## Part 5 — P1 Enterprise Features (items 11–20) Classification
+
+Classified by inspecting actual Filament resources, services, and tests in `backend/`. Honest, evidence-based status.
+
+| # | Feature | Classification | Evidence (file paths) |
+|---|---------|---------------|----------------------|
+| **11** | Bandwidth provider management | `[MISSING]` | No Filament resource, service, controller, or test exists for bandwidth provider management. Only adjacent code: `backend/app/Services/Bandwidth/` (`TimeOfDayBoostService.php`, `FupManagementService.php`) and `backend/app/Filament/Resources/PackageResource.php` (tariff plans, not provider mgmt). |
+| **12** | Reseller hierarchy and commissions | `[PARTIAL]` | Commissions implemented & tested: `backend/app/Filament/Resources/AgentCommissionResource.php` + `AgentCommissionResourceTest.php`; ledger integration via journal entries. Reseller flat CRUD exists & tested: `backend/app/Filament/Resources/ResellerResource.php` + `ResellerResourceTest.php`. **No hierarchy/tree** — no `parent_reseller` field, no parent/child traversal, no commission hierarchy logic; `ResellerResource` is a flat `role = 'ResellerAgent'` listing (`getEloquentQuery()`). |
+| **13** | GPS/GIS network map | `[IMPLEMENTED UNTESTED]` | `gis_map` tab + `getGisData()` in `backend/app/Filament/Pages/NocCommandCenter.php` (lines 125, 311, 401). **No dedicated test** for the GIS/map tab; exercised only via `FiberPrismNocAndPortalTest`. |
+| **14** | ONU replacement and migration | `[IMPLEMENTED & TESTED]` | `backend/app/Filament/Resources/OnuResource.php` (line 289: `OnuReplacementPage` route), `backend/app/Filament/Resources/OnuResource/Pages/OnuReplacementPage.php` (replace + de-provision + provision on same PON port), `backend/tests/Feature/Filament/OnuProvisioningResourceTest.php` (`onu_replacement_page_can_be_accessed_by_superadmin`, `replacement_page_deprovisions_and_provisions`). |
+| **15** | Bulk customer import and migration | `[IMPLEMENTED UNTESTED]` | Import machinery present: `backend/app/Services/Subscriber/ImportService.php`, `backend/app/Http/Controllers/Api/V1/ImportController.php`, `backend/app/Jobs/ImportSubscriberJob.php`, `backend/app/Models/ImportBatch.php`, `backend/app/Http/Requests/Api/V1/ImportSubscribersRequest.php`. **No feature test** — `StrictTenantFallbackGuardTest.php` only references `ImportService` for tenant-fallback guarding, not import flow coverage. |
+| **16** | Advanced notification preferences | `[IMPLEMENTED UNTESTED]` | `backend/app/Models/NotificationPreference.php` (`notification_preferences` table, per-subscriber/channel enabled/priority/quiet-hours), `backend/app/Http/Controllers/Api/V1/NotificationController.php` (`preferencesIndex`, `preferencesStore`), `backend/app/Services/Notifications/TemplateManager.php` (channel preference resolution), `backend/app/Http/Requests/Api/V1/NotificationPreferenceRequest.php`. **No dedicated preference endpoint test** — `TransactionalNotificationTest.php` covers templates/codes, not preferences CRUD. |
+| **17** | Purchase and supplier management | `[IMPLEMENTED & TESTED]` | `backend/app/Filament/Resources/PurchaseOrderResource.php`, `VendorResource.php`, `SupplierInvoiceResource.php`; test coverage: `backend/tests/Feature/Filament/ExpenseVendorPurchaseManagementTest.php` (P0-9). |
+| **18** | Attendance and leave | `[IMPLEMENTED & TESTED]` | `backend/app/Filament/Resources/AttendanceResource.php` + `LeaveResource.php`; test coverage: `backend/tests/Feature/HrmFeatureTest.php` (`AttendanceResource` tests, `test_attendance_rbac`) and `backend/tests/Feature/HrmResourceRbacTest.php`. |
+| **19** | Customer self-service | `[IMPLEMENTED & TESTED]` | `backend/app/Services/Billing/SelfSignupService.php`, `backend/app/Services/Mobile/SubscriberSelfCareMobileService.php`, `backend/app/Filament/Resources/Customer360Resource.php`, `backend/app/Filament/Resources/SubscriptionResource.php`; test coverage: `backend/tests/Feature/MobileSelfCareAndPushTest.php` + `backend/tests/Feature/SelfCare/TwoFactorTest.php` (`/self-care/2fa/toggle`). |
+| **20** | White-label configuration | `[IMPLEMENTED UNTESTED]` | API-only branding: `backend/app/Services/Branding/BrandingService.php`, `backend/app/Models/Branding.php`, `backend/app/Http/Controllers/Api/V1/BrandingController.php`, `backend/app/Http/Requests/Api/V1/BrandingRequest.php` (`branding` table). **No Filament resource and no dedicated test** — `StrictTenantFallbackGuardTest.php` only references `Branding` for tenant-fallback guarding. |
+
+**Note:** Classifications reflect what is present in `backend/` at HEAD `2376bd22`. Items marked `[IMPLEMENTED UNTESTED]` have working code but lack dedicated feature tests; `[MISSING]` means no implementation exists for the named feature.
+
+
 
 
 

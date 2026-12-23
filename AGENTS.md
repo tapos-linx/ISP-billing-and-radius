@@ -9,16 +9,18 @@
 - Mark unverified items `[NOT VERIFIED]` / `[BLOCKED]`; no release `GO` while P0 gates remain open.
 
 ## Runtime & Container Map
-- Repo: `tapos-linx/ISP-billing-and-radius` | Branch: `feat/enterprise-gui-completion` (`HEAD` `b3c7fac`) | App root: `backend/`
+- Repo: `tapos-linx/ISP-billing-and-radius` | Branch: `feat/enterprise-gui-completion` (`HEAD` `2376bd22`) | App root: `backend/`
 - `laravel_bss_oss`: PHP 8.3.37 (host CLI is PHP 8.5.4)
 - `isp_test_citus` (`127.0.0.1:55432`): test DB `isp_bss_oss`, user `isp_admin` (non-super/non-bypassrls; container superuser is `isp_test`)
 - `citus_master` (`127.0.0.1:5432`): FreeRADIUS DB | `freeradius_aaa`: FreeRADIUS 3.2.3-alpine
 - `isp_test_redis` (`127.0.0.1:56379`) & `redis_cluster`: `noeviction`
 
-## Immediate Next Task & Open P0 Gates
-1. Finish & commit 5 uncommitted files (`AgentResource.php`, `AgentPolicy.php`, `AgentCommissionPolicy.php`, `AgentResourceTest.php`, `AgentCommissionResourceTest.php`) — fix `AgentResource::canEdit($victimAgent)` returning `true` for `TenantAdmin` (`16/18` -> `17/18` suites green).
-2. PHPStan Level 8 cleanup: `123` -> `0` errors (top buckets: `argument.type` 38, `return.type` 23).
-3. Rebuild/redeploy `freeradius_aaa` from `infra/freeradius/Dockerfile`; clean duplicate `local-bras-test` row in `nas`.
-4. Redeploy Redis from commit `6ea8bfd` configs; sync `backend/.env` `REDIS_PASSWORD` (never commit `.env`).
-5. Align PHP 8.3.37 vs 8.5.4; document Citus 12.1 distributed-table RLS constraint.
-6. Install/run `shellcheck`, `gitleaks`, `trivy`, `semgrep`; write `docs/audit/FINAL_CODE_REVIEW.md` and `FINAL_SECURITY_AUDIT.md`.
+## Verified Current State (2026-12-23, HEAD `2376bd22`)
+
+All P0-01..P0-14 CLOSED; no open P0 gates. Verified truth:
+- `46/46` tenant tables with live `FORCE RLS`; `50` policies; `freeradius_aaa` healthy on `freeradius_app` role.
+- PHPStan Level 8 `0` errors (verified here); Pint `PASS` (verified here). PHPUnit suite present (`759` tests) but not runnable in this sandbox — all runs block on `connection refused` to `127.0.0.1:55432` (citus) and Redis (no containers); previously verified green on `infra-laravel_app:latest` with the container stack (see `docs/audit/RELEASE_READINESS.md`).
+- PR #3 (`22104b93`): both GitHub Actions workflows 100% GREEN — `CI Quality and Test` #79 + `Carrier BSS/OSS CI/CD Pipeline` #125 (incl. 3-node Citus + E2E).
+- `scripts/` tree complete: 11 subdirs, `32/32` `.sh` PASS `bash -n` & `shellcheck -S error` (commit `2898fa86`).
+- Part 10 isolated-lab benchmarks recorded `[BLOCKED]` in `docs/audit/CAPACITY_BENCHMARK_PLAN.md` (commit `2376bd22`) — no fabricated numbers; RADIUS/CoA/MFS probes blocked by secret access and unreachable test services.
+- Production remains `CONDITIONAL GO` pending external/lab gates: live OLT/ONU, live bank BEFTN, physical mobile E2E, `M2M_INGEST_SECRET`, isolated-lab Part 10 benchmarks `[BLOCKED]` (see `docs/audit/RELEASE_READINESS.md`).

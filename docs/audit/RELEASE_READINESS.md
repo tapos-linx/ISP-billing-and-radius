@@ -52,3 +52,22 @@
 **Release Decision:** **Isolated Demo / Staging: `GO`** | **Production: `CONDITIONAL GO`**. Both `P0-11` and `P0-14` are **CLOSED (`2026-12-20`)** — **`0` internal software/security/DB P0 blockers remain**. Remaining external items before full GA: live OLT hardware (`GUI-07`), live bank BEFTN SFTP/API (`GUI-09`/`CORE-11`), live mobile device E2E (`GUI-10`), and provisioning `M2M_INGEST_SECRET` before live M2M telemetry.
 
 **Part 12 Monitoring Stack Live (`2026-12-20`):** Grafana `127.0.0.1:3000/api/health` -> **`200`**, Loki `127.0.0.1:3100/ready` -> **`200` (`ready`)**, Prometheus `127.0.0.1:9090/api/v1/targets` -> **`4/4 UP`** (`laravel_bss`, `postgresql`, `redis`, **`freeradius`**; `18121` internal-only, `radius_probe_healthy=1`, `rtt=1.98ms`).
+
+---
+
+## Baseline Update — 2026-12-23 (HEAD `2376bd22`)
+
+All P0-01..P0-14 are **CLOSED**; no open P0 gates. Verified current state:
+- `46/46` tenant tables with live `FORCE RLS`; `50` policies; `freeradius_aaa` healthy on dedicated `freeradius_app` role.
+- PHPStan Level 8 `0` errors; Pint `PASS`. PHPUnit suite present (`759` tests) — blocked in this sandbox by missing DB/Redis containers; previously verified green on `infra-laravel_app:latest`.
+- PR #3 (`22104b93`): both GitHub Actions workflows 100% GREEN (`CI Quality and Test` #79 + `Carrier BSS/OSS CI/CD Pipeline` #125 incl. 3-node Citus + E2E).
+- `scripts/` tree complete: 11 subdirs, `32/32` `.sh` PASS `bash -n` & `shellcheck -S error` (commit `2898fa86`).
+- AGENTS.md reconciled to current truth (HEAD `2376bd22`; stale `canEdit`/`123 errors` claims removed).
+- Part 10 isolated-lab benchmarks recorded `[BLOCKED]` in `docs/audit/CAPACITY_BENCHMARK_PLAN.md` (commit `2376bd22`) — no fabricated numbers; RADIUS/CoA/MFS probes blocked by secret access and unreachable test services.
+
+**Production remains `CONDITIONAL GO` pending exact remaining external/lab gates:**
+1. Live OLT/ONU hardware (`GUI-07`)
+2. Live bank BEFTN SFTP/API (`GUI-09` / `CORE-11`)
+3. Physical mobile device E2E (`GUI-10`)
+4. Provisioning `M2M_INGEST_SECRET` before live M2M telemetry
+5. Isolated-lab Part 10 benchmarks `[BLOCKED]` (CAPACITY_BENCHMARK_PLAN.md)
