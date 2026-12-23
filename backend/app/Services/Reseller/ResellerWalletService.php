@@ -147,34 +147,40 @@ class ResellerWalletService
         }
 
         $cascade = [];
-        $visited = [];
-        $current = $wallet;
+        $visited = [$wallet->wallet_id => true];
         $depth = 0;
 
-        foreach ($current->ancestors($maxDepth) as $ancestor) {
-            $parentId = $ancestor->wallet_id;
+        // Start with the wallet itself at depth 0
+        $rate = (float) ($wallet->override_commission_pct ?? $wallet->commission_rate_pct);
+        $cascade[] = [
+            'wallet_id' => $wallet->wallet_id,
+            'reseller_id' => $wallet->reseller_id,
+            'depth' => 0,
+            'rate_pct' => $rate,
+            'commission_bdt' => round($grossAmountBdt * ($rate / 100.0), 2),
+        ];
+        $depth = 1;
 
-            // Cycle protection: stop if we've already processed this wallet
-            if (isset($visited[$parentId])) {
+        foreach ($wallet->ancestors($maxDepth) as $ancestor) {
+            $ancestorId = $ancestor->wallet_id;
+
+            if (isset($visited[$ancestorId])) {
                 break;
             }
 
-            $visited[$parentId] = true;
+            $visited[$ancestorId] = true;
 
             // Use override_commission_pct if set, otherwise fall back to commission_rate_pct
-            $rate = $ancestor->override_commission_pct ?? $ancestor->commission_rate_pct;
-
-            $commissionBdt = round($grossAmountBdt * ($rate / 100.0), 2);
+            $rate = (float) ($ancestor->override_commission_pct ?? $ancestor->commission_rate_pct);
 
             $cascade[] = [
                 'wallet_id' => $ancestor->wallet_id,
                 'reseller_id' => $ancestor->reseller_id,
-                'depth' => $depth + 1,
+                'depth' => $depth,
                 'rate_pct' => $rate,
-                'commission_bdt' => $commissionBdt,
+                'commission_bdt' => round($grossAmountBdt * ($rate / 100.0), 2),
             ];
 
-            $current = $ancestor;
             $depth++;
         }
 

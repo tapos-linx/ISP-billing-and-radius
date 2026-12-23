@@ -94,32 +94,25 @@ class ResellerWallet extends Model
      */
     public function ancestors(int $maxDepth = 5): array
     {
-        $result = [];
-        $visited = [];
+        $ancestors = [];
+        $visited = [$this->wallet_id => true];
         $current = $this;
         $depth = 0;
 
         while ($depth < $maxDepth) {
             $parent = $current->parent()->first();
 
-            if (! $parent) {
+            if (! $parent || isset($visited[$parent->wallet_id])) {
                 break;
             }
 
-            $parentId = $parent->wallet_id;
-
-            // Cycle protection: stop if we've already seen this wallet
-            if (isset($visited[$parentId])) {
-                break;
-            }
-
-            $visited[$parentId] = true;
-            $result[] = $parent;
+            $visited[$parent->wallet_id] = true;
+            $ancestors[] = $parent;
 
             $current = $parent;
             $depth++;
         }
 
-        return $result;
+        return $ancestors;
     }
 }
