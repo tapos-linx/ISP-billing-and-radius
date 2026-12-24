@@ -1,8 +1,8 @@
 # Release Readiness Assessment — ISP Billing & FreeRADIUS
 
-**Assessment Date (UTC):** 2026-12-24  
-**Branch:** `docs/audit-checkpoint-ac05b835`  
-**Checkpoint SHA:** `ac05b835` (live `/opt/isp-billing` intentionally pinned at `c0f47f67`, 35 commits behind `main` with 1 additive migration `2026_12_23_000120_add_reseller_hierarchy_columns.php`, pending controlled rollout approval)  
+**Assessment Date (UTC):** 2026-12-25  
+**Branch:** `docs/final-audit-reviews`  
+**Checkpoint SHA:** `main` @ `27320cb4d0159473e1d40330dc9243717300730f` (live `/opt/isp-billing` intentionally pinned at `c0f47f67`, behind `main` with additive pending migrations including `2026_12_23_000120_add_reseller_hierarchy_columns.php`, pending controlled rollout approval)  
 **Release Verdict:** **Isolated Demo/Staging: `GO`** | **Production: `CONDITIONAL GO`** *(0 internal software/security/DB P0 blockers; Gate #19 host PHP 8.5.4 CLI and Gate #22 mocked OLT drivers remain `[PARTIAL]`, plus external lab/hardware/BEFTN/mobile/secrets gates)*
 
 > No release `GO` may be declared while any P0 gate remains `[BLOCKED]`, `[PARTIAL]`, `[NOT VERIFIED]`, or `[NOT RUN]`.
@@ -80,3 +80,31 @@ All P0-01..P0-14 are **CLOSED**; no open P0 gates. Verified current state:
 3. Physical mobile device E2E (`GUI-10`)
 4. Provisioning `M2M_INGEST_SECRET` before live M2M telemetry
 5. Isolated-lab Part 10 benchmarks `[BLOCKED]` (CAPACITY_BENCHMARK_PLAN.md)
+
+---
+
+## Baseline Update — 2026-12-25 (`main` @ `27320cb4`)
+
+**Verified CI on `main` @ `27320cb4d0159473e1d40330dc9243717300730f`:**
+- `CI Quality and Test` #115: **PASS** — `858` PHPUnit tests, `74,992` assertions, Pint, PHPStan Level 8.
+- `Carrier BSS/OSS CI/CD Pipeline` #161: **PASS** — multi-node Citus 12.1 + Docker Compose + Trivy.
+
+**Completed milestones since prior checkpoint (`ac05b835`):**
+- `92bb08da`: P1-18 Attendance & Leave feature coverage and tenant-scoped employee FK hardening (`AttendanceController`, `LeaveController`, `AttendanceAndLeaveFeatureTest`).
+- `c82d3cc5`: P2 Batch A — P2-22 Capacity Forecasting and P2-23 Fault Correlation tests, `tenant_id` enforcement in `FaultCorrelationService::updateStatus`, and `regions` route ordering fix.
+- `915fd321`: P2 Batch B — P2-25 Vendor Cert Center and P2-26 SaaS Subscription tests, PSR-4 SaaS models (`SaasPlan`, `SaasSubscription`, `SaasUsageRecord`, `SaasInvoice`), `decimal:2`/`decimal:4` casts, tenant scopes preserved.
+- `27320cb4`: P2 Batch C — P2-28 Fraud Detection, Credit-Risk, and Financial Anomaly tests (18 tests), cross-tenant IDOR/ownership fixes in controllers/services, PSR-4 `BillingReconciliationGap` and `RevenueLeakageTracker`.
+
+**APP_ONLY test-gap status:** 100% of P0, P1, and P2 APP_ONLY test gaps are closed. The two new independent audit documents are on disk:
+- `docs/audit/FINAL_CODE_REVIEW.md` — ECC code review at `27320cb4` (PASS, sign-off approved for APP_ONLY scope; Medium/Low/Info findings recorded).
+- `docs/audit/FINAL_SECURITY_AUDIT.md` — independent security audit at `27320cb4` (PASS for APP_ONLY code; M2M nonce replay hardening and actor attribution recorded as remaining hardening items).
+
+**Remaining live rollout gates (unchanged, Category B/C approved rollout required):**
+1. Live OLT/ONU hardware (`GUI-07`)
+2. Live bank BEFTN SFTP/API (`GUI-09` / `CORE-11`)
+3. Physical mobile device E2E (`GUI-10`)
+4. Provisioning `M2M_INGEST_SECRET` before live M2M telemetry
+5. Isolated-lab Part 10 benchmarks `[BLOCKED]` (CAPACITY_BENCHMARK_PLAN.md)
+6. Controlled rollout to `/opt/isp-billing` (currently pinned at `c0f47f67`)
+
+**Release Decision:** Isolated Demo / Staging: **GO** | Production: **CONDITIONAL GO** (all internal APP_ONLY code and test-gap gates are closed; external hardware/payment/mobile/secrets gates and controlled `/opt/isp-billing` rollout remain open).

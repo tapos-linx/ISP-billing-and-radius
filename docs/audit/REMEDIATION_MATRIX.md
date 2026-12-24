@@ -4,7 +4,7 @@
 **Branch:** `feat/enterprise-gui-completion`
 **Historical Audit SHA:** `5baa672de68db51a7828facc41819a79b61fce72`
 **Current Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`
-**Current Checkpoint SHA:** `c0f47f67` (+ this `P0-14` closure docs commit; main checkpoint `ac05b835`, 35 commits ahead, with 1 additive migration `2026_12_23_000120_add_reseller_hierarchy_columns.php` pending controlled rollout)
+**Current Checkpoint SHA:** `main` @ `27320cb4d0159473e1d40330dc9243717300730f` (live `/opt/isp-billing` intentionally pinned at `c0f47f67`; controlled rollout remains Category B/C gated)
 **Release Verdict:** **Isolated Demo/Staging: `GO`** | **Production: `CONDITIONAL GO`** *(0 internal software/security/DB P0 blockers; remaining external items: live OLT hardware `GUI-07`, live bank BEFTN SFTP/API `GUI-09`/`CORE-11`, live mobile device E2E `GUI-10`, and provisioning `M2M_INGEST_SECRET` before live M2M telemetry)*
 
 > Allowed status classifications: `[IMPLEMENTED & TESTED]`, `[PARTIAL]`, `[BLOCKED]`, `[NOT VERIFIED]`, `[NOT RUN]`.
@@ -52,3 +52,26 @@ All P0-01..P0-14 are **CLOSED**; no open P0 gates. Verified current state:
 - AGENTS.md reconciled to current truth (HEAD `2376bd22`; stale `canEdit`/`123 errors` claims removed).
 - Part 10 isolated-lab benchmarks recorded `[BLOCKED]` in `docs/audit/CAPACITY_BENCHMARK_PLAN.md` (commit `2376bd22`) — no fabricated numbers; RADIUS/CoA/MFS probes blocked by secret access and unreachable test services.
 - Production remains `CONDITIONAL GO` pending external/lab gates: live OLT/ONU, live bank BEFTN, physical mobile E2E, `M2M_INGEST_SECRET`, isolated-lab Part 10 benchmarks `[BLOCKED]`.
+
+---
+
+## 3. P1-18 & P2 Batch A/B/C Closure Reconciliation (`main` @ `27320cb4`)
+
+**Verified CI on `main` @ `27320cb4d0159473e1d40330dc9243717300730f`:**
+- `CI Quality and Test` #115: **PASS** — `858` PHPUnit tests, `74,992` assertions, Pint, PHPStan Level 8.
+- `Carrier BSS/OSS CI/CD Pipeline` #161: **PASS** — multi-node Citus 12.1 + Docker Compose + Trivy.
+
+| ID | Item | Merged SHA | Classification | Verified Evidence |
+|---|---|---|---|---|
+| **P1-18** | Attendance & Leave feature tests and tenant-scoped employee FK hardening | `92bb08da9d623e040a42814859539d47a2c5eb33` | **`[IMPLEMENTED & TESTED]`** | `AttendanceController.php:50`, `:58-66`, `:115`, `:123-128`; `LeaveController.php:50`, `:60-65`, `:68-69`, `:118`, `:128-133`; `AttendanceAndLeaveFeatureTest.php` (9 tests, `DatabaseTransactions`, explicit tenant IDs at `:33-34`); CI #115 PASS. |
+| **P2-22** | Capacity Forecasting feature coverage | `c82d3cc5572b07df77f723c5a774d16866b9b5da` | **`[IMPLEMENTED & TESTED]`** | `CapacityForecastingFeatureTest.php` (6 test methods); CI #115 PASS. |
+| **P2-23** | Fault Correlation feature coverage, `tenant_id` enforcement in `updateStatus`, route ordering fix | `c82d3cc5572b07df77f723c5a774d16866b9b5da` | **`[IMPLEMENTED & TESTED]`** | `FaultCorrelationService.php:89-105` (tenant-filtered lookup at `:91-94`); `FaultCorrelationController.php:148-156`; `routes/api.php:685-708` (`/{code}` moved to `:698` after static routes); `FaultCorrelationFeatureTest.php` (10 test methods); CI #115 PASS. |
+| **P2-25** | Vendor Certification Center feature coverage and `decimal:2` casts | `915fd321931531b4cbd7199febfff6f276b0a8b3` | **`[IMPLEMENTED & TESTED]`** | `VendorComplianceAssessment.php:53`, `:65`; `VendorPerformanceScorecard.php:55-60`, `:72`; `VendorCertCenterFeatureTest.php` (10 test methods); CI #115 PASS. |
+| **P2-26** | SaaS Subscription feature coverage, PSR-4 models, `decimal:2` casts | `915fd321931531b4cbd7199febfff6f276b0a8b3` | **`[IMPLEMENTED & TESTED]`** | `SaasPlan.php:5`, `:14`; `SaasSubscription.php:8`, `:17`, `:67`; `SaasUsageRecord.php:8`, `:16`, `:58`; `SaasInvoice.php:8`, `:16`, `:66`; `SaasSubscriptionFeatureTest.php` (8 test methods); CI #115 PASS. |
+| **P2-28** | Fraud Detection, Credit-Risk & Financial Anomaly coverage, cross-tenant IDOR fixes, PSR-4 models | `27320cb4d0159473e1d40330dc9243717300730f` | **`[IMPLEMENTED & TESTED]`** | `FraudDetectionController.php:132-135`; `CreditRiskController.php:128-132`; `FinancialAnomalyController.php:133-145`; `FraudDetectionService.php:33-45`, `:160-163`; `CreditRiskService.php:159-162`; `FinancialAnomalyService.php:134-137`; `BillingReconciliationGap.php:5`, `:56-59`, `:74`; `RevenueLeakageTracker.php:5`, `:49-50`, `:61`; `FinancialAnomaly.php:59-64`, `:73`; `FinancialAnomalyRule.php:50`, `:61`; `FraudDetectionFeatureTest.php` (6), `CreditRiskFeatureTest.php` (6), `FinancialAnomalyFeatureTest.php` (6); CI #115 PASS. |
+
+**Independent audit artifacts refreshed at `27320cb4`:**
+- `docs/audit/FINAL_CODE_REVIEW.md` — PASS (APP_ONLY scope) with Medium/Low/Info maintainability findings recorded.
+- `docs/audit/FINAL_SECURITY_AUDIT.md` — PASS (APP_ONLY scope) with 2 hardening items (M2M nonce replay cache, actor attribution) and operational gates recorded.
+
+**Historical entries above are preserved.** No live-rollout completion is claimed: `/opt/isp-billing` remains pinned at `c0f47f67` and the Category B/C gates (live OLT/ONU, live BEFTN, physical mobile E2E, `M2M_INGEST_SECRET`, isolated-lab Part 10 benchmarks) remain open.
