@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Employee;
 use App\Models\Leave;
 use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
@@ -46,7 +47,7 @@ class LeaveController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => 'required|string|max:32|exists:employees,employee_id',
+            'employee_id' => 'required|integer|exists:employees,id',
             'leave_type' => 'required|string|max:32',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -56,7 +57,16 @@ class LeaveController extends Controller
             'reason' => 'nullable|string|max:512',
         ]);
 
-        $leave = Leave::create($validated);
+        if (Employee::where('id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        // Create leave record with tenant_id for isolation
+        $user = Auth::user();
+        $leave = Leave::create(array_merge($validated, ['tenant_id' => $user?->tenant_id]));
 
         return response()->json([
             'status' => 'success',
@@ -105,7 +115,7 @@ class LeaveController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => 'sometimes|string|max:32|exists:employees,employee_id',
+            'employee_id' => 'sometimes|integer|exists:employees,id',
             'leave_type' => 'sometimes|string|max:32',
             'start_date' => 'sometimes|date',
             'end_date' => 'sometimes|date|after_or_equal:start_date',
@@ -114,6 +124,13 @@ class LeaveController extends Controller
             'approved_by' => 'sometimes|nullable|exists:users,id',
             'reason' => 'sometimes|nullable|string|max:512',
         ]);
+
+        if (isset($validated['employee_id']) && Employee::where('id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
         $leave->update($validated);
 

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
+use App\Models\Employee;
 use App\Services\Rbac\RbacService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,7 +47,7 @@ class AttendanceController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => 'required|string|max:32|exists:employees,employee_id',
+            'employee_id' => 'required|integer|exists:employees,id',
             'date' => 'required|date',
             'check_in' => 'nullable|date_format:H:i:s',
             'check_out' => 'nullable|date_format:H:i:s|after_or_equal:check_in',
@@ -54,7 +55,15 @@ class AttendanceController extends Controller
             'notes' => 'nullable|string|max:256',
         ]);
 
-        $attendance = Attendance::create($validated);
+        if (Employee::where('id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        // Create attendance record with authenticated user's tenant_id for isolation
+        $attendance = Attendance::create(array_merge($validated, ['tenant_id' => Auth::user()?->tenant_id]));
 
         return response()->json([
             'status' => 'success',
@@ -103,7 +112,7 @@ class AttendanceController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => 'sometimes|string|max:32|exists:employees,employee_id',
+            'employee_id' => 'sometimes|integer|exists:employees,id',
             'date' => 'sometimes|date',
             'check_in' => 'sometimes|nullable|date_format:H:i:s',
             'check_out' => 'sometimes|nullable|date_format:H:i:s',
@@ -111,12 +120,19 @@ class AttendanceController extends Controller
             'notes' => 'sometimes|nullable|string|max:256',
         ]);
 
+        if (isset($validated['employee_id']) && Employee::where('id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $attendance->update($validated);
 
         return response()->json([
             'status' => 'success',
             'attendance' => $attendance,
-        ]);
+        ], Response::HTTP_OK);
     }
 
     public function destroy(string $id): JsonResponse
