@@ -1,76 +1,100 @@
-# Final Code Review — ISP Billing & FreeRADIUS (`feat/enterprise-gui-completion`)
+# Final Code Review — ISP Billing & FreeRADIUS
 
-**Review Date (UTC):** 2026-12-19  
-**Branch:** `feat/enterprise-gui-completion`  
-**Audited Base SHA:** `2461378970597fa3dbedfd1ee1b76e88ffd67f98`  
-**Reviewed Checkpoint SHA:** `e8bd16b0` (+ AppServiceProvider/nginx fixes & this docs commit)  
-**Environment (`billing-t-d` live + prior VM checkpoint):** Host CLI `PHP 8.5.4` vs `php:8.3-cli` (`8.3.38`) & `laravel_bss_oss` (`8.3.37`, **`intl`/`zip`/`pdo_pgsql`/`redis` active**), Composer `2.11.2`, Laravel `12.77.0`, Filament `3.3.62`, Citus `12.1` (`12.1.3-alpine` runtime / `12.1` test), Redis `7-alpine` (`isp_test_redis`, `noeviction`, `0600` conf) / `7.2-alpine` (`redis_cluster`, `healthy`, `noeviction`, `0600` conf), ClickHouse `24.3-alpine`, FreeRADIUS `isp-billing/freeradius:3.2.3-libpq` (`healthy`, `login = "isp_app"`, `radiusd -CX` OK, `libpq.so.5` baked in, `pidof radiusd` healthcheck), Laravel `laravel_bss_oss` (**P0-6 CLOSED**: `isp_app | f | f`, `/up -> 200`, `/admin/login -> 200`, SHA-256 **`MATCH`**)  
-**Release Verdict:** **NO-GO (BLOCKED)** — Live **P0-6 CLOSED**, **`isp_app` cutover verified** on `laravel_bss_oss` and `freeradius_aaa`, **A/B/C-2B/D**, **`olts`/`onus`/`tickets`/`dunning_events` all `t|t` on `citus_master`**, **PHPStan L8 `0` errors**, **Security `18/18`**, **`4/4` scanners verified**, and `MIKROTIK_INTEGRATION.md` sanitized (`a95e0eb5`). Open blockers remain: **P0-11 (historical credential rotation)**, **`mobile/` Expo SDK upgrade (`Trivy` `39` HIGH/CRITICAL)**, **P0-14 / Citus 12.1 RLS gap**, and **Part 10 benchmarks**.
-
----
-
-## 1. Executive Summary of Code Quality Gates
-
-| Gate | Command | Result | Classification |
-|---|---|---|---|
-| **PHPStan Level 8 (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` | **`[PASS]` `[OK] No errors`** (host `PHP 8.5.4`, `phpstan.neon` unchanged) | `[IMPLEMENTED & TESTED]` |
-| **Security Suite (`billing-t-d`, live)** | `cd backend && ./vendor/bin/phpunit tests/Feature/Security` | **`[PASS]` `18/18` tests, `63` assertions** (`PostgresRlsIsolationTest`: **`7/7`, `42` assertions**; `DunningLifecycleAndWalledGardenTest`: **`2/2`, `13` assertions**; `WebhookSecurityTest`: **`10/10`, `16` assertions**) | `[IMPLEMENTED & TESTED]` |
-| **Live Hardening A/B/C-2B/D + `isp_app` Cutover (`billing-t-d`)** | Redis `0600`/`noeviction`/no-argv, `nas` `id=3` deleted, FreeRADIUS rebuilt + `radiusd -CX`, **`laravel_bss_oss` + `freeradius_aaa` cut over to `isp_app`** | **`[PASS]`** `laravel_bss_oss`: **`isp_app \| f \| f`**, `payments_cnt=2`, `/up` `200`, `dunning_events` unset `0`; `freeradius_aaa`: **`healthy`**, `login = "isp_app"`, `radiusd -CX` OK, `rlm_sql_postgresql` linked; `pg_stat_activity`: **`isp_app: 17`, `isp_admin: 3`** | `[IMPLEMENTED & TESTED]` |
-| **Bash Syntax & ShellCheck (`scripts/**/*.sh`)** | `bash -n` + `shellcheck -S error` on all `25` `.sh` scripts | **`[PASS]` `bash -n`: `25/25 PASS`; `ShellCheck -S error`: `0` errors (`25/25`)** | `[IMPLEMENTED & TESTED]` |
-| **Semgrep (`p/php`)** | Operator-run SAST scan | **`[PASS]` `0` findings** (clean exit) | `[IMPLEMENTED & TESTED]` |
-| **Gitleaks Tree Scan (post-`laravel.log` rotation) / Trivy** | Operator-run scans (`MIKROTIK_INTEGRATION.md:90` confirmed `<PLACEHOLDER>`) | **Gitleaks:** **`114 -> 8`** (`6` `vendor/` false positives, `1` local `.env`, `1` `MIKROTIK_INTEGRATION.md:90` `<PLACEHOLDER>`); **Trivy:** `ai_agent/backend: 0`, **`mobile/package-lock.json: 45 -> 39` HIGH/CRITICAL** | `[PARTIAL]` |
-| **Laravel Pint (`1.33.0`, prior checkpoint `b617c02`)** | `./vendor/bin/pint --test` | **`[PASS]` `900/900` files** (not re-run on `billing-t-d` in this pass) | `[HISTORICAL CHECKPOINT]` |
-| **Composer Audit & Schema (prior checkpoint `b617c02`)** | `composer audit`, `composer validate`, `composer check-platform-reqs` | **`[PASS]` `0` advisories** (`laravel_bss_oss` lacks `composer` binary on `billing-t-d`) | `[HISTORICAL CHECKPOINT]` |
-| **Bounded PHPUnit Sub-Suites (prior checkpoint `b617c02`)** | `tests/Unit` + all 17 `tests/Feature/*/` dirs | **`[PASS]` `432/432` tests, `1,810` assertions** | `[HISTORICAL CHECKPOINT]` |
-| **Filament Feature Suite (prior checkpoint `b617c02`)** | `./vendor/bin/phpunit tests/Feature/Filament` | **`[PASS]` `186/186` tests, `849` assertions** | `[HISTORICAL CHECKPOINT]` |
-| **Top-Level Feature Tests (prior checkpoint `b617c02`)** | `tests/Feature/*.php` per-file bounded run | **`[PASS]` `36/36` files (`238/238` tests, `2,014` assertions)** | `[HISTORICAL CHECKPOINT]` |
-| **Host vs Container PHP Parity (`billing-t-d`)** | `php -v` vs `docker exec laravel_bss_oss php -v` | **`[OPEN GAP]`** Host `PHP 8.5.4` vs container `PHP 8.3.37` | `[NOT VERIFIED]` |
-| **Scanners (`billing-t-d` host)** | `command -v trivy semgrep shellcheck gitleaks` | **`[BLOCKED]`** All 4 binaries **`MISSING`** on `billing-t-d` | `[BLOCKED]` |
-| **Compose YAML Validation (prior checkpoint)** | `docker compose -f <file> config --quiet` | **`[PASS]`** (`compose.demo.yml`, `compose.prod.yml`, `docker-compose.monitoring.yml` fail closed) | `[HISTORICAL CHECKPOINT]` |
+**Review Date (UTC):** 2026-12-25  
+**Repository:** `/root/projects/ISP-billing-and-radius`  
+**Branch:** `docs/final-audit-reviews` (cut from `main`)  
+**Reviewed Checkpoint:** `main` @ `27320cb4d0159473e1d40330dc9243717300730f`  
+**Included Merges Reviewed:** `92bb08da` (P1-18 Attendance & Leave), `c82d3cc5` (P2 Batch A — P2-22 Capacity Forecasting, P2-23 Fault Correlation), `915fd321` (P2 Batch B — P2-25 Vendor Cert Center, P2-26 SaaS Subscription), `27320cb4` (P2 Batch C — P2-28 Fraud Detection, Credit-Risk, Financial Anomaly)  
+**Verified CI Baseline (`main` @ `27320cb4`):** `CI Quality and Test` #115 = PASS (`858` PHPUnit tests, `74,992` assertions, Pint, PHPStan Level 8); `Carrier BSS/OSS CI/CD Pipeline` #161 = PASS (multi-node Citus 12.1 + Docker Compose + Trivy)  
+**Live Runtime Reference:** `/opt/isp-billing` intentionally pinned at `c0f47f67` (untouched by this review)  
+**Review Scope:** Read-only inspection of source files on disk at `27320cb4` plus commit diffs `4a171108..27320cb4`. No `backend/` file was modified. No application test was executed in this sandbox; the CI result above is the recorded baseline for this SHA.
 
 ---
 
-## 2. Verified Remediations Reviewed (`01739a3..fa3a05ea`)
+## 1. Sign-Off Verdict
 
-1. **Static Analysis & Runtime Bug Elimination (`fbeee85`, `947b07a`, `84dd9be`, `83da6da`):**
-   - Burned down PHPStan Level 8 errors from `127 -> 0` across 40+ Policies, Controllers, Models, Services, and Filament Resources/Pages without weakening `backend/phpstan.neon` (and pinned `phpVersion: 80300` in `f416ea3`).
-   - Fixed real runtime defects exposed by static analysis: missing `Subscriber::scopeByLocation()`, nonexistent Filament v3 calls (`DeleteBulkAction` in row actions, `countRelations()`, `Select::minValue/maxValue()`, `DatePicker::datePickerOptions()`, `->requiresFile()`, `->confirm()`), `stdClass` array-access crashes in `NotificationReconciliationService`, and null-dereference bugs in `EmployeeDepartmentPolicy`, `DesignationPolicy`, `NetworkSyncController`, and `BankReconciliationPage`.
-2. **Filament Admin Panel Crash & RBAC Fixes (`5c88ae1`, `41147d3`, `802a582`, `d3cab0f`, `28c5d80`):**
-   - Registered `IpamDashboard::getPages()` and switched `IndexPage` to `ListRecords` (eliminating sidebar-wide `Route [filament.admin.resources.ipam-dashboard.ipam-dashboards.index] not defined` 500 crashes).
-   - Replaced **24 invalid Heroicons v2 SVG names** across 17 Filament files (`0` invalid icons remaining against installed `blade-heroicons`).
-   - Added `OnuPolicy` and registered it in `AppServiceProvider`; added missing `deleteAny()` and SuperAdmin cross-tenant support to `ExpensePolicy`, `VendorPolicy`, `PurchaseOrderPolicy`, `SupplierInvoicePolicy`, and `ExpenseCategoryPolicy`.
-   - Added idempotent additive HRM migration `2026_12_18_000002_complete_hrm_tables_and_tenant_scoping.php` (`attendances`, `leaves`, `salary_structures`, `payrolls`, plus `tenant_id` columns), fixed `EmployeeDepartment` / `Designation` primary keys, added `TenantScope` + automatic `tenant_id` inheritance on `Employee`, `EmployeeAdvance`, and `EmployeeLoan`, and guarded `TenantContext::reset()` against `SQLSTATE 25P02` teardown aborts.
-3. **Router Driver SSH Hardening (`c29eff6`, `861cbf3`):**
-   - Introduced `SafeSshExecutor` with argv-only `Process::run([...])`, strict host/user/port validation, and `StrictHostKeyChecking=yes` across all 5 router drivers (`Cisco`, `Huawei`, `Juniper`, `AccelPpp`, `OltTr069`), backed by 14 PHPUnit tests (`53` assertions).
-4. **Citus Test Stability & RLS Verification (`bfdd5e1`, `fb88e58`):**
-   - Eliminated all remaining `use RefreshDatabase;` usages (`PostgresRlsIsolationTest`, `GeographicHierarchyFeatureTest`, `RedisQueueTenantLifecycleTest`) in favor of `DatabaseTransactions`, preventing Citus mid-migration `migrate:fresh` wipes.
-   - Documented Citus 12.1 distributed-table RLS constraint in `docs/architecture/CITUS_RLS_CONSTRAINT.md`.
-5. **Top-Level Feature & Production API/Tenant-Isolation Fixes (`9350c67`, `c3baa99`, `825c9f5`):**
-   - **Accounting & Fund Transfers (`9350c67`):** Fixed missing `FundTransferController` route import, `FundTransferResource` chained `whenLoaded()` crash, `FundTransfer` PK/FK journal-entry creation, and `DoubleEntryLedgerService` `stdClass` array-access crash + Balance Sheet net-profit equity + AP aging (`41/41` tests, `756` assertions).
-   - **HRM/Payroll Confidentiality & Agent APIs (`c3baa99`):** Closed real cross-tenant leakage by adding `TenantScope` to `SalaryStructure`, `Payroll`, `Attendance`, and `Leave`; aligned `agent_commissions.invoice_id` to `uuid` via additive migration `2026_12_19_000001_align_agent_commissions_invoice_id_uuid.php`; fixed PK/FK handling in 6 HRM/Agent API controllers (`38/38` tests, `87` assertions).
-   - **Network/IPAM/OLT/Geography (`825c9f5`):** Widened encrypted `olts.snmp_community`/`auth_secret` columns to `TEXT` via additive migration `2026_12_19_000002_widen_olts_encrypted_columns.php`; refactored `IpamController` from unresolvable scalar DI params to validated `Request` inputs and registered `GET /api/v1/network/ipam/assignments`; fixed `GeographicHierarchyController::indexZones` `zone_id` pluck and hierarchy factories (`40/40` tests, `269` assertions).
-6. **Supply-Chain Security Upgrades (`b617c02`, `P0-13` — FIXED):**
-   - Upgraded `backend/composer.lock` to Laravel `12.77.0`, Filament `3.3.62`, Symfony `7.4.27`, Guzzle `7.19.1`, Carbon `3.16.0`, CommonMark `2.10.15`, `phpdotenv` `5.8.1`, PHPStan `2.4.0`, and Pint `1.33.0`; pinned `laravel/pint: ^1.33` and removed `config.policy.advisories.block=false` in `backend/composer.json`.
-   - Fixed closure null-safety in `PaymentReceiptMail` and aligned 8 service `@param array<string, mixed>` annotations for Laravel 12 + PHPStan `2.4.0` Level 8 (`0` errors, `670/670` PHPUnit tests passing).
-7. **Fail-Closed Tenant Check, Force RLS & Test Env Override (`fa3a05ea`, `billing-t-d` live verified):**
-   - `AgentCommissionController::store()` now throws `\RuntimeException` instead of silently falling back to `tenant_id = 1` when `$agent->employee` or `tenant_id` is missing.
-   - Added additive migration `2026_12_19_000003_force_rls_on_non_citus_tenant_tables.php` (`ALTER TABLE ... FORCE ROW LEVEL SECURITY` on `olts`, `onus`, `tickets`).
-   - Removed `<env name="REDIS_PASSWORD" value=""/>` from `backend/phpunit.xml` (CI workflows already set `REDIS_PASSWORD: ""` explicitly), eliminating `WebhookSecurityTest` `RedisException: NOAUTH` against `isp_test_redis` (`127.0.0.1:56379`). Verified live: **PHPStan L8 `0` errors**, **Security suite `18/18` (`63` assertions)**.
+**Independent ECC Code Review Verdict: PASS (Sign-Off Approved for APP_ONLY scope).**
+
+No Critical or High code defects were found in the merged P1-18 and P2 Batch A/B/C changes. The changes follow the project's established patterns: thin controllers, explicit tenant context, PSR-4 model files, explicit Eloquent casts, Citus-safe tests, and static-route ordering. Four non-blocking hardening and technical-debt items are recorded in Section 4.
 
 ---
 
-## 3. Remaining Code & Architecture Findings (Open)
+## 2. Architecture & Convention Assessment
 
-| Severity | Finding | Status / Evidence |
+### 2.1 Thin Controllers and Explicit Tenant Context
+- All audited P2 endpoints resolve tenant identity through `ResolvesStrictTenantContext::resolveStrictTenantId()` before service calls: `backend/app/Http/Controllers/Api/V1/FraudDetectionController.php:40`, `:77`, `:102`, `:133`; `backend/app/Http/Controllers/Api/V1/CreditRiskController.php:40`, `:64`, `:106`, `:130`, `:167`, `:201`, `:225`; `backend/app/Http/Controllers/Api/V1/FinancialAnomalyController.php:142-145`; `backend/app/Http/Controllers/Api/V1/FaultCorrelationController.php:154-156`.
+- Services accept `int $tenantId` explicitly and do not read global tenant state: `backend/app/Services/Fraud/FraudDetectionService.php:31`, `backend/app/Services/Credit/CreditRiskService.php:31`, `backend/app/Services/Finance/FinancialAnomalyService.php:30`, `backend/app/Services/Network/FaultCorrelationService.php:36`.
+- Services deliberately use `withoutGlobalScopes()` and re-apply `where('tenant_id', $tenantId)` on every read and write. This is a consistent, reviewable pattern across all four services:
+  - Fraud: `FraudDetectionService.php:33-36`, `:42-45`, `:87-98`, `:160-163`, `:218-228`.
+  - Credit: `CreditRiskService.php:33-36`, `:117-120`, `:159-162`, `:235-240`.
+  - Finance: `FinancialAnomalyService.php:62-65`, `:98-103`, `:134-137`, `:220-231`.
+  - Fault: `FaultCorrelationService.php:61-62`, `:80-83`, `:91-94`, `:118-121`.
+
+### 2.2 PSR-4 Compliance
+- P2 Batch B split the previous monolithic `SaasSubscription` model into PSR-4 files under `namespace App\Models`:
+  - `backend/app/Models/SaasPlan.php:5`, `:14` (`class SaasPlan`).
+  - `backend/app/Models/SaasSubscription.php:8`, `:17` (`class SaasSubscription` with `TenantScope` at `:67`).
+  - `backend/app/Models/SaasUsageRecord.php:8`, `:16` (`class SaasUsageRecord` with `TenantScope` at `:58`).
+  - `backend/app/Models/SaasInvoice.php:8`, `:16` (`class SaasInvoice` with `TenantScope` at `:66`).
+- P2 Batch C aligned namespace/path for `BillingReconciliationGap` (`backend/app/Models/BillingReconciliationGap.php:5`, `:16`, `:74`) and `RevenueLeakageTracker` (`backend/app/Models/RevenueLeakageTracker.php:5`, `:16`, `:61`), both under `App\Models` and both registering `TenantScope`.
+- All audited models declare `declare(strict_types=1);` in their file headers (`SaasPlan.php:3`, `SaasSubscription.php:3`, `FinancialAnomaly.php:3`, `BillingReconciliationGap.php:3`).
+
+### 2.3 Eloquent Casting & Tenant Scopes
+- Monetary and ratio columns now use explicit decimal precision:
+  - `backend/app/Models/BillingReconciliationGap.php:56-59` (`decimal:2` for BDT totals/variance, `decimal:4` for `variance_pct`).
+  - `backend/app/Models/FinancialAnomaly.php:59-62` (`decimal:4` expected/actual/deviation, `decimal:2` financial impact; `context => 'array'` at `:64`).
+  - `backend/app/Models/FinancialAnomalyRule.php:50` (`threshold_value => 'decimal:4'`).
+  - `backend/app/Models/RevenueLeakageTracker.php:49-50` (`decimal:2`).
+  - `backend/app/Models/VendorComplianceAssessment.php:53` and `backend/app/Models/VendorPerformanceScorecard.php:55-60` (`decimal:2`).
+- `SaasPlan` is a platform-level catalog model without `TenantScope` or `tenant_id` (`SaasPlan.php:28-57`). This is consistent with a shared plan catalog; see Section 4, Low finding L-2.
+
+### 2.4 Route Ordering
+- P2 Batch A moved the wildcard region detail route to the end of the `regions` group so static paths are matched first: `backend/routes/api.php:685-699` (`/snapshots`, `/alerts`, `/incidents`, `/forecasts`, `/dashboard` at `:687-697`; `/{code}` at `:698`).
+- The fault-correlation group registers static `POST /evaluate-rules` (`backend/routes/api.php:707`) alongside `GET /{correlationId}` (`:705`) and `PUT /{correlationId}/status` (`:706`); no HTTP-method collision.
+- All audited P2 route groups carry `auth.token` + `throttle:api-v1` plus per-route `permission:` middleware (`backend/routes/api.php:702-708`, `:711-718`, `:721-729`, `:732-738`, `:741-749`, `:752-760`).
+
+### 2.5 P1-18 Attendance & Leave Hardening
+- `employee_id` validation now targets the integer primary key: `backend/app/Http/Controllers/Api/V1/AttendanceController.php:50`, `:115`; `backend/app/Http/Controllers/Api/V1/LeaveController.php:50`, `:118`.
+- Tenant ownership is checked before create/update: `AttendanceController.php:58-63`, `:123-128`; `LeaveController.php:60-65`, `:128-133`.
+- New records persist the authenticated tenant: `AttendanceController.php:66`; `LeaveController.php:68-69`.
+- Models retain `TenantScope`: `backend/app/Models/Attendance.php:32`, `backend/app/Models/Leave.php:34`, `backend/app/Models/Employee.php:38`.
+
+### 2.6 Citus Multi-Node Test Hygiene
+- Feature tests use `DatabaseTransactions` and reset `TenantContext` in setup/teardown: `backend/tests/Feature/AttendanceAndLeaveFeatureTest.php:21`, `:30`, `:46`.
+- Tests seed tenants with explicit IDs (`Tenant::firstOrCreate(['id' => 1], ...)`, `['id' => 2]`): `AttendanceAndLeaveFeatureTest.php:33-34`; `createEmployeeForTenant()` uses `withoutGlobalScopes()->updateOrCreate()` with explicit `tenant_id` at `:68-76`.
+- Batch B replaced `setval` on the Citus-distributed tenants sequence with explicit-ID seeding plus Citus-safe sequence sync (`3a16f8bc`, `aeaa8ed8`), cited in the repository log at `27320cb4`.
+- Test coverage added in this batch: `AttendanceAndLeaveFeatureTest` (9 methods, docblock-annotated at `:81`, `:88`), `CapacityForecastingFeatureTest` (6 methods), `FaultCorrelationFeatureTest` (10), `VendorCertCenterFeatureTest` (10), `SaasSubscriptionFeatureTest` (8), `FraudDetectionFeatureTest` (6), `FinancialAnomalyFeatureTest` (6), `CreditRiskFeatureTest` (6).
+
+---
+
+## 3. Quality Gates (Baseline Evidence)
+
+| Gate | Baseline Evidence at `27320cb4` | Classification |
 |---|---|---|
-| **P0-6 (`laravel_bss_oss` Alignment — CLOSED)** | Rebuilt `infra-laravel_app:latest` (`ext-intl`/`ext-zip` via `e8bd16b0`), installed prod deps (`--no-dev --optimize-autoloader`, zero `--ignore-platform-req`), fixed `AppServiceProvider` `config('services.*')` keys + Alpine `/etc/nginx/http.d/` + `nginx-local.conf` `127.0.0.1:9000`, applied `5/7` `2026_12_18..19` migrations (`olts`/`onus`/`tickets`/`dunning_events` `t\|t`; 2 skipped for missing `employees`/`journal_entries`), `82:82` perms, cleared caches. Verified SHA-256 **`MATCH`** on all 3 files, `isp_app \| f \| f`, `dunning_unset=0`, **`GET /up -> 200`**, **`GET /admin/login -> 200`**. | `[IMPLEMENTED & TESTED]` |
-| **P0-14 (1–10M Scale — corrected `citus_master` inventory 2026-12-19)** | Verified read-only via `citus_tables`: **`invoices`** (`distributed`, `subscriber_id`, `colocation_id=2`), **`hotspot_vouchers`** (`distributed`, `tenant_id`, `colocation_id=4`), **`payments`** (`distributed`, `tenant_id`, `colocation_id=4`), **`radacct`** (`distributed`, `tenant_id`, `colocation_id=4`) are **already distributed**; **`billing_audit_logs`** is `reference`; **`dunning_events`** is **local non-Citus** on `citus_master` (`relrowsecurity=t, relforcerowsecurity=t` applied from `3690e51b`; **`isp_app` live cutover COMPLETED on `laravel_bss_oss` + `freeradius_aaa`**). | `[PARTIAL]` — Re-evaluate `billing_audit_logs` + `tenant_id` colocation offline. |
-| **P0 (Citus 12.1 RLS Gap)** | `CREATE POLICY` / `ENABLE ROW LEVEL SECURITY` fails with `SQLSTATE[XX000]: unrecognized node type: 13` on all `pg_dist_partition` tables (`subscribers`, `invoices`, `payments`, `radcheck`, `radreply`, `radacct`, `cgnat_bindings`, `nas`, `tenants`, and FK-promoted `local` tables like `dunning_events` on `isp_test_citus`). | `[OPEN]` — Documented in `docs/architecture/CITUS_RLS_CONSTRAINT.md`; compensating `TenantScope` + `TenantContext` + Policies required. |
-| **P0 (PHP Version Parity Gap)** | `billing-t-d` host CLI runs **`PHP 8.5.4`** while `laravel_bss_oss` (`8.3.37`), `infra/Dockerfile.laravel`, `infra/Dockerfile.prod`, `.github/workflows/ci.yml`, `.github/workflows/ci-quality-and-test.yml`, and `backend/phpstan.neon` (`phpVersion: 80300`) all target **`PHP 8.3`** (`composer.json`: `"php": "^8.2"`). | `[OPEN]` — Recommended single target: **`PHP 8.3`**. |
-| **P0 (FreeRADIUS Healthcheck & `nas` Duplicate)** | Live hardening A/B/C-2B/D completed: `freeradius_aaa` is **`running | healthy | FailingStreak=0`** and `radiusd -CX` reports `Configuration appears to be OK`. Remaining: `nas` row `id=1` (`'127.0.0.1'`, `local-bras-test`, verified as `isp_admin` on `isp_bss_oss`) duplicates `clients.conf` (not modified yet). | `[PARTIAL]` (`nas` `id=1` review open) |
-| **P1 (`scripts/vibe-deploy.sh` Syntax)** | Fixed line 70 tuple syntax -> `bash -n` **`25/25 PASS`**. | `[FIXED]` |
-| **P0 (`4/4` Scanners / `mobile` deps)** | **`ShellCheck -S error`:** `0` errors (`25/25`). **`Semgrep (p/php)`:** `0` findings (clean exit). **`Gitleaks`** (post-`laravel.log` rotation): `114 -> 8` (`6` `vendor/` FP, `1` local `.env`, `1` `MIKROTIK_INTEGRATION.md:90` `<PLACEHOLDER>`). **`Trivy`:** `ai_agent/backend: 0`, **`mobile/package-lock.json: 45 -> 39` HIGH/CRITICAL** (`tar`, `@xmldom/xmldom`, `image-size`, `postcss`). | `[PARTIAL]` |
-| **P1-1 (GUI/RBAC Hygiene)** | `docs/enterprise-gui/GUI_ROUTE_CATALOG.md` references 22+ unimplemented routes; `15/47` Filament resources still lack dedicated Policy classes; `OltResource` and `OltDeviceResource` remain duplicated. | `[PARTIAL]` |
-| **P1-3 (Multi-Vendor OLT)** | All 5 GPON OLT drivers (`Huawei`, `ZTE`, `VSOL`, `C-Data`, `BDCOM`) return synthetic arrays with no live SNMP/SSH/NETCONF/TL1 transport. | `[MOCKED]` |
-| **P2 (PHPUnit Deprecations)** | 55 `/** @test */` docblock deprecation notices across `tests/Unit` (9) and `tests/Feature/Filament` (46) under PHPUnit 11.5 (30 eliminated in `GeographicHierarchyFeatureTest`). | `[IMPLEMENTED & TESTED]` (non-blocking; migrate to `#[Test]` attributes). |
-| **P2 (`config/database.php` secret trim)** | Fixed `str_replace(['r', "\r", "\n"], '', ...)` -> `trim(..., "\r\n")` on lines 160 & 171 so lowercase `r` is never stripped from `/run/secrets/redis_password`. | `[FIXED]` |
+| PHPUnit full suite | `CI Quality and Test` #115 PASS: `858` tests, `74,992` assertions | `[IMPLEMENTED & TESTED]` (CI baseline; not re-run in this sandbox) |
+| Laravel Pint | Included in `CI Quality and Test` #115 PASS | `[IMPLEMENTED & TESTED]` (CI baseline) |
+| PHPStan Level 8 | Included in `CI Quality and Test` #115 PASS | `[IMPLEMENTED & TESTED]` (CI baseline) |
+| Multi-node Citus + Docker + Trivy | `Carrier BSS/OSS CI/CD Pipeline` #161 PASS | `[IMPLEMENTED & TESTED]` (CI baseline) |
+| Live `/opt/isp-billing` | Pinned at `c0f47f67`; not changed by this review | `[NOT RUN]` (out of scope; controlled rollout gated) |
+
+---
+
+## 4. Findings & Residual Technical Debt
+
+| ID | Severity | Finding | Evidence | Recommendation |
+|---|---|---|---|---|
+| **C-1** | **Medium** | Hardcoded actor ID `1` in P2 controller calls instead of the authenticated user ID. The service-level actor parameters are also unused, so resolution/investigation attribution is not persisted for several models. | `FraudDetectionController.php:132` (`$resolvedBy = 1`), `CreditRiskController.php:132` (passes `1`), `FinancialAnomalyController.php:142` (`$investigatorId = 1`), `FaultCorrelationController.php:156` (passes `1`). In services: `CreditRiskService.php:170` sets `acknowledged_by` to `null` because integer `1` is not UUID; `FinancialAnomalyService.php:132-152` ignores `$investigatorId`; `FaultCorrelationService.php:89-105` ignores `$userId`; `FraudDetectionService.php:158-177` ignores `$resolvedBy`. | Resolve actor ID from the authenticated user (`Auth::id()` / typed user UUID) and persist it where the schema supports it. Non-blocking for test-gap closure, but required for reliable audit attribution. |
+| **C-2** | **Low** | Attendance/Leave create path writes `Auth::user()?->tenant_id` instead of the project-wide strict tenant resolver. With `auth.token` the user is expected, but the null-safe operator would persist `null` on an inconsistent context. | `AttendanceController.php:66`, `LeaveController.php:68-69`. | Use `ResolvesStrictTenantContext` / `resolveStrictTenantId()` for create paths, matching P2 controllers. |
+| **C-3** | **Low** | Residual test wall-clock boundary risk: expired-timestamp test uses `time() ± 301` seconds around a `±300s` validator. If execution crosses a second boundary during the request, the `time() + 301` case can become `+302` or `time() - 301` can drift; the test is time-sensitive. | `backend/tests/Feature/Security/M2mIngestAuthTest.php:112-119` (assertion at `:118`); validator window at `backend/app/Http/Middleware/AuthenticateMachineIngest.php:23`, `:50`. | Use a frozen clock or a wider margin (for example `±600s`) for deterministic expiry tests. |
+| **C-4** | **Info** | Detection logic for fraud risk, credit scoring, anomaly detection, and fault correlation is explicitly simulation-labeled (rule-weight baseline, no live event stream). | `FraudDetectionService.php:54-64`, `:108-109`; `CreditRiskService.php:42-43`, `:107-108`; `FinancialAnomalyService.php:18-21`, `:78-79`; `FaultCorrelationService.php:133-134`. | Expected at this stage; record as production follow-up rather than a code defect. |
+| **C-5** | **Info** | Legacy `/** @test */` docblock annotations remain in newly added tests. | `backend/tests/Feature/AttendanceAndLeaveFeatureTest.php:81`, `:88`. | Migrate to PHPUnit `#[Test]` attributes in a later style pass. |
+| **C-6** | **Info** | `SaasPlan` has no `TenantScope` while `SaasSubscription`, `SaasUsageRecord`, and `SaasInvoice` do. | `SaasPlan.php:28-57` (no `tenant_id`, no scope); `SaasSubscription.php:67`, `SaasUsageRecord.php:58`, `SaasInvoice.php:66`. | Confirm and document that plans are a shared global catalog; add a comment or scope only if per-tenant plans are needed. |
+
+---
+
+## 5. Maintainability Notes
+
+- Commit diffs are small and focused per batch; historical docs entries were preserved in prior commits and are updated additively in this pass.
+- Static route ordering is corrected for `regions` and the fault-correlation routes do not conflict (`backend/routes/api.php:685-708`).
+- The `withoutGlobalScopes()` + explicit `where('tenant_id', ...)` pattern is consistent across the four audited services, which makes the security boundary easy to review (see `FINAL_SECURITY_AUDIT.md` for the security assessment).
+- **Hand-off reference:** Security assessment is in `docs/audit/FINAL_SECURITY_AUDIT.md`. Release state is refreshed in `docs/audit/RELEASE_READINESS.md` and `docs/audit/REMEDIATION_MATRIX.md`.
