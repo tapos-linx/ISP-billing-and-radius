@@ -8,10 +8,10 @@ use App\Models\SaasInvoice;
 use App\Models\SaasSubscription;
 use App\Models\SaasUsageRecord;
 use App\Models\Subscriber;
-use App\Models\Tenant;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
 use Tests\TestCase;
@@ -33,8 +33,14 @@ class SaasSubscriptionFeatureTest extends TestCase
         parent::setUp();
         app(TenantContext::class)->reset();
 
-        Tenant::firstOrCreate(['id' => 1], ['name' => 'Tenant 1', 'slug' => 'tenant-1', 'type' => 'carrier', 'status' => 'active']);
-        Tenant::firstOrCreate(['id' => 2], ['name' => 'Tenant 2', 'slug' => 'tenant-2', 'type' => 'reseller', 'status' => 'active']);
+        $now = now();
+        DB::table('tenants')->insertOrIgnore([
+            ['id' => 1, 'name' => 'Tenant 1', 'slug' => 'tenant-1', 'type' => 'carrier', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now],
+            ['id' => 2, 'name' => 'Tenant 2', 'slug' => 'tenant-2', 'type' => 'reseller', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now],
+        ]);
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("SELECT setval(pg_get_serial_sequence('tenants', 'id'), COALESCE((SELECT MAX(id) FROM tenants), 1))");
+        }
 
         $this->subscriber1 = (string) Str::uuid();
         $this->subscriber2 = (string) Str::uuid();
