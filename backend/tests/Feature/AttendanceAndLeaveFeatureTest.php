@@ -157,7 +157,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $attendanceId = $response->json('attendance.id');
 
         // Update status to absent
-        $this->putJson('/api/v1/attendances/'.$attendanceId, [
+        $response = $this->putJson('/api/v1/attendances/'.$attendanceId, [
             'status' => 'absent',
         ], $headers);
 

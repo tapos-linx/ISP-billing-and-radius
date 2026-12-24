@@ -132,7 +132,7 @@ class AttendanceController extends Controller
         return response()->json([
             'status' => 'success',
             'attendance' => $attendance,
-        ]);
+        ], Response::HTTP_OK);
     }
 
     public function destroy(string $id): JsonResponse
