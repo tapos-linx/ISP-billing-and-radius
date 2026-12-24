@@ -684,7 +684,6 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // Phase 9 / P2-11: Multi-region Visibility & Monitoring Routes — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('regions')->group(function (): void {
         Route::get('/', [RegionController::class, 'index'])->middleware('permission:subscribers.view');
-        Route::get('/{code}', [RegionController::class, 'show'])->middleware('permission:subscribers.view');
         Route::post('/snapshots', [RegionController::class, 'captureSnapshot'])->middleware('permission:nas.manage');
         Route::get('/snapshots', [RegionController::class, 'listSnapshots'])->middleware('permission:nas.view');
         Route::get('/alerts', [RegionController::class, 'listAlerts'])->middleware('permission:nas.view');
@@ -696,6 +695,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/forecasts', [RegionController::class, 'generateForecast'])->middleware('permission:metrics.view');
         Route::get('/forecasts', [RegionController::class, 'listForecasts'])->middleware('permission:metrics.view');
         Route::get('/dashboard', [RegionController::class, 'dashboard'])->middleware('permission:reports.audit');
+        Route::get('/{code}', [RegionController::class, 'show'])->middleware('permission:subscribers.view');
     });
 
     // P2-3: Fault Correlation & Root Cause Analysis — Authenticated + RBAC

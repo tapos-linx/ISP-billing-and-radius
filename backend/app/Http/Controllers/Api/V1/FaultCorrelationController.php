@@ -67,6 +67,7 @@ class FaultCorrelationController extends Controller
                 'root_cause_alarm_id' => $correlation->root_cause_alarm_id,
                 'confidence_score' => (float) $correlation->confidence_score,
                 'status' => $correlation->status,
+                'ai_analysis' => $correlation->ai_analysis,
                 'affected_resources' => $correlation->affected_resources,
                 'created_at' => $correlation->created_at instanceof Carbon
                     ? $correlation->created_at->toISOString()
@@ -150,7 +151,9 @@ class FaultCorrelationController extends Controller
             'status' => ['required', 'string', 'in:open,investigating,resolved,false_positive'],
         ]);
 
-        $updated = $this->correlationService->updateStatus($correlationId, $data['status'], 1);
+        $tenantId = $this->resolveStrictTenantId();
+
+        $updated = $this->correlationService->updateStatus($tenantId, $correlationId, $data['status'], 1);
 
         if ($updated === null) {
             return response()->json([

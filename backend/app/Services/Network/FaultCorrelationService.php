@@ -86,9 +86,12 @@ class FaultCorrelationService
     /**
      * Update the status of a correlation (open/investigating/resolved/false_positive).
      */
-    public function updateStatus(string $correlationId, string $status, int $userId): ?FaultCorrelation
+    public function updateStatus(int $tenantId, string $correlationId, string $status, int $userId): ?FaultCorrelation
     {
-        $correlation = FaultCorrelation::withoutGlobalScopes()->where('correlation_id', $correlationId)->first();
+        $correlation = FaultCorrelation::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('correlation_id', $correlationId)
+            ->first();
 
         if ($correlation === null) {
             return null;
