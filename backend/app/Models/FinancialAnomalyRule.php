@@ -47,7 +47,7 @@ class FinancialAnomalyRule extends Model
     {
         return [
             'tenant_id' => 'integer',
-            'threshold_value' => 'decimal',
+            'threshold_value' => 'decimal:4',
             'lookback_days' => 'integer',
             'severity' => 'string',
             'is_active' => 'boolean',

@@ -140,8 +140,9 @@ class FinancialAnomalyController extends Controller
         ]);
 
         $investigatorId = 1;
+        $tenantId = $this->resolveStrictTenantId();
 
-        $anomaly = $this->financeService->investigateAnomaly($anomalyId, $data, $investigatorId);
+        $anomaly = $this->financeService->investigateAnomaly($tenantId, $anomalyId, $data, $investigatorId);
 
         if ($anomaly === null) {
             return response()->json([

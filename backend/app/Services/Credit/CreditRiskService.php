@@ -154,9 +154,12 @@ class CreditRiskService
     /**
      * Acknowledge a credit risk alert.
      */
-    public function acknowledgeAlert(string $alertId, int $userId): ?CreditRiskAlert
+    public function acknowledgeAlert(int $tenantId, string $alertId, int $userId): ?CreditRiskAlert
     {
-        $alert = CreditRiskAlert::withoutGlobalScopes()->where('alert_id', $alertId)->first();
+        $alert = CreditRiskAlert::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('alert_id', $alertId)
+            ->first();
 
         if ($alert === null) {
             return null;
@@ -164,7 +167,7 @@ class CreditRiskService
 
         $alert->update([
             'acknowledged' => true,
-            'acknowledged_by' => (string) $userId,
+            'acknowledged_by' => Str::isUuid((string) $userId) ? (string) $userId : null,
             'acknowledged_at' => Carbon::now()->toDateTimeString(),
             'updated_at' => Carbon::now(),
         ]);

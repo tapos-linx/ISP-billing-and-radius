@@ -124,6 +124,13 @@ class FraudDetectionService
                 ->firstOrFail();
         }
 
+        if (! empty($data['rule_id'])) {
+            FraudRule::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('rule_id', $data['rule_id'])
+                ->firstOrFail();
+        }
+
         $case = FraudCase::withoutGlobalScopes()->create([
             'case_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
@@ -148,9 +155,12 @@ class FraudDetectionService
     /**
      * Resolve a fraud case.
      */
-    public function resolveCase(string $caseId, array $data, int $resolvedBy): ?FraudCase
+    public function resolveCase(int $tenantId, string $caseId, array $data, int $resolvedBy): ?FraudCase
     {
-        $case = FraudCase::withoutGlobalScopes()->where('case_id', $caseId)->first();
+        $case = FraudCase::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('case_id', $caseId)
+            ->first();
 
         if ($case === null) {
             return null;

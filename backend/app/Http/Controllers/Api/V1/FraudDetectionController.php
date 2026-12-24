@@ -130,8 +130,9 @@ class FraudDetectionController extends Controller
         ]);
 
         $resolvedBy = 1; // Resolved by system actor in this step
+        $tenantId = $this->resolveStrictTenantId();
 
-        $case = $this->fraudService->resolveCase($caseId, $data, $resolvedBy);
+        $case = $this->fraudService->resolveCase($tenantId, $caseId, $data, $resolvedBy);
 
         if ($case === null) {
             return response()->json([

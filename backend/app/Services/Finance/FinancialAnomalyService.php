@@ -35,7 +35,7 @@ class FinancialAnomalyService
             'name' => $data['name'],
             'category' => $data['category'],
             'description' => $data['description'] ?? null,
-            'detection_config' => $data['detection_config'] ?? null,
+            'detection_config' => $data['detection_config'] ?? [],
             'threshold_value' => (float) $data['threshold_value'],
             'threshold_operator' => $data['threshold_operator'] ?? '>',
             'lookback_days' => (int) ($data['lookback_days'] ?? 30),
@@ -95,6 +95,13 @@ class FinancialAnomalyService
      */
     public function recordAnomaly(int $tenantId, array $data): FinancialAnomaly
     {
+        if (! empty($data['rule_id'])) {
+            FinancialAnomalyRule::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('rule_id', $data['rule_id'])
+                ->firstOrFail();
+        }
+
         $anomaly = FinancialAnomaly::withoutGlobalScopes()->create([
             'anomaly_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
@@ -122,9 +129,12 @@ class FinancialAnomalyService
     /**
      * Investigate/resolve an anomaly.
      */
-    public function investigateAnomaly(string $anomalyId, array $data, int $investigatorId): ?FinancialAnomaly
+    public function investigateAnomaly(int $tenantId, string $anomalyId, array $data, int $investigatorId): ?FinancialAnomaly
     {
-        $anomaly = FinancialAnomaly::withoutGlobalScopes()->where('anomaly_id', $anomalyId)->first();
+        $anomaly = FinancialAnomaly::withoutGlobalScopes()
+            ->where('tenant_id', $tenantId)
+            ->where('anomaly_id', $anomalyId)
+            ->first();
 
         if ($anomaly === null) {
             return null;
@@ -133,7 +143,7 @@ class FinancialAnomalyService
         $anomaly->update([
             'status' => $data['status'] ?? 'resolved',
             'investigator_notes' => $data['investigator_notes'] ?? null,
-            'assigned_to' => $data['assigned_to'] ?? (string) $investigatorId,
+            'assigned_to' => $data['assigned_to'] ?? $anomaly->assigned_to,
             'resolution' => $data['resolution'] ?? null,
             'resolved_at' => Carbon::now()->toDateTimeString(),
             'updated_at' => Carbon::now(),
