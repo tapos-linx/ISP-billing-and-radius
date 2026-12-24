@@ -46,3 +46,8 @@ docker-compose.override.yml
 # ATL skills and temp files
 .atl/
 *.tmp
+
+# Local secrets (never commit secret values)
+secrets/*
+!secrets/README.md
+!secrets/*.example

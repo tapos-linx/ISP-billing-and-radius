@@ -394,6 +394,7 @@ jobs:
           echo "${{ secrets.BKASH_SECRET || 'ci_test_bkash_secret_2026_not_for_prod' }}" > secrets/bkash_secret.txt
           echo "${{ secrets.NAGAD_SECRET || 'ci_test_nagad_secret_2026_not_for_prod' }}" > secrets/nagad_secret.txt
           echo "${{ secrets.SSLCOMMERZ_SECRET || 'ci_test_sslcommerz_secret_2026_not_for_prod' }}" > secrets/sslcommerz_secret.txt
+          echo "${{ secrets.RABBITMQ_PASSWORD || 'ci_test_rabbitmq_password_2026_not_for_prod' }}" > secrets/rabbitmq_password.txt
 
       - name: Spin Up Docker Compose Infrastructure (Authoritative)
         run: |
