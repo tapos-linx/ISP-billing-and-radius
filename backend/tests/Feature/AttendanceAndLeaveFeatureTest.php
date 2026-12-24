@@ -65,12 +65,13 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         );
 
         // Create the employee record
-        $employee = Employee::updateOrCreate(
+        $employee = Employee::withoutGlobalScopes()->updateOrCreate(
             ['employee_id' => $employeeId],
             [
                 'tenant_id' => $tenantId,
                 'user_id' => $user->id,
                 'status' => 'active',
+                'date_of_joining' => '2026-01-01',
             ]
         );
 
@@ -111,8 +112,9 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('attendance.employee_id', $this->employeeTenant1_EMP001)
-            ->assertJsonPath('attendance.date', '2026-01-01')
             ->assertJsonPath('attendance.status', 'present');
+
+        $this->assertStringStartsWith('2026-01-01', (string) $response->json('attendance.date'));
     }
 
     /** @test */

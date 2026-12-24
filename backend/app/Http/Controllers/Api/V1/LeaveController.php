@@ -64,7 +64,9 @@ class LeaveController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $leave = Leave::create($validated);
+        // Create leave record with tenant_id for isolation
+        $user = Auth::user();
+        $leave = Leave::create(array_merge($validated, ['tenant_id' => $user?->tenant_id]));
 
         return response()->json([
             'status' => 'success',

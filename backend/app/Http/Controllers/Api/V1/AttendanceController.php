@@ -62,7 +62,8 @@ class AttendanceController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $attendance = Attendance::create($validated);
+        // Create attendance record with authenticated user's tenant_id for isolation
+        $attendance = Attendance::create(array_merge($validated, ['tenant_id' => Auth::user()?->tenant_id]));
 
         return response()->json([
             'status' => 'success',
