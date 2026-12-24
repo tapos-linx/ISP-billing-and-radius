@@ -52,12 +52,12 @@ class VendorPerformanceScorecard extends Model
     {
         return [
             'tenant_id' => 'integer',
-            'overall_score' => 'decimal',
-            'delivery_score' => 'decimal',
-            'quality_score' => 'decimal',
-            'support_score' => 'decimal',
-            'cost_score' => 'decimal',
-            'innovation_score' => 'decimal',
+            'overall_score' => 'decimal:2',
+            'delivery_score' => 'decimal:2',
+            'quality_score' => 'decimal:2',
+            'support_score' => 'decimal:2',
+            'cost_score' => 'decimal:2',
+            'innovation_score' => 'decimal:2',
             'period_start' => 'date',
             'period_end' => 'date',
             'rating' => 'string',

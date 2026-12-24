@@ -50,7 +50,7 @@ class VendorComplianceAssessment extends Model
     {
         return [
             'tenant_id' => 'integer',
-            'overall_score' => 'decimal',
+            'overall_score' => 'decimal:2',
             'assessed_date' => 'date',
             'next_assessment_due' => 'date',
             'status' => 'string',
