@@ -46,8 +46,8 @@ class RevenueLeakageTracker extends Model
     {
         return [
             'tenant_id' => 'integer',
-            'estimated_monthly_loss_bdt' => 'decimal',
-            'confirmed_loss_bdt' => 'decimal',
+            'estimated_monthly_loss_bdt' => 'decimal:2',
+            'confirmed_loss_bdt' => 'decimal:2',
             'status' => 'string',
             'evidence' => 'array',
             'remediation_plan' => 'array',

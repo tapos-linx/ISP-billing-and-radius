@@ -53,10 +53,10 @@ class BillingReconciliationGap extends Model
     {
         return [
             'tenant_id' => 'integer',
-            'source_total_bdt' => 'decimal',
-            'target_total_bdt' => 'decimal',
-            'variance_bdt' => 'decimal',
-            'variance_pct' => 'decimal',
+            'source_total_bdt' => 'decimal:2',
+            'target_total_bdt' => 'decimal:2',
+            'variance_bdt' => 'decimal:2',
+            'variance_pct' => 'decimal:4',
             'source_count' => 'integer',
             'target_count' => 'integer',
             'count_variance' => 'integer',

@@ -127,7 +127,9 @@ class CreditRiskController extends Controller
      */
     public function acknowledgeAlert(string $alertId): JsonResponse
     {
-        $alert = $this->creditService->acknowledgeAlert($alertId, 1);
+        $tenantId = $this->resolveStrictTenantId();
+
+        $alert = $this->creditService->acknowledgeAlert($tenantId, $alertId, 1);
 
         if ($alert === null) {
             return response()->json([
