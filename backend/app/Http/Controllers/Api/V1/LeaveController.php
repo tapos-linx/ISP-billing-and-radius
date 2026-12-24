@@ -47,7 +47,7 @@ class LeaveController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => 'required|string|max:32|exists:employees,employee_id',
+            'employee_id' => 'required|integer|exists:employees,id',
             'leave_type' => 'required|string|max:32',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -57,7 +57,7 @@ class LeaveController extends Controller
             'reason' => 'nullable|string|max:512',
         ]);
 
-        if (Employee::where('employee_id', $validated['employee_id'])->doesntExist()) {
+        if (Employee::where('id', $validated['employee_id'])->doesntExist()) {
             return response()->json([
                 'error' => 'Forbidden',
                 'message' => 'Employee does not belong to current tenant',
@@ -113,7 +113,7 @@ class LeaveController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => 'sometimes|string|max:32|exists:employees,employee_id',
+            'employee_id' => 'sometimes|integer|exists:employees,id',
             'leave_type' => 'sometimes|string|max:32',
             'start_date' => 'sometimes|date',
             'end_date' => 'sometimes|date|after_or_equal:start_date',
@@ -122,6 +122,13 @@ class LeaveController extends Controller
             'approved_by' => 'sometimes|nullable|exists:users,id',
             'reason' => 'sometimes|nullable|string|max:512',
         ]);
+
+        if (isset($validated['employee_id']) && Employee::where('id', $validated['employee_id'])->doesntExist()) {
+            return response()->json([
+                'error' => 'Forbidden',
+                'message' => 'Employee does not belong to current tenant',
+            ], Response::HTTP_FORBIDDEN);
+        }
 
         $leave->update($validated);
 

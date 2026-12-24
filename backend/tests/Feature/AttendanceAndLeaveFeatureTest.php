@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\Leave;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\TenantContext;
@@ -19,14 +20,22 @@ class AttendanceAndLeaveFeatureTest extends TestCase
     use AuthenticatesApiUsers;
     use DatabaseTransactions;
 
+    private int $employeeTenant1_EMP001;
+
+    private int $employeeTenant2_EMP001;
+
     protected function setUp(): void
     {
         parent::setUp();
         app(TenantContext::class)->reset();
 
-        // Create employees for two tenants
-        $this->createEmployeeForTenant(1, 'EMP_001_Tenant1');
-        $this->createEmployeeForTenant(2, 'EMP_001_Tenant2');
+        // Create tenant records for multi-tenant isolation
+        Tenant::firstOrCreate(['id' => 1], ['name' => 'Tenant 1', 'slug' => 'tenant-1', 'type' => 'carrier', 'status' => 'active']);
+        Tenant::firstOrCreate(['id' => 2], ['name' => 'Tenant 2', 'slug' => 'tenant-2', 'type' => 'reseller', 'status' => 'active']);
+
+        // Create employees for two tenants and store their integer IDs
+        $this->employeeTenant1_EMP001 = $this->createEmployeeForTenant(1, 'EMP_001_Tenant1');
+        $this->employeeTenant2_EMP001 = $this->createEmployeeForTenant(2, 'EMP_001_Tenant2');
 
         $this->createEmployeeForTenant(1, 'EMP_002_Tenant1');
         $this->createEmployeeForTenant(2, 'EMP_002_Tenant2');
@@ -41,31 +50,37 @@ class AttendanceAndLeaveFeatureTest extends TestCase
     /**
      * Create an employee associated with a specific tenant.
      */
-    private function createEmployeeForTenant(int $tenantId, string $employeeId): void
+    private function createEmployeeForTenant(int $tenantId, string $employeeId): int
     {
         // Create a user for the employee (required for hasMany relationship)
-        $user = User::create([
-            'name' => 'Test User',
-            'email' => 'test_'.$employeeId.'@example.test',
-            'password' => 'TestPass2026!',
-            'role' => 'Employee',
-            'status' => 'active',
-            'tenant_id' => $tenantId,
-        ]);
+        $user = User::updateOrCreate(
+            ['email' => 'test_'.$employeeId.'@example.test'],
+            [
+                'name' => 'Test User '.$employeeId,
+                'password' => bcrypt('TestPass2026!'),
+                'role' => 'Employee',
+                'status' => 'active',
+                'tenant_id' => $tenantId,
+            ]
+        );
 
         // Create the employee record
-        Employee::create([
-            'tenant_id' => $tenantId,
-            'user_id' => $user->id,
-            'employee_id' => $employeeId,
-            'status' => 'active',
-        ]);
+        $employee = Employee::updateOrCreate(
+            ['employee_id' => $employeeId],
+            [
+                'tenant_id' => $tenantId,
+                'user_id' => $user->id,
+                'status' => 'active',
+            ]
+        );
+
+        return $employee->id;
     }
 
     /** @test */
     public function unauthenticated_user_cannot_access_attendance_index(): void
     {
-        $this->postJson('/api/v1/attendances')
+        $this->getJson('/api/v1/attendances')
             ->assertStatus(401);
     }
 
@@ -75,7 +90,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headers = $this->apiAuthHeaders(RbacService::ROLE_BILLING_AUDITOR, 1);
 
         $this->postJson('/api/v1/attendances', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'date' => '2026-01-01',
             'status' => 'present',
         ], $headers)
@@ -88,14 +103,14 @@ class AttendanceAndLeaveFeatureTest extends TestCase
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
         $response = $this->postJson('/api/v1/attendances', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'date' => '2026-01-01',
             'status' => 'present',
         ], $headers);
 
         $response->assertStatus(201)
             ->assertJsonPath('status', 'success')
-            ->assertJsonPath('attendance.employee_id', 'EMP_001_Tenant1')
+            ->assertJsonPath('attendance.employee_id', $this->employeeTenant1_EMP001)
             ->assertJsonPath('attendance.date', '2026-01-01')
             ->assertJsonPath('attendance.status', 'present');
     }
@@ -107,7 +122,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Create attendance for tenant 1 employee
         $response = $this->postJson('/api/v1/attendances', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'date' => '2026-01-01',
             'status' => 'present',
         ], $headers);
@@ -132,7 +147,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Create attendance
         $response = $this->postJson('/api/v1/attendances', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'date' => '2026-01-01',
             'status' => 'present',
         ], $headers);
@@ -155,7 +170,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Create leave request
         $response = $this->postJson('/api/v1/leaves', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'leave_type' => 'sick',
             'start_date' => '2026-02-01',
             'end_date' => '2026-02-05',
@@ -189,7 +204,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Create leave request for tenant 1 employee
         $response = $this->postJson('/api/v1/leaves', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'leave_type' => 'vacation',
             'start_date' => '2026-03-01',
             'end_date' => '2026-03-10',
@@ -213,7 +228,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Tenant 1 creates attendance
         $attendanceResponse = $this->postJson('/api/v1/attendances', [
-            'employee_id' => 'EMP_001_Tenant1',
+            'employee_id' => $this->employeeTenant1_EMP001,
             'date' => '2026-04-01',
             'status' => 'present',
         ], $headersTenant1);
@@ -240,7 +255,7 @@ class AttendanceAndLeaveFeatureTest extends TestCase
 
         // Try to create leave for employee belonging to tenant 2 (should be forbidden)
         $this->postJson('/api/v1/leaves', [
-            'employee_id' => 'EMP_001_Tenant2',
+            'employee_id' => $this->employeeTenant2_EMP001,
             'leave_type' => 'sick',
             'start_date' => '2026-04-01',
             'end_date' => '2026-04-03',
