@@ -193,14 +193,24 @@ class VoucherResourceTest extends TestCase
 
         // SuperAdmin sees all vouchers (no tenant filter beyond whereHas)
         $this->acting($superAdmin);
-        $allVouchers = HotspotVoucher::get();
-        $this->assertGreaterThan(1, count($allVouchers), 'SuperAdmin should see all vouchers across tenants');
+        PostgresTenantGuc::setSuperAdmin(true);
+        try {
+            $allVouchers = HotspotVoucher::get();
+            $this->assertGreaterThan(1, count($allVouchers), 'SuperAdmin should see all vouchers across tenants');
+        } finally {
+            PostgresTenantGuc::clear();
+        }
 
         // TenantAdmin only sees vouchers for their tenant via the table filter
         $this->acting($tenantAdmin);
-        $tenantVouchers = HotspotVoucher::where('tenant_id', $tenant2->id)->get();
-        $this->assertEquals(1, $tenantVouchers->count(), 'TenantAdmin should only see vouchers for their tenant');
-        $this->assertEquals('WIFI-Demo1', $tenantVouchers->firstOrFail()->code, 'TenantAdmin should see only the demo voucher');
+        PostgresTenantGuc::set((int) $tenant2->id);
+        try {
+            $tenantVouchers = HotspotVoucher::where('tenant_id', $tenant2->id)->get();
+            $this->assertEquals(1, $tenantVouchers->count(), 'TenantAdmin should only see vouchers for their tenant');
+            $this->assertEquals('WIFI-Demo1', $tenantVouchers->firstOrFail()->code, 'TenantAdmin should see only the demo voucher');
+        } finally {
+            PostgresTenantGuc::clear();
+        }
     }
 
     public function test_unauthorized_access_blocked(): void
