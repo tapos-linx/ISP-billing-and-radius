@@ -126,6 +126,7 @@ class TrafficAndAaaEngineeringTest extends TestCase
 
         // 1. Off-peak Night time (03:30 AM): should be boosted to 40M
         $nightTime = Carbon::create(2026, 11, 21, 3, 30, 0);
+        assert($nightTime instanceof Carbon);
         $boostResp = $this->postJson('/api/v1/traffic/time-of-day/evaluate', [
             'subscriber_id' => $subId,
             'timestamp' => $nightTime->toIso8601String(),
@@ -139,6 +140,7 @@ class TrafficAndAaaEngineeringTest extends TestCase
 
         // 2. Peak Daytime on a Weekday (Wednesday 14:00 PM): normal rate (not boosted)
         $weekdayDayTime = Carbon::create(2026, 11, 18, 14, 0, 0);
+        assert($weekdayDayTime instanceof Carbon);
         $dayResp = $this->postJson('/api/v1/traffic/time-of-day/evaluate', [
             'subscriber_id' => $subId,
             'timestamp' => $weekdayDayTime->toIso8601String(),
@@ -226,7 +228,7 @@ class TrafficAndAaaEngineeringTest extends TestCase
         ];
 
         // 1. Ingest
-        $ingestResp = $this->postJson('/api/v1/netflow/ingest', ['flows' => $flows], $this->m2mTokenHeaders());
+        $ingestResp = $this->m2mPost('/api/v1/netflow/ingest', ['flows' => $flows]);
         $ingestResp->assertStatus(201)
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('ingested_flows', 3);

@@ -77,24 +77,24 @@ class FieldOpsAndCpeTest extends TestCase
         $onuId2 = (string) Str::uuid();
 
         // 1. Dying-Gasp capacitor discharge (Subscriber electrical power outage)
-        $dyingGaspResp = $this->postJson('/api/v1/cpe/alarms/event', [
+        $dyingGaspResp = $this->m2mPost('/api/v1/cpe/alarms/event', [
             'tenant_id' => 1,
             'device_id' => $deviceId,
             'onu_id' => $onuId1,
             'alarm_type' => 'DYING_GASP',
-        ], $this->m2mTokenHeaders());
+        ]);
         $dyingGaspResp->assertStatus(200);
         $this->assertEquals('DYING_GASP', $dyingGaspResp->json('data.alarm_type'));
         $this->assertEquals('major', $dyingGaspResp->json('data.severity'));
         $this->assertTrue($dyingGaspResp->json('data.is_root_cause'));
 
         // 2. Optical LOS / Fiber Core Severance (e.g. optical power -38.5 dBm)
-        $losResp = $this->postJson('/api/v1/cpe/alarms/event', [
+        $losResp = $this->m2mPost('/api/v1/cpe/alarms/event', [
             'tenant_id' => 1,
             'device_id' => $deviceId,
             'onu_id' => $onuId2,
             'optical_power_dbm' => -38.5,
-        ], $this->m2mTokenHeaders());
+        ]);
         $losResp->assertStatus(200);
         $this->assertEquals('LOS', $losResp->json('data.alarm_type'));
         $this->assertEquals('critical', $losResp->json('data.severity'));
@@ -209,6 +209,7 @@ class FieldOpsAndCpeTest extends TestCase
 
         $tech = FieldTechnician::withoutGlobalScopes()->find($techId);
         $this->assertNotNull($tech);
+        assert($tech instanceof FieldTechnician);
         $this->assertEquals('on_job', $tech->status);
 
         // 5. Complete work order with customer signature -> tech status returns to available

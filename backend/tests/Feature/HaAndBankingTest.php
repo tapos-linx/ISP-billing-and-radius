@@ -98,7 +98,7 @@ class HaAndBankingTest extends TestCase
         $exportResp = $this->get("/api/v1/clearing/batches/{$batchId}/export");
         $exportResp->assertStatus(200);
         $exportResp->assertHeader('Content-Type', 'application/xml');
-        $xmlContent = $exportResp->getContent();
+        $xmlContent = (string) $exportResp->getContent();
         $this->assertStringContainsString('<CstmrDrctDbtInitn>', $xmlContent);
         $this->assertStringContainsString('Metro Fiber ISP Ltd', $xmlContent);
         $this->assertStringContainsString('1500.00', $xmlContent);
@@ -163,25 +163,25 @@ class HaAndBankingTest extends TestCase
         $this->assertTrue($regResp->json('node.is_announced'));
 
         // 2. Ingest Healthy Telemetry (Auth 4.2ms, Acct 5.5ms, Repl lag 0.1s, BGP UP)
-        $healthResp = $this->postJson("/api/v1/anycast/nodes/{$nodeCode}/health", [
+        $healthResp = $this->m2mPost("/api/v1/anycast/nodes/{$nodeCode}/health", [
             'auth_latency_ms' => 4.2,
             'acct_latency_ms' => 5.5,
             'replication_lag_seconds' => 0.1,
             'bgp_session_up' => true,
             'packet_loss_pct' => 0.0,
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $healthResp->assertStatus(200);
         $this->assertTrue($healthResp->json('health_check.is_healthy'));
 
         // 3. Ingest Degraded Telemetry (Auth 65ms, Repl lag 14s, BGP DOWN) -> Triggers Automated Route Withdrawal
-        $degradedResp = $this->postJson("/api/v1/anycast/nodes/{$nodeCode}/health", [
+        $degradedResp = $this->m2mPost("/api/v1/anycast/nodes/{$nodeCode}/health", [
             'auth_latency_ms' => 65.0,
             'acct_latency_ms' => 80.0,
             'replication_lag_seconds' => 14.0,
             'bgp_session_up' => false,
             'packet_loss_pct' => 5.0,
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $degradedResp->assertStatus(200);
         $this->assertFalse($degradedResp->json('health_check.is_healthy'));
