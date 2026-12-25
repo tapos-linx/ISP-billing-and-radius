@@ -427,8 +427,8 @@ jobs:
 
       - name: Spin Up Docker Compose Infrastructure (Authoritative)
         run: |
-          docker compose -f infra/docker-compose.yml up -d
-          docker compose -f infra/monitoring/docker-compose.monitoring.yml up -d prometheus grafana loki promtail
+          docker compose -f infra/docker-compose.yml --profile staging --profile demo up -d
+          docker compose -f infra/monitoring/docker-compose.monitoring.yml --profile monitoring up -d prometheus grafana loki promtail
 
       - name: Wait for Stack Health
         run: |
@@ -502,8 +502,8 @@ jobs:
       - name: Tear Down Docker Compose Stack
         if: always()
         run: |
-          docker compose -f infra/monitoring/docker-compose.monitoring.yml down --remove-orphans || true
-          docker compose -f infra/docker-compose.yml down --remove-orphans || true
+          docker compose -f infra/monitoring/docker-compose.monitoring.yml --profile monitoring down --remove-orphans || true
+          docker compose -f infra/docker-compose.yml --profile staging --profile demo down --remove-orphans || true
 
   # ====================================================================
   # 7. Fail-Closed Release Gate - Needs: all CI & E2E jobs
