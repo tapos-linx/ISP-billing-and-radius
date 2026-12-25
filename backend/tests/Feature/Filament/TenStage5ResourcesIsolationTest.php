@@ -18,6 +18,7 @@ use App\Models\Scopes\TenantScope;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Model;
@@ -141,14 +142,16 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $this->actAsPanelUser($this->tenantAdminA);
 
         // Create one record for tenant A and one for tenant B
-        /** @var Model $model */
+        /** @var string $model */
         $model = $this->modelClass($resourceClass);
 
+        PostgresTenantGuc::set((int) $this->tenantA->id);
         $recordA = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record A', 'tenant_id' => $this->tenantA->id],
             $this->defaultCreateData($resourceClass, 'A')
         );
 
+        PostgresTenantGuc::set((int) $this->tenantB->id);
         $recordB = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record B', 'tenant_id' => $this->tenantB->id],
             $this->defaultCreateData($resourceClass, 'B')
@@ -182,6 +185,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
 
         $model = $this->modelClass($resourceClass);
 
+        PostgresTenantGuc::set((int) $this->tenantB->id);
         $recordB = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record B', 'tenant_id' => $this->tenantB->id],
             $this->defaultCreateData($resourceClass, 'B')
@@ -209,11 +213,13 @@ class TenStage5ResourcesIsolationTest extends TestCase
 
         $model = $this->modelClass($resourceClass);
 
+        PostgresTenantGuc::set((int) $this->tenantA->id);
         $recordA = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record A', 'tenant_id' => $this->tenantA->id],
             $this->defaultCreateData($resourceClass, 'A')
         );
 
+        PostgresTenantGuc::set((int) $this->tenantB->id);
         $recordB = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record B', 'tenant_id' => $this->tenantB->id],
             $this->defaultCreateData($resourceClass, 'B')
@@ -261,11 +267,13 @@ class TenStage5ResourcesIsolationTest extends TestCase
 
         $model = $this->modelClass($resourceClass);
 
+        PostgresTenantGuc::set((int) $this->tenantA->id);
         $recordA = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record A', 'tenant_id' => $this->tenantA->id],
             $this->defaultCreateData($resourceClass, 'A')
         );
 
+        PostgresTenantGuc::set((int) $this->tenantB->id);
         $recordB = $model::firstOrCreate(
             [$this->identifierColumn($resourceClass) => 'Record B', 'tenant_id' => $this->tenantB->id],
             $this->defaultCreateData($resourceClass, 'B')
@@ -323,6 +331,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $this->setUpTenants();
 
         // Create Olt records for both tenants
+        PostgresTenantGuc::set((int) $this->tenantA->id);
         $oltA = Olt::firstOrCreate(
             ['name' => 'OLT-A-Tenant1'],
             [
@@ -334,6 +343,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
             ]
         );
 
+        PostgresTenantGuc::set((int) $this->tenantB->id);
         $oltB = Olt::firstOrCreate(
             ['name' => 'OLT-B-Tenant2'],
             [
@@ -352,17 +362,17 @@ class TenStage5ResourcesIsolationTest extends TestCase
         $this->actAsPanelUser($this->superAdmin);
 
         $response = $this->get($this->listUrl('olts'));
-        $response->assertStatus(200, 'SuperAdmin should access Olt list');
+        $response->assertStatus(200);
 
         // The Filament panel uses URL tenant context, so SuperAdmin sees tenant A's record
-        $response->assertSee('OLT-A-Tenant1', 'Should see Tenant A OLT in URL context');
-        $response->assertDontSee('OLT-B-Tenant2', 'Should not see Tenant B OLT when URL uses tenant A');
+        $response->assertSee('OLT-A-Tenant1');
+        $response->assertDontSee('OLT-B-Tenant2');
 
         // Test 2: TenantAdmin cannot access Olt list (403 - SuperAdmin only resource)
         $this->actAsPanelUser($this->tenantAdminA);
 
         $response = $this->get($this->listUrl('olts'));
-        $response->assertStatus(403, 'TenantAdmin should not access Olt list');
+        $response->assertStatus(403);
 
         // Test 3: Query isolation via TenantScope for non-SuperAdmin
         $tenantContext = app(TenantContext::class);
@@ -400,7 +410,7 @@ class TenStage5ResourcesIsolationTest extends TestCase
      * the Reseller listing (UserPolicy viewAny -> users.view) stays
      * TenantAdmin-and-above.
      *
-     * @return array<string, array{0: string, 1: string, 2: int, 3: int, 4: int}>
+     * @return array<int, array{0: string, 1: string, 2: int, 3: int, 4: int}>
      */
     public static function resourceProvider(): array
     {

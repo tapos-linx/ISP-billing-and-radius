@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Monitoring;
 
 use App\Models\NetworkAlarm;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -20,6 +21,7 @@ class AlarmSuppressionService
      */
     public function correlateWithParent(NetworkAlarm $childAlarm, NetworkAlarm $parentAlarm): NetworkAlarm
     {
+        PostgresTenantGuc::set((int) $parentAlarm->tenant_id);
         if ($parentAlarm->status === 'active' && $parentAlarm->alarm_id !== $childAlarm->alarm_id) {
             $childAlarm->is_root_cause = false;
             $childAlarm->suppressed_by_alarm_id = $parentAlarm->alarm_id;
@@ -41,6 +43,8 @@ class AlarmSuppressionService
             return 0;
         }
 
+        PostgresTenantGuc::set((int) $parentAlarm->tenant_id);
+
         return NetworkAlarm::withoutGlobalScopes()
             ->whereIn('alarm_id', $childAlarmIds)
             ->where('alarm_id', '!=', $parentAlarm->alarm_id)
@@ -56,6 +60,8 @@ class AlarmSuppressionService
      */
     public function resolveParentAlarm(NetworkAlarm $parentAlarm, bool $autoClearChildren = true): int
     {
+        PostgresTenantGuc::set((int) $parentAlarm->tenant_id);
+
         $parentAlarm->status = 'cleared';
         $parentAlarm->cleared_at = Carbon::now();
         $parentAlarm->save();

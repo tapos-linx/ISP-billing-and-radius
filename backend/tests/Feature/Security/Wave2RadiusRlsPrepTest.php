@@ -147,7 +147,7 @@ class Wave2RadiusRlsPrepTest extends TestCase
     public function fup_management_service_rejects_non_positive_tenant_id(): void
     {
         $subId = (string) Str::uuid();
-        $subscriber = Subscriber::withoutGlobalScopes()->create([
+        $subscriber = new Subscriber([
             'subscriber_id' => $subId,
             'tenant_id' => 0,
             'username' => 'w2_fup_bad_'.Str::lower(Str::random(6)),

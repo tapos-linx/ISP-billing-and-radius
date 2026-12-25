@@ -10,6 +10,7 @@ use App\Models\Ticket;
 use App\Models\TicketCannedReply;
 use App\Models\TicketComment;
 use App\Models\TicketSla;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -46,6 +47,8 @@ class TicketService
             $tenantId, $ticketNumber, $subscriberId, $subject, $category,
             $priority, $assignedUserId, $slaDueAt, $initialComment, $now
         ) {
+            PostgresTenantGuc::set($tenantId);
+
             $ticket = Ticket::withoutGlobalScopes()->create([
                 'ticket_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,

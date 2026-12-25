@@ -52,6 +52,8 @@ class FundTransferService
         }
 
         return DB::transaction(function () use ($fromWalletId, $toWalletId, $amountBdt, $tenantId, $makerUserId, $referenceId, $description): FundTransfer {
+            PostgresTenantGuc::set($tenantId);
+
             /** @var ResellerWallet $fromWallet */
             $fromWallet = ResellerWallet::withoutGlobalScopes()->lockForUpdate()->findOrFail($fromWalletId);
 
@@ -96,6 +98,8 @@ class FundTransferService
         }
 
         return DB::transaction(function () use ($transfer, $checkerUserId): FundTransfer {
+            PostgresTenantGuc::set((int) $transfer->tenant_id);
+
             /** @var ResellerWallet $fromWallet */
             $fromWallet = ResellerWallet::withoutGlobalScopes()->lockForUpdate()->findOrFail($transfer->from_wallet_id);
 

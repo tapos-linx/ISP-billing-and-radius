@@ -173,23 +173,24 @@ class PostgresRlsIsolationTest extends TestCase
 
     private function seedTickets(): void
     {
+        $this->setTenantContext((int) $this->tenantAId);
         DB::table('tickets')->insert([
-            [
-                'tenant_id' => $this->tenantAId,
-                'subscriber_id' => (string) Str::uuid(),
-                'category' => 'general',
-                'priority' => 'medium',
-                'status' => 'open',
-                'subject' => 'ticket-a-'.$this->tenantAId,
-            ],
-            [
-                'tenant_id' => $this->tenantBId,
-                'subscriber_id' => (string) Str::uuid(),
-                'category' => 'general',
-                'priority' => 'medium',
-                'status' => 'open',
-                'subject' => 'ticket-b-'.$this->tenantBId,
-            ],
+            'tenant_id' => $this->tenantAId,
+            'subscriber_id' => (string) Str::uuid(),
+            'category' => 'general',
+            'priority' => 'medium',
+            'status' => 'open',
+            'subject' => 'ticket-a-'.$this->tenantAId,
+        ]);
+
+        $this->setTenantContext((int) $this->tenantBId);
+        DB::table('tickets')->insert([
+            'tenant_id' => $this->tenantBId,
+            'subscriber_id' => (string) Str::uuid(),
+            'category' => 'general',
+            'priority' => 'medium',
+            'status' => 'open',
+            'subject' => 'ticket-b-'.$this->tenantBId,
         ]);
     }
 
@@ -198,46 +199,51 @@ class PostgresRlsIsolationTest extends TestCase
         $oltAId = (string) Str::uuid();
         $oltBId = (string) Str::uuid();
 
+        $this->setTenantContext((int) $this->tenantAId);
         DB::table('olts')->insert([
-            [
-                'olt_id' => $oltAId,
-                'tenant_id' => $this->tenantAId,
-                'name' => 'RLS OLT A '.$this->tenantAId,
-                'vendor' => 'huawei',
-                'ip_address' => '10.200.1.1',
-                'status' => 'online',
-            ],
-            [
-                'olt_id' => $oltBId,
-                'tenant_id' => $this->tenantBId,
-                'name' => 'RLS OLT B '.$this->tenantBId,
-                'vendor' => 'huawei',
-                'ip_address' => '10.200.2.1',
-                'status' => 'online',
-            ],
+            'olt_id' => $oltAId,
+            'tenant_id' => $this->tenantAId,
+            'name' => 'RLS OLT A '.$this->tenantAId,
+            'vendor' => 'huawei',
+            'ip_address' => '10.200.1.1',
+            'status' => 'online',
         ]);
 
+        $this->setTenantContext((int) $this->tenantBId);
+        DB::table('olts')->insert([
+            'olt_id' => $oltBId,
+            'tenant_id' => $this->tenantBId,
+            'name' => 'RLS OLT B '.$this->tenantBId,
+            'vendor' => 'huawei',
+            'ip_address' => '10.200.2.1',
+            'status' => 'online',
+        ]);
+
+        $onuAId = (string) Str::uuid();
+        $onuBId = (string) Str::uuid();
+
+        $this->setTenantContext((int) $this->tenantAId);
         DB::table('onus')->insert([
-            [
-                'onu_id' => (string) Str::uuid(),
-                'tenant_id' => $this->tenantAId,
-                'olt_id' => $oltAId,
-                'pon_port' => '1',
-                'onu_index' => 1,
-                'vlan_id' => 100,
-                'serial_number' => 'RLS-SN-A-'.$this->tenantAId,
-                'status' => 'online',
-            ],
-            [
-                'onu_id' => (string) Str::uuid(),
-                'tenant_id' => $this->tenantBId,
-                'olt_id' => $oltBId,
-                'pon_port' => '1',
-                'onu_index' => 2,
-                'vlan_id' => 200,
-                'serial_number' => 'RLS-SN-B-'.$this->tenantBId,
-                'status' => 'online',
-            ],
+            'onu_id' => $onuAId,
+            'tenant_id' => $this->tenantAId,
+            'olt_id' => $oltAId,
+            'pon_port' => '1',
+            'onu_index' => 1,
+            'vlan_id' => 100,
+            'serial_number' => 'RLS-SN-A-'.$this->tenantAId,
+            'status' => 'online',
+        ]);
+
+        $this->setTenantContext((int) $this->tenantBId);
+        DB::table('onus')->insert([
+            'onu_id' => $onuBId,
+            'tenant_id' => $this->tenantBId,
+            'olt_id' => $oltBId,
+            'pon_port' => '1',
+            'onu_index' => 2,
+            'vlan_id' => 200,
+            'serial_number' => 'RLS-SN-B-'.$this->tenantBId,
+            'status' => 'online',
         ]);
     }
 
@@ -249,6 +255,7 @@ class PostgresRlsIsolationTest extends TestCase
 
     private function insertCitusRow(string $table, int $tenantId): void
     {
+        $this->setTenantContext($tenantId);
         $data = ['tenant_id' => $tenantId];
 
         switch ($table) {
@@ -345,7 +352,7 @@ class PostgresRlsIsolationTest extends TestCase
             $results,
             'Expected exactly 1 ticket row (Tenant A) when app.current_tenant_id = Tenant A, but got '.count($results).' rows'
         );
-        $this->assertEquals($this->tenantAId, $results[0]->tenant_id);
+        $this->assertEquals($this->tenantAId, (int) ((array) $results[0])['tenant_id']);
 
         $this->clearTenantContext();
     }
@@ -361,20 +368,18 @@ class PostgresRlsIsolationTest extends TestCase
             $results,
             'Expected exactly 1 ticket row (Tenant B) when app.current_tenant_id = Tenant B, but got '.count($results).' rows'
         );
-        $this->assertEquals($this->tenantBId, $results[0]->tenant_id);
+        $this->assertEquals($this->tenantBId, (int) ((array) $results[0])['tenant_id']);
 
         $this->clearTenantContext();
     }
 
-    public function test_raw_db_table_query_without_tenant_context_returns_all_rows(): void
+    public function test_raw_db_table_query_without_tenant_context_returns_no_rows_fail_closed(): void
     {
         $this->clearTenantContext();
 
-        $results = DB::table('tickets')
-            ->whereIn('tenant_id', [$this->tenantAId, $this->tenantBId])
-            ->get();
+        $results = $this->executeQueryWithRlsEnforced('tickets');
 
-        $this->assertCount(2, $results, 'Expected both tenant rows when no tenant context is set');
+        $this->assertCount(0, $results, 'Expected 0 rows when no tenant context is set (fail-closed)');
     }
 
     public function test_rls_policy_enforcement_via_local_role_switch(): void
@@ -386,7 +391,12 @@ class PostgresRlsIsolationTest extends TestCase
 
         $this->clearTenantContext();
         $allRows = $this->executeQueryAsCurrentRole('tickets');
-        $this->assertGreaterThanOrEqual(2, count($allRows), 'Expected at least both test tenant rows when context is cleared');
+        if ($this->isCurrentUserSuperOrBypassRls()) {
+            $this->assertGreaterThanOrEqual(2, count($allRows), 'Expected at least both test tenant rows when context is cleared');
+        } else {
+            // Non-superuser with cleared context must see 0 rows (fail-closed).
+            $this->assertCount(0, $allRows, 'Expected 0 rows when tenant context is cleared (fail-closed)');
+        }
 
         $this->setTenantContext((int) $this->tenantAId);
         $nonSuperuserRows = $this->executeQueryWithRlsEnforced('tickets');
@@ -396,7 +406,7 @@ class PostgresRlsIsolationTest extends TestCase
             $nonSuperuserRows,
             'Expected exactly 1 ticket row (Tenant A) under NOSUPERUSER NOBYPASSRLS role'
         );
-        $this->assertEquals($this->tenantAId, $nonSuperuserRows[0]->tenant_id);
+        $this->assertEquals($this->tenantAId, (int) ((array) $nonSuperuserRows[0])['tenant_id']);
 
         $this->clearTenantContext();
     }
@@ -456,14 +466,14 @@ class PostgresRlsIsolationTest extends TestCase
             $resultsA = $this->executeQueryWithRlsEnforced($table);
             $this->assertGreaterThan(0, count($resultsA), "Expected >=1 row for Tenant A on {$table}");
             foreach ($resultsA as $row) {
-                $this->assertEquals($this->tenantAId, $row->tenant_id);
+                $this->assertEquals($this->tenantAId, (int) ((array) $row)['tenant_id']);
             }
 
             $this->setTenantContext((int) $this->tenantBId);
             $resultsB = $this->executeQueryWithRlsEnforced($table);
             $this->assertGreaterThan(0, count($resultsB), "Expected >=1 row for Tenant B on {$table}");
             foreach ($resultsB as $row) {
-                $this->assertEquals($this->tenantBId, $row->tenant_id);
+                $this->assertEquals($this->tenantBId, (int) ((array) $row)['tenant_id']);
             }
 
             $this->clearTenantContext();
@@ -485,7 +495,7 @@ class PostgresRlsIsolationTest extends TestCase
                 $resultsA,
                 "Expected exactly 1 row for Tenant A on non-Citus table {$table}"
             );
-            $this->assertEquals($this->tenantAId, $resultsA[0]->tenant_id);
+            $this->assertEquals($this->tenantAId, (int) ((array) $resultsA[0])['tenant_id']);
 
             $this->setTenantContext((int) $this->tenantBId);
             $resultsB = $this->executeQueryWithRlsEnforced($table);
@@ -495,11 +505,11 @@ class PostgresRlsIsolationTest extends TestCase
                 $resultsB,
                 "Expected exactly 1 row for Tenant B on non-Citus table {$table}"
             );
-            $this->assertEquals($this->tenantBId, $resultsB[0]->tenant_id);
+            $this->assertEquals($this->tenantBId, (int) ((array) $resultsB[0])['tenant_id']);
 
             $this->clearTenantContext();
-            $allRows = $this->executeQueryAsCurrentRole($table);
-            $this->assertGreaterThanOrEqual(2, count($allRows), "Expected both tenant rows visible when context cleared on {$table}");
+            $clearedRows = $this->executeQueryWithRlsEnforced($table);
+            $this->assertCount(0, $clearedRows, "Expected 0 rows when context cleared on {$table} (fail-closed)");
         }
     }
 

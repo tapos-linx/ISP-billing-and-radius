@@ -37,6 +37,11 @@ class FupManagementService
      */
     public function checkAndApplyFup(Subscriber $subscriber): array
     {
+        $tenantId = (int) $subscriber->tenant_id;
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException("Subscriber {$subscriber->subscriber_id} is missing a valid positive tenant_id.");
+        }
+
         $now = Carbon::now();
 
         // 1. Fetch or create active FUP quota cycle
@@ -48,12 +53,6 @@ class FupManagementService
 
         if (! $fup) {
             $fup = $this->initializeQuotaCycle($subscriber, $now);
-        }
-
-        // 2. Aggregate current cycle octets from radacct (tenant-scoped Citus SET LOCAL)
-        $tenantId = (int) $subscriber->tenant_id;
-        if ($tenantId <= 0) {
-            throw new InvalidArgumentException("Subscriber {$subscriber->subscriber_id} is missing a valid positive tenant_id.");
         }
 
         $acctBytes = DB::transaction(function () use ($subscriber, $fup, $tenantId): int {

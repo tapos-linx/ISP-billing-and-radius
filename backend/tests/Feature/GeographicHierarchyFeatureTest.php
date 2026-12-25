@@ -11,6 +11,7 @@ use App\Models\SubscriberMoveHistory;
 use App\Models\Subzone;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use PHPUnit\Framework\Attributes\Test;
@@ -549,7 +550,12 @@ class GeographicHierarchyFeatureTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('status', 'relocated')
-            ->assertJsonPath('location_path', $subscriber->refresh()->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path);
+            ->assertJsonPath('location_path', function (string $actual) use ($subscriber): bool {
+                PostgresTenantGuc::set((int) $subscriber->tenant_id);
+                $expected = $subscriber->refresh()->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path;
+
+                return $actual === $expected;
+            });
     }
 
     #[Test]
@@ -576,6 +582,11 @@ class GeographicHierarchyFeatureTest extends TestCase
                 'data' => ['subscriber_id', 'username', 'zone_id', 'subzone_id', 'branch_id', 'box_id', 'port_number', 'location_path', 'full_location'],
                 'error',
             ])
-            ->assertJsonPath('data.location_path', $subscriber->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path);
+            ->assertJsonPath('data.location_path', function (string $actual) use ($subscriber): bool {
+                PostgresTenantGuc::set((int) $subscriber->tenant_id);
+                $expected = $subscriber->load(['zone', 'subzone', 'branch', 'distributionBox'])->location_path;
+
+                return $actual === $expected;
+            });
     }
 }

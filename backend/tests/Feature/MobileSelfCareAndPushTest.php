@@ -8,6 +8,7 @@ use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Mobile\MobilePushService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
@@ -157,6 +158,7 @@ class MobileSelfCareAndPushTest extends TestCase
         $this->assertEquals($deviceUuid, $regResponse->json('device.device_uuid'));
 
         // 2. Dispatch push notification via service
+        PostgresTenantGuc::set(1);
         /** @var MobilePushService $pushService */
         $pushService = app(MobilePushService::class);
         $dispatchResult = $pushService->sendToSubscriber(

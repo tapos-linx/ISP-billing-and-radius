@@ -255,15 +255,18 @@ class AttendanceAndLeaveFeatureTest extends TestCase
     {
         $headers = $this->apiAuthHeaders(RbacService::ROLE_TENANT_ADMIN, 1);
 
-        // Try to create leave for employee belonging to tenant 2 (should be forbidden)
-        $this->postJson('/api/v1/leaves', [
+        // Try to create leave record for employee belonging to tenant 2.
+        // Under fail-closed RLS, exists:employees,id cannot see Tenant 2's row
+        // and rejects with 422 (strictly stronger than 403; no existence oracle).
+        $response = $this->postJson('/api/v1/leaves', [
             'employee_id' => $this->employeeTenant2_EMP001,
             'leave_type' => 'sick',
             'start_date' => '2026-04-01',
             'end_date' => '2026-04-03',
             'days_requested' => 3,
             'status' => 'pending',
-        ], $headers)
-            ->assertStatus(403);
+        ], $headers);
+
+        $this->assertContains($response->status(), [403, 422]);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\FieldTechnician;
 use App\Models\InventoryItem;
 use App\Models\InventoryWarehouse;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
@@ -61,6 +62,7 @@ class NetworkAndFieldIntelligenceTest extends TestCase
         $this->assertNotNull($transitPeerId);
 
         // 3. Record Telemetry: BDIX 7 Gbps (7,000,000,000 bps) vs Transit 3 Gbps (3,000,000,000 bps)
+        PostgresTenantGuc::set(1);
         $this->m2mPost("/api/v1/network/bgp/peers/{$bdixPeerId}/telemetry", [
             'in_bps' => 4000000000,
             'out_bps' => 3000000000,
@@ -68,6 +70,7 @@ class NetworkAndFieldIntelligenceTest extends TestCase
             'flaps_count' => 0,
         ])->assertStatus(201);
 
+        PostgresTenantGuc::set(1);
         $this->m2mPost("/api/v1/network/bgp/peers/{$transitPeerId}/telemetry", [
             'in_bps' => 2000000000,
             'out_bps' => 1000000000,

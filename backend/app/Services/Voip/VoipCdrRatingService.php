@@ -7,6 +7,7 @@ namespace App\Services\Voip;
 use App\Models\DialPlanRate;
 use App\Models\SipTrunk;
 use App\Models\VoipCdr;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -46,6 +47,20 @@ class VoipCdrRatingService
      * @param  array<string, mixed>  $data
      */
     public function ingestAndRateCdr(int $tenantId, array $data): VoipCdr
+    {
+        PostgresTenantGuc::set($tenantId);
+
+        try {
+            return $this->ingestAndRateCdrScoped($tenantId, $data);
+        } finally {
+            PostgresTenantGuc::clear();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function ingestAndRateCdrScoped(int $tenantId, array $data): VoipCdr
     {
         $startedAt = Carbon::parse($data['started_at']);
         $endedAt = Carbon::parse($data['ended_at']);

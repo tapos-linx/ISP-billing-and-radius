@@ -12,6 +12,7 @@ use App\Models\LedgerEntry;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
@@ -92,6 +93,7 @@ class EnterpriseAndVoipTest extends TestCase
         $this->assertNotNull($creditNoteId);
 
         // Verify CreditNote was created
+        PostgresTenantGuc::set(1);
         $cn = CreditNote::withoutGlobalScopes()->find($creditNoteId);
         $this->assertNotNull($cn);
         $this->assertEquals(10000.00, $cn->total_bdt);
@@ -139,6 +141,7 @@ class EnterpriseAndVoipTest extends TestCase
         $this->assertEquals(252000.00, $invResp->json('data.total_bdt')); // 240,000 + 12,000 VAT
 
         // Verify double-entry ledger entry was posted
+        PostgresTenantGuc::set(1);
         $invoice = Invoice::withoutGlobalScopes()->find($invoiceId);
         $this->assertNotNull($invoice);
         $ledgerCount = LedgerEntry::where('invoice_id', $invoiceId)->count();

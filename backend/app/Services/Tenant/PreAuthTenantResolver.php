@@ -29,6 +29,14 @@ final class PreAuthTenantResolver
 
         $conn = $connection ?? DB::connection();
 
+        $activeTenantId = self::activeTenantId($conn);
+        if ($activeTenantId !== null) {
+            return $conn->table('invoices')
+                ->where('tenant_id', $activeTenantId)
+                ->where('invoice_id', $invoiceId)
+                ->exists() ? $activeTenantId : null;
+        }
+
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'resolve_invoice_tenant_id')) {
             $row = $conn->selectOne('SELECT public.resolve_invoice_tenant_id(?::uuid) AS tenant_id', [$invoiceId]);
 
@@ -47,6 +55,14 @@ final class PreAuthTenantResolver
         }
 
         $conn = $connection ?? DB::connection();
+
+        $activeTenantId = self::activeTenantId($conn);
+        if ($activeTenantId !== null) {
+            return $conn->table('subscribers')
+                ->where('tenant_id', $activeTenantId)
+                ->where('subscriber_id', $subscriberId)
+                ->exists() ? $activeTenantId : null;
+        }
 
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'resolve_subscriber_tenant_id')) {
             $row = $conn->selectOne('SELECT public.resolve_subscriber_tenant_id(?::uuid) AS tenant_id', [$subscriberId]);
@@ -69,6 +85,15 @@ final class PreAuthTenantResolver
         }
 
         $conn = $connection ?? DB::connection();
+
+        $activeTenantId = self::activeTenantId($conn);
+        if ($activeTenantId !== null) {
+            return $conn->table('invoices')
+                ->where('tenant_id', $activeTenantId)
+                ->where('invoice_id', $invoiceId)
+                ->where('subscriber_id', $subscriberId)
+                ->exists() ? $activeTenantId : null;
+        }
 
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'verify_invoice_subscriber_binding')) {
             $row = $conn->selectOne(
@@ -96,6 +121,14 @@ final class PreAuthTenantResolver
 
         $conn = $connection ?? DB::connection();
 
+        $activeTenantId = self::activeTenantId($conn);
+        if ($activeTenantId !== null) {
+            return $conn->table('hotspot_vouchers')
+                ->where('tenant_id', $activeTenantId)
+                ->where('code', $clean)
+                ->exists() ? $activeTenantId : null;
+        }
+
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'resolve_voucher_tenant_id')) {
             $row = $conn->selectOne('SELECT public.resolve_voucher_tenant_id(?) AS tenant_id', [$clean]);
 
@@ -110,6 +143,17 @@ final class PreAuthTenantResolver
     public static function flushCache(): void
     {
         self::$fnSupportCache = [];
+    }
+
+    private static function activeTenantId(Connection $conn): ?int
+    {
+        if ($conn->getDriverName() !== 'pgsql' || $conn->transactionLevel() === 0) {
+            return null;
+        }
+
+        $row = $conn->selectOne("SELECT NULLIF(current_setting('app.current_tenant_id', true), '') AS tenant_id");
+
+        return self::normalizeTenantId($row->tenant_id ?? null);
     }
 
     private static function normalizeTenantId(mixed $value): ?int

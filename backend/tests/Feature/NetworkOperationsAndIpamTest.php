@@ -9,6 +9,7 @@ use App\Models\Olt;
 use App\Models\Subscriber;
 use App\Services\Ipam\IpamService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
@@ -92,6 +93,7 @@ class NetworkOperationsAndIpamTest extends TestCase
             ->assertJsonPath('provisioning.status', 'provisioned')
             ->assertJsonPath('optical.status', 'normal');
 
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('onus', [
             'serial_number' => $serial,
             'status' => 'provisioned',
@@ -118,6 +120,7 @@ class NetworkOperationsAndIpamTest extends TestCase
             ->assertJsonPath('status', 'success');
         $this->assertGreaterThanOrEqual(1, $pollResponse->json('summary.total'));
 
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('device_metrics', [
             'device_id' => $devId,
         ]);

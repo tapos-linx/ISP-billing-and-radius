@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\Vendor;
 use App\Models\VendorCertification;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -371,6 +372,7 @@ class VendorCertCenterFeatureTest extends TestCase
         $created->assertStatus(201);
         $certificationId = (string) $created->json('data.certification_id');
 
+        PostgresTenantGuc::set(2);
         $storedTenantId = VendorCertification::withoutGlobalScopes()
             ->where('certification_id', $certificationId)
             ->value('tenant_id');

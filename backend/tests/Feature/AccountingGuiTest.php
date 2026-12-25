@@ -196,7 +196,6 @@ class AccountingGuiTest extends TestCase
     {
         $report = $this->ledgerService->reconcileLedger();
 
-        $this->assertIsArray($report);
         $this->assertArrayHasKey('is_balanced', $report);
         $this->assertArrayHasKey('total_debit_bdt', $report);
         $this->assertArrayHasKey('total_credit_bdt', $report);
@@ -245,7 +244,6 @@ class AccountingGuiTest extends TestCase
         // Get trial balance
         $trialBalance = $this->ledgerService->getTrialBalance(1);
 
-        $this->assertIsArray($trialBalance);
         $this->assertNotEmpty($trialBalance);
 
         // Cleanup
@@ -361,7 +359,9 @@ class AccountingGuiTest extends TestCase
         $this->ledgerService->recordPaymentSettlement($inv2, $pay2);
 
         // Query entries for tenant 1 only
+        $this->tenantContext->setTenantId(1);
         $tenant1Entries = LedgerEntry::where('tenant_id', 1)->get();
+        $this->tenantContext->setTenantId(2);
         $tenant2Entries = LedgerEntry::where('tenant_id', 2)->get();
 
         $this->assertGreaterThan(0, $tenant1Entries->count());
@@ -405,7 +405,7 @@ class AccountingGuiTest extends TestCase
         $reversalJournalId = (string) Str::uuid();
         LedgerEntry::create([
             'journal_entry_id' => $reversalJournalId,
-            'account_id' => LedgerAccount::where('code', '1100')->first()->id,
+            'account_id' => LedgerAccount::where('code', '1100')->firstOrFail()->id,
             'tenant_id' => 1,
             'debit_bdt' => 0.00,
             'credit_bdt' => $amount,
@@ -414,7 +414,7 @@ class AccountingGuiTest extends TestCase
         ]);
         LedgerEntry::create([
             'journal_entry_id' => $reversalJournalId,
-            'account_id' => LedgerAccount::where('code', '4000')->first()->id,
+            'account_id' => LedgerAccount::where('code', '4000')->firstOrFail()->id,
             'tenant_id' => 1,
             'debit_bdt' => $amount,
             'credit_bdt' => 0.00,
@@ -432,7 +432,7 @@ class AccountingGuiTest extends TestCase
         $this->assertTrue($report['is_balanced'], 'Ledger must remain balanced after reversing entry');
 
         // Net effect on AR across original + reversal journal should be zero
-        $arAccountId = LedgerAccount::where('code', '1100')->first()->id;
+        $arAccountId = LedgerAccount::where('code', '1100')->firstOrFail()->id;
         $arNet = LedgerEntry::where('account_id', $arAccountId)
             ->whereIn('journal_entry_id', [$journalId, $reversalJournalId])
             ->sum('debit_bdt')
@@ -552,7 +552,9 @@ class AccountingGuiTest extends TestCase
         $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
+        $this->tenantContext->setTenantId($t1);
         $arAgingTenant1 = $this->ledgerService->getArAging($t1);
+        $this->tenantContext->setTenantId($t2);
         $arAgingTenant2 = $this->ledgerService->getArAging($t2);
 
         $this->assertArrayHasKey('current', $arAgingTenant1);
@@ -673,9 +675,6 @@ class AccountingGuiTest extends TestCase
         $tb1 = $this->ledgerService->getTrialBalance($t1);
         $tb2 = $this->ledgerService->getTrialBalance($t2);
 
-        $this->assertIsArray($tb1);
-        $this->assertIsArray($tb2);
-
         // Tenants should have different trial balance entries
         $this->assertNotEquals($tb1, $tb2);
     }
@@ -757,7 +756,9 @@ class AccountingGuiTest extends TestCase
         $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
+        $this->tenantContext->setTenantId($t1);
         $arAgingTenant1 = $this->ledgerService->getArAging($t1);
+        $this->tenantContext->setTenantId($t2);
         $arAgingTenant2 = $this->ledgerService->getArAging($t2);
 
         $this->assertArrayHasKey('current', $arAgingTenant1);

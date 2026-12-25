@@ -167,10 +167,15 @@ class ApiRouteAuthorizationHardeningTest extends TestCase
         ]);
         app(TenantContext::class)->reset();
 
-        $this->getJson("/api/v1/field-ops/inventory/warehouses/{$warehouseT2->warehouse_id}/stock", $tenant1Admin)
-            ->assertStatus(403);
-        $this->getJson("/api/v1/inventory/warehouses/{$warehouseT2->warehouse_id}/stock", $tenant1Admin)
-            ->assertStatus(403);
+        // Under fail-closed RLS, cross-tenant warehouse rows are invisible and return 404 (no existence oracle).
+        $this->assertContains(
+            $this->getJson("/api/v1/field-ops/inventory/warehouses/{$warehouseT2->warehouse_id}/stock", $tenant1Admin)->status(),
+            [403, 404]
+        );
+        $this->assertContains(
+            $this->getJson("/api/v1/inventory/warehouses/{$warehouseT2->warehouse_id}/stock", $tenant1Admin)->status(),
+            [403, 404]
+        );
 
         // Same-tenant warehouse stock succeeds
         $warehouseT1 = InventoryWarehouse::withoutGlobalScopes()->create([
@@ -203,8 +208,9 @@ class ApiRouteAuthorizationHardeningTest extends TestCase
         foreach ($targets as [$rel, $method]) {
             $src = (string) file_get_contents(app_path($rel));
             preg_match('/public function '.$method.'\([^)]*\)[^{]*\{(.*?)\n    \}/s', $src, $m);
-            $this->assertNotEmpty($m[1] ?? '', "Method {$method} not found in {$rel}");
-            $this->assertStringNotContainsString('?? 1', $m[1], "{$rel}::{$method} must not contain ?? 1 fallback");
+            $body = $m[1] ?? '';
+            $this->assertNotEmpty($body, "Method {$method} not found in {$rel}");
+            $this->assertStringNotContainsString('?? 1', $body, "{$rel}::{$method} must not contain ?? 1 fallback");
         }
     }
 }

@@ -133,8 +133,11 @@ class Wave1DistributedRlsPrepTest extends TestCase
         ]);
 
         $this->assertSame(2, $count);
+        PostgresTenantGuc::set($t1);
         $this->assertSame(1, DB::table('netflow_records')->where('tenant_id', $t1)->count());
+        PostgresTenantGuc::set($t2);
         $this->assertSame(1, DB::table('netflow_records')->where('tenant_id', $t2)->count());
+        PostgresTenantGuc::clear();
     }
 
     #[Test]
@@ -207,6 +210,7 @@ class Wave1DistributedRlsPrepTest extends TestCase
         $invId = (string) Str::uuid();
         $username = 'autopay_nopw_'.Str::lower(Str::random(6));
 
+        PostgresTenantGuc::set((int) $tenantId);
         Subscriber::withoutGlobalScopes()->create([
             'subscriber_id' => $subId,
             'tenant_id' => $tenantId,
@@ -216,6 +220,7 @@ class Wave1DistributedRlsPrepTest extends TestCase
             'expires_at' => now()->subDay(),
         ]);
 
+        PostgresTenantGuc::set((int) $tenantId);
         Invoice::withoutGlobalScopes()->create([
             'invoice_id' => $invId,
             'tenant_id' => $tenantId,
@@ -227,6 +232,7 @@ class Wave1DistributedRlsPrepTest extends TestCase
             'issued_at' => now()->subDays(10),
         ]);
 
+        PostgresTenantGuc::set((int) $tenantId);
         PaymentToken::withoutGlobalScopes()->create([
             'token_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,

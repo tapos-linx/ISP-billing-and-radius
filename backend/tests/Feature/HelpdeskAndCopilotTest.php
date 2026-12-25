@@ -9,6 +9,7 @@ use App\Models\Subscriber;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -61,9 +62,10 @@ class HelpdeskAndCopilotTest extends TestCase
         $ticketId = $createResponse->json('data.ticket_id');
         $this->assertNotNull($ticketId);
 
-        $ticket = Ticket::withoutGlobalScopes()->where('ticket_id', $ticketId)->first();
+        PostgresTenantGuc::set(1);
+        $ticket = Ticket::withoutGlobalScopes()->where('ticket_id', $ticketId)->firstOrFail();
         $this->assertNotNull($ticket->sla_due_at);
-        $this->assertTrue($ticket->sla_due_at->isFuture());
+        $this->assertTrue(Carbon::parse($ticket->sla_due_at)->isFuture());
 
         // 2. Add Comment
         $commentResponse = $this->postJson("/api/v1/helpdesk/tickets/{$ticketId}/comments", [
@@ -83,6 +85,7 @@ class HelpdeskAndCopilotTest extends TestCase
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.status', 'resolved');
 
+        PostgresTenantGuc::set(1);
         $ticket->refresh();
         $this->assertEquals('resolved', $ticket->status);
         $this->assertNotNull($ticket->resolved_at);

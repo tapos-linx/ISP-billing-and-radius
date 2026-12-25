@@ -8,6 +8,7 @@ use App\Models\CreditProfile;
 use App\Models\CreditRiskAlert;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -174,6 +175,7 @@ class CreditRiskFeatureTest extends TestCase
             ->assertJsonPath('data.simulated', true)
             ->assertJsonPath('error', null);
 
+        PostgresTenantGuc::set(1);
         $storedProfile = CreditProfile::withoutGlobalScopes()
             ->where('tenant_id', 1)
             ->where('subscriber_id', $this->subscriber1)
@@ -223,6 +225,7 @@ class CreditRiskFeatureTest extends TestCase
             ->assertJsonPath('data.acknowledged_at', fn ($val) => is_string($val))
             ->assertJsonPath('error', null);
 
+        PostgresTenantGuc::set(1);
         $storedAlert = CreditRiskAlert::withoutGlobalScopes()->where('alert_id', $alertId)->first();
         $this->assertNotNull($storedAlert);
         $this->assertTrue((bool) $storedAlert->acknowledged);
@@ -317,6 +320,7 @@ class CreditRiskFeatureTest extends TestCase
         $this->postJson('/api/v1/credit-risk/alerts/'.$alertId.'/acknowledge', [], $headersTenant2)
             ->assertStatus(404);
 
+        PostgresTenantGuc::set(1);
         $storedAlert = CreditRiskAlert::withoutGlobalScopes()->where('alert_id', $alertId)->first();
         $this->assertNotNull($storedAlert);
         $this->assertSame(1, $storedAlert->tenant_id);

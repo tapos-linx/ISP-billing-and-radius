@@ -6,13 +6,14 @@ namespace Tests\Feature;
 
 use App\Models\ResellerWallet;
 use App\Services\Reseller\ResellerWalletService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Services\Tenant\PostgresTenantGuc;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use InvalidArgumentException;
 use Tests\TestCase;
 
 class ResellerHierarchyFeatureTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     public function test_3_tier_hierarchy_via_parent_and_children(): void
     {
@@ -157,8 +158,11 @@ class ResellerHierarchyFeatureTest extends TestCase
             'reseller_id' => 502,
         ]);
 
+        PostgresTenantGuc::set(1);
         $t1 = ResellerWallet::query()->where('tenant_id', 1)->pluck('wallet_id')->all();
+        PostgresTenantGuc::set(2);
         $t2 = ResellerWallet::query()->where('tenant_id', 2)->pluck('wallet_id')->all();
+        PostgresTenantGuc::clear();
 
         $this->assertContains($tenant1Wallet->wallet_id, $t1);
         $this->assertNotContains($tenant2Wallet->wallet_id, $t1);

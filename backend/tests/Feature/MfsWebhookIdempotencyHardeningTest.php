@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\BillingAuditLog;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Payments\WebhookIdempotencyService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
@@ -374,19 +375,25 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         $this->signedPost($payloadOne)->assertStatus(409)->assertJsonPath('status', 'duplicate_ignored');
         $this->signedPost($payloadTwo)->assertStatus(409)->assertJsonPath('status', 'duplicate_ignored');
 
-        $webhooks = DB::table('payment_webhooks')
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->orderBy('tenant_id')
-            ->get();
-        $this->assertCount(2, $webhooks);
-        $this->assertSame([1, 2], [$webhooks[0]->tenant_id, $webhooks[1]->tenant_id]);
-        $this->assertSame($tenantOne['subscriber_id'], (string) $webhooks[0]->subscriber_id);
-        $this->assertSame($tenantTwo['subscriber_id'], (string) $webhooks[1]->subscriber_id);
-        $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
-        $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[1]->state);
+        PostgresTenantGuc::setSuperAdmin(true);
+        try {
+            $webhooks = DB::table('payment_webhooks')
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->orderBy('tenant_id')
+                ->get();
+            $this->assertCount(2, $webhooks);
+            $this->assertSame([1, 2], [$webhooks[0]->tenant_id, $webhooks[1]->tenant_id]);
+            $this->assertSame($tenantOne['subscriber_id'], (string) $webhooks[0]->subscriber_id);
+            $this->assertSame($tenantTwo['subscriber_id'], (string) $webhooks[1]->subscriber_id);
+            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[1]->state);
+        } finally {
+            PostgresTenantGuc::clear();
+        }
 
         foreach ([1, 2] as $tenantId) {
+            PostgresTenantGuc::set($tenantId);
             $payments = DB::table('payments')
                 ->where('tenant_id', $tenantId)
                 ->where('trx_id', $trxId)

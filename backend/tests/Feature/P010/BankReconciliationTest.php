@@ -10,6 +10,7 @@ use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Billing\BankReconciliationService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -95,6 +96,7 @@ class BankReconciliationTest extends TestCase
         $this->assertNotNull($stmtId);
 
         // 3. Verify statement was created with correct data
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('bank_statements', [
             'statement_id' => $stmtId,
             'tenant_id' => 1,
@@ -166,6 +168,7 @@ class BankReconciliationTest extends TestCase
         $stmtId = $stmtResp->json('data.statement_id');
 
         $this->assertNotNull($stmtId);
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('bank_statements', [
             'statement_id' => $stmtId,
             'tenant_id' => 1,
@@ -233,6 +236,7 @@ class BankReconciliationTest extends TestCase
         $stmtId = $stmtResp->json('data.statement_id');
 
         // 3. Get the first pending line from the statement
+        PostgresTenantGuc::set(1);
         $line = BankStatementLine::withoutGlobalScopes()
             ->where('statement_id', $stmtId)
             ->where('match_status', 'pending')
@@ -249,6 +253,7 @@ class BankReconciliationTest extends TestCase
         $manualResp->assertStatus(200);
 
         // 5. Verify the line was reconciled
+        PostgresTenantGuc::set(1);
         $line->refresh();
         $this->assertEquals('reconciled', $line->match_status);
         $this->assertNotNull($line->matched_invoice_id);

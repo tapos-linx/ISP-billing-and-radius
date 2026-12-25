@@ -12,6 +12,7 @@ use App\Models\Tariff;
 use App\Services\Audit\AuditChainVerificationService;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -104,6 +105,7 @@ class HaAndBankingTest extends TestCase
         $this->assertStringContainsString('1500.00', $xmlContent);
 
         // Fetch transaction instruction ID from batch
+        PostgresTenantGuc::set(1);
         $instructionId = DB::table('beftn_transactions')
             ->where('batch_id', $batchId)
             ->value('instruction_id');
@@ -126,6 +128,7 @@ class HaAndBankingTest extends TestCase
         $this->assertEquals('settled', $returnResp->json('summary.status'));
 
         // 5. Verify Invoice Paid & Payment Recorded
+        PostgresTenantGuc::set(1);
         $refreshedInvoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invoice->invoice_id)->first();
         $this->assertNotNull($refreshedInvoice);
         $this->assertEquals('paid', $refreshedInvoice->status);
@@ -163,6 +166,7 @@ class HaAndBankingTest extends TestCase
         $this->assertTrue($regResp->json('node.is_announced'));
 
         // 2. Ingest Healthy Telemetry (Auth 4.2ms, Acct 5.5ms, Repl lag 0.1s, BGP UP)
+        PostgresTenantGuc::set(1);
         $healthResp = $this->m2mPost("/api/v1/anycast/nodes/{$nodeCode}/health", [
             'auth_latency_ms' => 4.2,
             'acct_latency_ms' => 5.5,
@@ -175,6 +179,7 @@ class HaAndBankingTest extends TestCase
         $this->assertTrue($healthResp->json('health_check.is_healthy'));
 
         // 3. Ingest Degraded Telemetry (Auth 65ms, Repl lag 14s, BGP DOWN) -> Triggers Automated Route Withdrawal
+        PostgresTenantGuc::set(1);
         $degradedResp = $this->m2mPost("/api/v1/anycast/nodes/{$nodeCode}/health", [
             'auth_latency_ms' => 65.0,
             'acct_latency_ms' => 80.0,

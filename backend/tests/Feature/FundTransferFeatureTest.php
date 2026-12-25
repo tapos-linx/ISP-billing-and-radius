@@ -8,6 +8,7 @@ use App\Models\FundTransfer;
 use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\ResellerWallet;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
@@ -113,6 +114,7 @@ class FundTransferFeatureTest extends TestCase
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.status', 'approved');
 
+        PostgresTenantGuc::set(1);
         $transfer->refresh();
         $this->assertEquals('approved', $transfer->status);
     }
@@ -130,6 +132,7 @@ class FundTransferFeatureTest extends TestCase
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.status', 'rejected');
 
+        PostgresTenantGuc::set(1);
         $transfer->refresh();
         $this->assertEquals('rejected', $transfer->status);
     }
@@ -172,6 +175,7 @@ class FundTransferFeatureTest extends TestCase
         $this->postJson("/api/v1/reseller/fund-transfers/{$transfer->transfer_id}/approve")
             ->assertStatus(200);
 
+        PostgresTenantGuc::set(1);
         $ledgerEntries = LedgerEntry::whereNotNull('journal_entry_id')->get();
         $this->assertGreaterThan(0, $ledgerEntries->count());
 
@@ -241,6 +245,7 @@ class FundTransferFeatureTest extends TestCase
         ]);
         $response->assertStatus(201);
 
+        PostgresTenantGuc::set(1);
         /** @var FundTransfer $transfer */
         $transfer = FundTransfer::withoutGlobalScopes()->where('reference_id', $ref)->firstOrFail();
 
