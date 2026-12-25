@@ -391,15 +391,39 @@ jobs:
           python-version: '3.12'
 
       - name: Generate Local Docker Secrets
+        env:
+          SECRET_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SECRET_REDIS_PASSWORD: ${{ secrets.REDIS_PASSWORD }}
+          SECRET_REPLICATION_PASSWORD: ${{ secrets.REPLICATION_PASSWORD }}
+          SECRET_GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+          SECRET_RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
         run: |
           mkdir -p secrets
-          echo "${{ secrets.DB_PASSWORD || 'ci_test_password' }}" > secrets/db_password.txt
-          echo "${{ secrets.REDIS_PASSWORD || '' }}" > secrets/redis_password.txt
+          DB_PASSWORD="${SECRET_DB_PASSWORD:-ci_test_password}"
+          REDIS_PASSWORD="${SECRET_REDIS_PASSWORD:-$(openssl rand -hex 24)}"
+          REPLICATION_PASSWORD="${SECRET_REPLICATION_PASSWORD:-$(openssl rand -hex 24)}"
+          GRAFANA_ADMIN_PASSWORD="${SECRET_GRAFANA_ADMIN_PASSWORD:-$(openssl rand -hex 24)}"
+          RABBITMQ_PASSWORD="${SECRET_RABBITMQ_PASSWORD:-ci_test_rabbitmq_password_2026_not_for_prod}"
+
+          echo "::add-mask::${REDIS_PASSWORD}"
+          echo "::add-mask::${REPLICATION_PASSWORD}"
+          echo "::add-mask::${GRAFANA_ADMIN_PASSWORD}"
+
+          printf '%s\n' "${DB_PASSWORD}" > secrets/db_password.txt
+          printf '%s\n' "${REDIS_PASSWORD}" > secrets/redis_password.txt
           echo "${{ secrets.RADIUS_SECRET || 'ci_test_radius_secret_2026_not_for_prod' }}" > secrets/radius_secret.txt
           echo "${{ secrets.BKASH_SECRET || 'ci_test_bkash_secret_2026_not_for_prod' }}" > secrets/bkash_secret.txt
           echo "${{ secrets.NAGAD_SECRET || 'ci_test_nagad_secret_2026_not_for_prod' }}" > secrets/nagad_secret.txt
           echo "${{ secrets.SSLCOMMERZ_SECRET || 'ci_test_sslcommerz_secret_2026_not_for_prod' }}" > secrets/sslcommerz_secret.txt
-          echo "${{ secrets.RABBITMQ_PASSWORD || 'ci_test_rabbitmq_password_2026_not_for_prod' }}" > secrets/rabbitmq_password.txt
+          printf '%s\n' "${RABBITMQ_PASSWORD}" > secrets/rabbitmq_password.txt
+
+          {
+            echo "DB_PASSWORD=${DB_PASSWORD}"
+            echo "REDIS_PASSWORD=${REDIS_PASSWORD}"
+            echo "REPLICATION_PASSWORD=${REPLICATION_PASSWORD}"
+            echo "GRAFANA_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}"
+            echo "RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}"
+          } >> "$GITHUB_ENV"
 
       - name: Spin Up Docker Compose Infrastructure (Authoritative)
         run: |
