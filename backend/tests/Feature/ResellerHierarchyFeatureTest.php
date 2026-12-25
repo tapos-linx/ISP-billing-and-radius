@@ -7,13 +7,13 @@ namespace Tests\Feature;
 use App\Models\ResellerWallet;
 use App\Services\Reseller\ResellerWalletService;
 use App\Services\Tenant\PostgresTenantGuc;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use InvalidArgumentException;
 use Tests\TestCase;
 
 class ResellerHierarchyFeatureTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     public function test_3_tier_hierarchy_via_parent_and_children(): void
     {
