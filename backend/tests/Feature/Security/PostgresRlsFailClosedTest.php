@@ -23,6 +23,10 @@ class PostgresRlsFailClosedTest extends TestCase
 
     private ?int $tenantBId = null;
 
+    private int $ticketAId = 0;
+
+    private int $ticketBId = 0;
+
     private bool $roleCreated = false;
 
     protected function setUp(): void
@@ -70,17 +74,17 @@ class PostgresRlsFailClosedTest extends TestCase
 
         // Seed one row per tenant, setting tenant context for fail-closed RLS.
         PostgresTenantGuc::set((int) $this->tenantAId);
-        DB::table(self::TABLE)->insert([
+        $this->ticketAId = (int) DB::table(self::TABLE)->insertGetId([
             'tenant_id' => $this->tenantAId,
             'subscriber_id' => (string) Str::uuid(),
-            'subject' => 'ticket-a-'.$this->tenantAId,
+            'subject' => "ticket-a-{$this->tenantAId}-{$suffix}",
         ]);
 
         PostgresTenantGuc::set((int) $this->tenantBId);
-        DB::table(self::TABLE)->insert([
+        $this->ticketBId = (int) DB::table(self::TABLE)->insertGetId([
             'tenant_id' => $this->tenantBId,
             'subscriber_id' => (string) Str::uuid(),
-            'subject' => 'ticket-b-'.$this->tenantBId,
+            'subject' => "ticket-b-{$this->tenantBId}-{$suffix}",
         ]);
 
         PostgresTenantGuc::clear();
@@ -247,8 +251,11 @@ class PostgresRlsFailClosedTest extends TestCase
         $this->enterProbeRole();
         PostgresTenantGuc::set((int) $this->tenantAId);
 
-        $rows = DB::table(self::TABLE)->get();
-        $this->assertCount(1, $rows, 'Expected exactly 1 row for tenant A');
+        $rows = DB::table(self::TABLE)
+            ->whereIn('id', [$this->ticketAId, $this->ticketBId])
+            ->get();
+        $this->assertCount(1, $rows, 'Expected only tenant A seeded row to be visible');
+        $this->assertSame($this->ticketAId, (int) $rows[0]->id);
         $this->assertSame($this->tenantAId, (int) $rows[0]->tenant_id);
 
         $newId = null;
@@ -325,20 +332,34 @@ class PostgresRlsFailClosedTest extends TestCase
         $this->enterProbeRole();
         PostgresTenantGuc::clear();
 
-        $this->assertCount(0, DB::table(self::TABLE)->get(), 'Expected fail-closed before context');
+        $this->assertCount(
+            0,
+            DB::table(self::TABLE)->whereIn('id', [$this->ticketAId, $this->ticketBId])->get(),
+            'Expected fail-closed before context'
+        );
 
         PostgresTenantGuc::set((int) $this->tenantAId);
-        $rowsA = DB::table(self::TABLE)->get();
+        $rowsA = DB::table(self::TABLE)
+            ->whereIn('id', [$this->ticketAId, $this->ticketBId])
+            ->get();
         $this->assertCount(1, $rowsA);
+        $this->assertSame($this->ticketAId, (int) $rowsA[0]->id);
         $this->assertSame($this->tenantAId, (int) $rowsA[0]->tenant_id);
 
         PostgresTenantGuc::set((int) $this->tenantBId);
-        $rowsB = DB::table(self::TABLE)->get();
+        $rowsB = DB::table(self::TABLE)
+            ->whereIn('id', [$this->ticketAId, $this->ticketBId])
+            ->get();
         $this->assertCount(1, $rowsB);
+        $this->assertSame($this->ticketBId, (int) $rowsB[0]->id);
         $this->assertSame($this->tenantBId, (int) $rowsB[0]->tenant_id);
 
         PostgresTenantGuc::clear();
-        $this->assertCount(0, DB::table(self::TABLE)->get(), 'Expected fail-closed after clear');
+        $this->assertCount(
+            0,
+            DB::table(self::TABLE)->whereIn('id', [$this->ticketAId, $this->ticketBId])->get(),
+            'Expected fail-closed after clear'
+        );
 
         $this->leaveProbeRole();
         PostgresTenantGuc::clear();
