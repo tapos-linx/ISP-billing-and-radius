@@ -11,12 +11,19 @@ use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Database\Eloquent\Collection;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 class DemoSeederTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        PostgresTenantGuc::clear();
+        parent::tearDown();
+    }
+
     /**
      * The two tenant slugs the DemoSeeder owns.
      *
@@ -44,7 +51,8 @@ class DemoSeederTest extends TestCase
         // Run the seeder the first time
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
 
-        // Count all seeded entities
+        // Count all seeded entities across both demo tenants
+        PostgresTenantGuc::setSuperAdmin(true);
         $tenantCount = Tenant::count();
         $packageCount = Package::count();
         $nasCount = Nas::count();
@@ -57,6 +65,7 @@ class DemoSeederTest extends TestCase
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
 
         // Assert counts are unchanged after re-running
+        PostgresTenantGuc::setSuperAdmin(true);
         $this->assertSame($tenantCount, Tenant::count(), 'Tenant count should be identical after second seeder run.');
         $this->assertSame($packageCount, Package::count(), 'Package count should be identical after second seeder run.');
         $this->assertSame($nasCount, Nas::count(), 'NAS count should be identical after second seeder run.');
@@ -70,6 +79,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_populates_all_required_entities(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
+        PostgresTenantGuc::setSuperAdmin(true);
 
         // 2 Tenants. Scoped to the seeder's own slugs: the shared test database
         // also carries the carrier-hq tenant provisioned by a migration, which
@@ -99,6 +109,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_has_distinct_tenants(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
+        PostgresTenantGuc::setSuperAdmin(true);
 
         $tenants = $this->demoTenants();
 
@@ -112,6 +123,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_has_packages_with_vat_metadata(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
+        PostgresTenantGuc::setSuperAdmin(true);
 
         $packages = Package::all();
 
@@ -121,7 +133,8 @@ class DemoSeederTest extends TestCase
         foreach ($packages as $pkg) {
             // Each package should have NBR 5% VAT metadata
             $this->assertEquals(5.00, $pkg->vat_rate_percent, 'Package should have NBR 5% VAT metadata.');
-            $this->assertStringContainsString('VAT', $pkg->description, 'Package description should include VAT metadata.');
+            $this->assertNotNull($pkg->description, 'Package description should not be null.');
+            $this->assertStringContainsString('VAT', (string) $pkg->description, 'Package description should include VAT metadata.');
         }
     }
 
@@ -129,6 +142,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_has_mock_nas_with_rfc5737_ips(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
+        PostgresTenantGuc::setSuperAdmin(true);
 
         $nas = $this->demoNasDevices();
 
@@ -146,6 +160,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_has_subscribers_with_packages_and_status(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
+        PostgresTenantGuc::setSuperAdmin(true);
 
         $subscribers = $this->demoSubscribers();
 
@@ -162,6 +177,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_has_demo_admin_user_marked_non_production(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
+        PostgresTenantGuc::setSuperAdmin(true);
 
         $user = User::where('email', 'admin.demo@sbnetworks.bd')->first();
 

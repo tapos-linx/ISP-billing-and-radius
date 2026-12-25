@@ -6,6 +6,7 @@ namespace Tests\Feature\Notifications;
 
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Jobs\SendTransactionalNotificationJob;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -92,6 +93,7 @@ class TransactionalNotificationTest extends TestCase
 
         $job->handle();
 
+        PostgresTenantGuc::set(1);
         $updatedLog = DB::table('notification_logs')->where('id', $logId)->first();
         $this->assertNotNull($updatedLog);
         $this->assertSame('sent', $updatedLog->status);

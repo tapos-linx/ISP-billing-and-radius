@@ -19,6 +19,7 @@ use App\Services\Radius\RadiusSyncService;
 use App\Services\Rbac\RbacService;
 use App\Services\Sms\MockSmsDriver;
 use App\Services\Sms\SmsDeliveryService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -196,12 +197,12 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             ->assertJsonPath('status', 'success');
 
         // Verify settled in DB
-        $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->first();
+        $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->firstOrFail();
         $this->assertEquals('paid', $invoice->status);
 
-        $sub = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subId)->first();
+        $sub = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subId)->firstOrFail();
         $this->assertEquals('active', $sub->status);
-        $this->assertTrue($sub->expires_at->isFuture());
+        $this->assertTrue($sub->expires_at !== null && $sub->expires_at->isFuture());
 
         // 3. Test Redis SETNX replay idempotency (fresh nonce, same tran_id)
         $dupResponse = $this->postJson('/api/v1/sslcommerz/ipn', $ipnPayload, $this->webhookReplayHeaders());
@@ -282,7 +283,7 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             ->assertJsonPath('status', 'success');
 
         // Verify settled in DB
-        $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->first();
+        $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->firstOrFail();
         $this->assertEquals('paid', $invoice->status);
 
         // 3. Test duplicate idempotency
@@ -363,6 +364,7 @@ class CommunicationsAndCardPaymentsTest extends TestCase
         $invoice->refresh();
         $this->assertEquals('paid', $invoice->status);
 
+        PostgresTenantGuc::set(1);
         $token->refresh();
         $this->assertEquals(0, $token->retry_count);
     }

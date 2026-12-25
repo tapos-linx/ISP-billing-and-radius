@@ -153,23 +153,25 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             ],
         ]);
 
+        PostgresTenantGuc::set((int) $tenantId);
         DB::table('subscribers')->insert([
-            [
-                'subscriber_id' => $subId,
-                'tenant_id' => $tenantId,
-                'username' => 'w1b_sub_'.Str::lower(Str::random(6)),
-                'status' => 'active',
-                'created_at' => now(),
-            ],
-            [
-                'subscriber_id' => $otherSubId,
-                'tenant_id' => $otherTenantId,
-                'username' => 'w1b_other_'.Str::lower(Str::random(6)),
-                'status' => 'active',
-                'created_at' => now(),
-            ],
+            'subscriber_id' => $subId,
+            'tenant_id' => $tenantId,
+            'username' => 'w1b_sub_'.Str::lower(Str::random(6)),
+            'status' => 'active',
+            'created_at' => now(),
         ]);
 
+        PostgresTenantGuc::set((int) $otherTenantId);
+        DB::table('subscribers')->insert([
+            'subscriber_id' => $otherSubId,
+            'tenant_id' => $otherTenantId,
+            'username' => 'w1b_other_'.Str::lower(Str::random(6)),
+            'status' => 'active',
+            'created_at' => now(),
+        ]);
+
+        PostgresTenantGuc::set((int) $tenantId);
         DB::table('invoices')->insert([
             'invoice_id' => $invId,
             'tenant_id' => $tenantId,
@@ -181,6 +183,7 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             'created_at' => now(),
         ]);
 
+        PostgresTenantGuc::set((int) $tenantId);
         DB::table('hotspot_profiles')->insert([
             'profile_id' => $profileId,
             'tenant_id' => $tenantId,
@@ -194,6 +197,7 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             'created_at' => now(),
         ]);
 
+        PostgresTenantGuc::set((int) $tenantId);
         DB::table('hotspot_vouchers')->insert([
             'voucher_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,

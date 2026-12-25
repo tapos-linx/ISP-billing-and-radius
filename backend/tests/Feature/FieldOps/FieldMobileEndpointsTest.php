@@ -12,6 +12,7 @@ use App\Models\MobileSyncEvent;
 use App\Models\Onu;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -353,6 +354,7 @@ class FieldMobileEndpointsTest extends TestCase
         $this->assertSame(2, $retrySync->json('duplicate_count'));
         $this->assertSame($firstIds, $retrySync->json('event_ids'));
 
+        PostgresTenantGuc::set(1);
         $this->assertSame(
             2,
             MobileSyncEvent::withoutGlobalScopes()
@@ -379,6 +381,7 @@ class FieldMobileEndpointsTest extends TestCase
             ]],
         ], $nocT2)->assertStatus(403);
 
+        PostgresTenantGuc::set(1);
         $preserved = MobileSyncEvent::withoutGlobalScopes()->where('event_id', $firstIds[0])->firstOrFail();
         $this->assertSame(1, (int) $preserved->tenant_id);
         $this->assertSame('splice_photo_upload', $preserved->event_type);

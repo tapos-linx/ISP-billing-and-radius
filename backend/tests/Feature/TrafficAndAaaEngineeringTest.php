@@ -8,6 +8,7 @@ use App\Models\Subscriber;
 use App\Models\TimeOfDayProfile;
 use App\Services\Radius\MultiVendorVsaService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -72,6 +73,7 @@ class TrafficAndAaaEngineeringTest extends TestCase
             ->assertJsonPath('data.is_throttled', true)
             ->assertJsonPath('data.active_rate_limit', '2M/2M');
 
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('fup_quotas', [
             'subscriber_id' => $subId,
             'is_throttled' => true,
@@ -239,6 +241,7 @@ class TrafficAndAaaEngineeringTest extends TestCase
             ->assertJsonPath('status', 'success');
         $this->assertGreaterThan(0, $breakdownResp->json('data.total_bytes'));
 
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('netflow_records', [
             'subscriber_id' => $subId,
             'category' => 'youtube',

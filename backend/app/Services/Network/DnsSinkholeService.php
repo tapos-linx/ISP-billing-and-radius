@@ -6,6 +6,7 @@ namespace App\Services\Network;
 
 use App\Models\DnsSinkholeHit;
 use App\Models\DnsSinkholeRule;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
@@ -42,6 +43,20 @@ class DnsSinkholeService
      * @return array<string, mixed>
      */
     public function evaluateDnsQuery(int $tenantId, string $queriedDomain, string $clientIp): array
+    {
+        PostgresTenantGuc::set($tenantId);
+
+        try {
+            return $this->evaluateDnsQueryScoped($tenantId, $queriedDomain, $clientIp);
+        } finally {
+            PostgresTenantGuc::clear();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function evaluateDnsQueryScoped(int $tenantId, string $queriedDomain, string $clientIp): array
     {
         $domain = strtolower(trim($queriedDomain));
 

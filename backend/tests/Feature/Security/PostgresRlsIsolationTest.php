@@ -173,23 +173,24 @@ class PostgresRlsIsolationTest extends TestCase
 
     private function seedTickets(): void
     {
+        $this->setTenantContext((int) $this->tenantAId);
         DB::table('tickets')->insert([
-            [
-                'tenant_id' => $this->tenantAId,
-                'subscriber_id' => (string) Str::uuid(),
-                'category' => 'general',
-                'priority' => 'medium',
-                'status' => 'open',
-                'subject' => 'ticket-a-'.$this->tenantAId,
-            ],
-            [
-                'tenant_id' => $this->tenantBId,
-                'subscriber_id' => (string) Str::uuid(),
-                'category' => 'general',
-                'priority' => 'medium',
-                'status' => 'open',
-                'subject' => 'ticket-b-'.$this->tenantBId,
-            ],
+            'tenant_id' => $this->tenantAId,
+            'subscriber_id' => (string) Str::uuid(),
+            'category' => 'general',
+            'priority' => 'medium',
+            'status' => 'open',
+            'subject' => 'ticket-a-'.$this->tenantAId,
+        ]);
+
+        $this->setTenantContext((int) $this->tenantBId);
+        DB::table('tickets')->insert([
+            'tenant_id' => $this->tenantBId,
+            'subscriber_id' => (string) Str::uuid(),
+            'category' => 'general',
+            'priority' => 'medium',
+            'status' => 'open',
+            'subject' => 'ticket-b-'.$this->tenantBId,
         ]);
     }
 
@@ -198,46 +199,51 @@ class PostgresRlsIsolationTest extends TestCase
         $oltAId = (string) Str::uuid();
         $oltBId = (string) Str::uuid();
 
+        $this->setTenantContext((int) $this->tenantAId);
         DB::table('olts')->insert([
-            [
-                'olt_id' => $oltAId,
-                'tenant_id' => $this->tenantAId,
-                'name' => 'RLS OLT A '.$this->tenantAId,
-                'vendor' => 'huawei',
-                'ip_address' => '10.200.1.1',
-                'status' => 'online',
-            ],
-            [
-                'olt_id' => $oltBId,
-                'tenant_id' => $this->tenantBId,
-                'name' => 'RLS OLT B '.$this->tenantBId,
-                'vendor' => 'huawei',
-                'ip_address' => '10.200.2.1',
-                'status' => 'online',
-            ],
+            'olt_id' => $oltAId,
+            'tenant_id' => $this->tenantAId,
+            'name' => 'RLS OLT A '.$this->tenantAId,
+            'vendor' => 'huawei',
+            'ip_address' => '10.200.1.1',
+            'status' => 'online',
         ]);
 
+        $this->setTenantContext((int) $this->tenantBId);
+        DB::table('olts')->insert([
+            'olt_id' => $oltBId,
+            'tenant_id' => $this->tenantBId,
+            'name' => 'RLS OLT B '.$this->tenantBId,
+            'vendor' => 'huawei',
+            'ip_address' => '10.200.2.1',
+            'status' => 'online',
+        ]);
+
+        $onuAId = (string) Str::uuid();
+        $onuBId = (string) Str::uuid();
+
+        $this->setTenantContext((int) $this->tenantAId);
         DB::table('onus')->insert([
-            [
-                'onu_id' => (string) Str::uuid(),
-                'tenant_id' => $this->tenantAId,
-                'olt_id' => $oltAId,
-                'pon_port' => '1',
-                'onu_index' => 1,
-                'vlan_id' => 100,
-                'serial_number' => 'RLS-SN-A-'.$this->tenantAId,
-                'status' => 'online',
-            ],
-            [
-                'onu_id' => (string) Str::uuid(),
-                'tenant_id' => $this->tenantBId,
-                'olt_id' => $oltBId,
-                'pon_port' => '1',
-                'onu_index' => 2,
-                'vlan_id' => 200,
-                'serial_number' => 'RLS-SN-B-'.$this->tenantBId,
-                'status' => 'online',
-            ],
+            'onu_id' => $onuAId,
+            'tenant_id' => $this->tenantAId,
+            'olt_id' => $oltAId,
+            'pon_port' => '1',
+            'onu_index' => 1,
+            'vlan_id' => 100,
+            'serial_number' => 'RLS-SN-A-'.$this->tenantAId,
+            'status' => 'online',
+        ]);
+
+        $this->setTenantContext((int) $this->tenantBId);
+        DB::table('onus')->insert([
+            'onu_id' => $onuBId,
+            'tenant_id' => $this->tenantBId,
+            'olt_id' => $oltBId,
+            'pon_port' => '1',
+            'onu_index' => 2,
+            'vlan_id' => 200,
+            'serial_number' => 'RLS-SN-B-'.$this->tenantBId,
+            'status' => 'online',
         ]);
     }
 
@@ -249,6 +255,7 @@ class PostgresRlsIsolationTest extends TestCase
 
     private function insertCitusRow(string $table, int $tenantId): void
     {
+        $this->setTenantContext($tenantId);
         $data = ['tenant_id' => $tenantId];
 
         switch ($table) {
@@ -384,7 +391,12 @@ class PostgresRlsIsolationTest extends TestCase
 
         $this->clearTenantContext();
         $allRows = $this->executeQueryAsCurrentRole('tickets');
-        $this->assertGreaterThanOrEqual(2, count($allRows), 'Expected at least both test tenant rows when context is cleared');
+        if ($this->isCurrentUserSuperOrBypassRls()) {
+            $this->assertGreaterThanOrEqual(2, count($allRows), 'Expected at least both test tenant rows when context is cleared');
+        } else {
+            // Non-superuser with cleared context must see 0 rows (fail-closed).
+            $this->assertCount(0, $allRows, 'Expected 0 rows when tenant context is cleared (fail-closed)');
+        }
 
         $this->setTenantContext((int) $this->tenantAId);
         $nonSuperuserRows = $this->executeQueryWithRlsEnforced('tickets');

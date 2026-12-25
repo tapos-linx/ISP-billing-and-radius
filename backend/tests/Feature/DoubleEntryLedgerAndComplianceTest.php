@@ -12,6 +12,7 @@ use App\Models\Tenant;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Compliance\ComplianceReportingService;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -194,7 +195,6 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
     {
         $report = $this->ledgerService->reconcileLedger();
 
-        $this->assertIsArray($report);
         $this->assertTrue($report['is_balanced']);
         $this->assertEquals(0, $report['imbalanced_count']);
         $this->assertEquals($report['total_debit_bdt'], $report['total_credit_bdt']);
@@ -308,11 +308,10 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
         // Trial balance for tenant 1 only
+        PostgresTenantGuc::set(1);
         $tb1 = $this->ledgerService->getTrialBalance(1);
+        PostgresTenantGuc::set(2);
         $tb2 = $this->ledgerService->getTrialBalance(2);
-
-        $this->assertIsArray($tb1);
-        $this->assertIsArray($tb2);
 
         // Tenant 1 should have revenue entries, tenant 2 should have different amounts
         $tenant1Revenue = collect($tb1)->first(fn ($e) => $e['code'] === '4000');
@@ -384,7 +383,9 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->assertTrue($report['is_balanced']);
 
         // Per-tenant trial balances are separate
+        PostgresTenantGuc::set(1);
         $tb1 = $this->ledgerService->getTrialBalance(1);
+        PostgresTenantGuc::set(2);
         $tb2 = $this->ledgerService->getTrialBalance(2);
 
         $this->assertNotEmpty($tb1);
@@ -491,7 +492,9 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $inv2 = $this->createInvoice((string) Str::uuid(), (string) Str::uuid(), $t2, 525.00);
         $this->ledgerService->recordInvoiceIssuance($inv2);
 
+        PostgresTenantGuc::set($t1);
         $arAgingTenant1 = $this->ledgerService->getArAging($t1);
+        PostgresTenantGuc::set($t2);
         $arAgingTenant2 = $this->ledgerService->getArAging($t2);
 
         $this->assertArrayHasKey('current', $arAgingTenant1);
@@ -555,6 +558,7 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->assertTrue($report1['is_balanced']);
 
         // Verify tenant 1 entries only belong to tenant 1
+        PostgresTenantGuc::set($t1);
         $tenant1Entries = LedgerEntry::where('tenant_id', $t1)->get();
         $this->assertNotEmpty($tenant1Entries);
         foreach ($tenant1Entries as $entry) {
@@ -562,6 +566,7 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         }
 
         // Verify tenant 2 entries only belong to tenant 2
+        PostgresTenantGuc::set($t2);
         $tenant2Entries = LedgerEntry::where('tenant_id', $t2)->get();
         $this->assertNotEmpty($tenant2Entries);
         foreach ($tenant2Entries as $entry) {

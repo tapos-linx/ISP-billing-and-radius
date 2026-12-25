@@ -9,6 +9,7 @@ use App\Models\HotspotVoucher;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -38,12 +39,12 @@ class VoucherResourceTest extends TestCase
         parent::tearDown();
     }
 
-    private function acting($user): void
+    private function acting(User $user): void
     {
         Auth::setUser($user);
     }
 
-    private function superAdmin()
+    private function superAdmin(): User
     {
         return User::firstOrCreate(
             ['email' => 'superadmin.p1.01@example.isp'],
@@ -58,7 +59,7 @@ class VoucherResourceTest extends TestCase
         );
     }
 
-    private function tenantAdmin()
+    private function tenantAdmin(): User
     {
         return User::firstOrCreate(
             ['email' => 'tenantadmin.p1.01@example.isp'],
@@ -72,7 +73,7 @@ class VoucherResourceTest extends TestCase
         );
     }
 
-    private function reseller()
+    private function reseller(): User
     {
         return User::firstOrCreate(
             ['email' => 'reseller.p1.01@example.isp'],
@@ -96,6 +97,7 @@ class VoucherResourceTest extends TestCase
             ['slug' => 'test-tenant-voucher-resource'],
             ['name' => 'Test Tenant Voucher Resource', 'type' => 'residential', 'status' => 'active']
         );
+        PostgresTenantGuc::set((int) $tenant->id);
         $profile = DB::table('hotspot_profiles')->insert([
             'profile_id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,
@@ -198,7 +200,7 @@ class VoucherResourceTest extends TestCase
         $this->acting($tenantAdmin);
         $tenantVouchers = HotspotVoucher::where('tenant_id', $tenant2->id)->get();
         $this->assertEquals(1, $tenantVouchers->count(), 'TenantAdmin should only see vouchers for their tenant');
-        $this->assertEquals('WIFI-Demo1', $tenantVouchers->first()->code, 'TenantAdmin should see only the demo voucher');
+        $this->assertEquals('WIFI-Demo1', $tenantVouchers->firstOrFail()->code, 'TenantAdmin should see only the demo voucher');
     }
 
     public function test_unauthorized_access_blocked(): void
@@ -210,6 +212,7 @@ class VoucherResourceTest extends TestCase
             ['slug' => 'test-tenant-voucher-unauth'],
             ['name' => 'Test Tenant Voucher Unauth', 'type' => 'residential', 'status' => 'active']
         );
+        PostgresTenantGuc::set((int) $tenant->id);
         $profile = DB::table('hotspot_profiles')->insert([
             'profile_id' => (string) Str::uuid(),
             'tenant_id' => $tenant->id,

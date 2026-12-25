@@ -55,10 +55,10 @@ class TenantContext
      */
     private function syncCurrentTenantId(): void
     {
-        $tenantId = $this->tenantId;
-
-        if ($tenantId !== null && $tenantId > 0) {
-            PostgresTenantGuc::set($tenantId);
+        if ($this->isSuperAdmin && $this->tenantId === null) {
+            PostgresTenantGuc::setSuperAdmin(true);
+        } elseif ($this->tenantId !== null && $this->tenantId > 0) {
+            PostgresTenantGuc::set($this->tenantId);
         } else {
             // Fail closed when tenant context is null or non-positive.
             PostgresTenantGuc::clear();
@@ -68,6 +68,7 @@ class TenantContext
     public function setSuperAdmin(bool $isSuperAdmin): void
     {
         $this->isSuperAdmin = $isSuperAdmin;
+        $this->syncCurrentTenantId();
     }
 
     public function isSuperAdmin(): bool

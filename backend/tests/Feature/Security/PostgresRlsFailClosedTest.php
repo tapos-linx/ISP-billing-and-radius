@@ -23,6 +23,8 @@ class PostgresRlsFailClosedTest extends TestCase
 
     private ?int $tenantBId = null;
 
+    private bool $roleCreated = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -48,38 +50,46 @@ class PostgresRlsFailClosedTest extends TestCase
         $this->tenantAId = 1;
         $this->tenantBId = 2;
 
-        DB::statement("
-            DO \$\$
-            BEGIN
-                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '".self::ROLE."') THEN
-                    CREATE ROLE ".self::ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT;
-                END IF;
-            END
-            $$;
-        ');
+        $canCreateRole = (bool) (DB::selectOne('SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user')->rolcreaterole ?? false);
+        if ($canCreateRole) {
+            try {
+                DB::statement('CREATE ROLE '.self::ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
+            } catch (\Throwable $e) {
+                // Role may already exist.
+            }
+            try {
+                DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::ROLE);
+                DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::ROLE);
+                $this->roleCreated = true;
+            } catch (\Throwable $e) {
+                $this->roleCreated = false;
+            }
+        } else {
+            $this->roleCreated = false;
+        }
 
-        DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::ROLE);
-        DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::ROLE);
-
-        // Seed one row per tenant as the table owner (superuser bypasses RLS).
+        // Seed one row per tenant, setting tenant context for fail-closed RLS.
+        PostgresTenantGuc::set((int) $this->tenantAId);
         DB::table(self::TABLE)->insert([
-            [
-                'tenant_id' => $this->tenantAId,
-                'subscriber_id' => (string) Str::uuid(),
-                'subject' => 'ticket-a-'.$this->tenantAId,
-            ],
-            [
-                'tenant_id' => $this->tenantBId,
-                'subscriber_id' => (string) Str::uuid(),
-                'subject' => 'ticket-b-'.$this->tenantBId,
-            ],
+            'tenant_id' => $this->tenantAId,
+            'subscriber_id' => (string) Str::uuid(),
+            'subject' => 'ticket-a-'.$this->tenantAId,
         ]);
+
+        PostgresTenantGuc::set((int) $this->tenantBId);
+        DB::table(self::TABLE)->insert([
+            'tenant_id' => $this->tenantBId,
+            'subscriber_id' => (string) Str::uuid(),
+            'subject' => 'ticket-b-'.$this->tenantBId,
+        ]);
+
+        PostgresTenantGuc::clear();
     }
 
     protected function tearDown(): void
     {
         try {
-            DB::statement('SET LOCAL ROLE NONE');
+            $this->leaveProbeRole();
         } catch (\Throwable $e) {
             // ignore
         }
@@ -93,10 +103,12 @@ class PostgresRlsFailClosedTest extends TestCase
         } catch (\Throwable $e) {
             // ignore
         }
-        try {
-            DB::statement('DROP ROLE IF EXISTS '.self::ROLE);
-        } catch (\Throwable $e) {
-            // ignore
+        if ($this->roleCreated) {
+            try {
+                DB::statement('DROP ROLE IF EXISTS '.self::ROLE);
+            } catch (\Throwable $e) {
+                // ignore
+            }
         }
         parent::tearDown();
     }
@@ -112,6 +124,20 @@ class PostgresRlsFailClosedTest extends TestCase
             return $row !== null;
         } catch (\Throwable $e) {
             return false;
+        }
+    }
+
+    private function enterProbeRole(): void
+    {
+        if ($this->roleCreated) {
+            DB::statement('SET LOCAL ROLE '.self::ROLE);
+        }
+    }
+
+    private function leaveProbeRole(): void
+    {
+        if ($this->roleCreated) {
+            DB::statement('SET LOCAL ROLE NONE');
         }
     }
 
@@ -135,6 +161,13 @@ class PostgresRlsFailClosedTest extends TestCase
 
         foreach ($rows as $row) {
             $table = (string) $row->table_name;
+
+            // `users` is a pre-auth identity table (SuperAdmin rows carry
+            // tenant_id IS NULL and login reads occur before tenant context).
+            // It is intentionally excluded from fail-closed tenant RLS.
+            if ($table === 'users') {
+                continue;
+            }
 
             if ($this->isCitusTracked($table)) {
                 continue;
@@ -171,7 +204,7 @@ class PostgresRlsFailClosedTest extends TestCase
     public function no_tenant_context_is_fail_closed(): void
     {
         // Cleared context.
-        DB::statement('SET LOCAL ROLE '.self::ROLE);
+        $this->enterProbeRole();
         PostgresTenantGuc::clear();
 
         $rows = DB::table(self::TABLE)->get();
@@ -195,7 +228,7 @@ class PostgresRlsFailClosedTest extends TestCase
         $this->assertStringContainsString('42501', (string) ($insertError instanceof \Throwable ? $insertError->getMessage() : ''));
 
         // Empty context.
-        DB::statement('SET LOCAL app.current_tenant_id = \'\'');
+        DB::statement("SET LOCAL app.current_tenant_id = ''");
         $rows = DB::table(self::TABLE)->get();
         $this->assertCount(0, $rows, 'Expected 0 rows when tenant context is empty');
 
@@ -204,14 +237,14 @@ class PostgresRlsFailClosedTest extends TestCase
         $rows = DB::table(self::TABLE)->get();
         $this->assertCount(0, $rows, 'Expected 0 rows when tenant context is unset');
 
-        DB::statement('SET LOCAL ROLE NONE');
+        $this->leaveProbeRole();
         PostgresTenantGuc::clear();
     }
 
     #[Test]
     public function correct_tenant_context_allows_own_rows_and_writes(): void
     {
-        DB::statement('SET LOCAL ROLE '.self::ROLE);
+        $this->enterProbeRole();
         PostgresTenantGuc::set((int) $this->tenantAId);
 
         $rows = DB::table(self::TABLE)->get();
@@ -236,14 +269,14 @@ class PostgresRlsFailClosedTest extends TestCase
             ->delete();
         $this->assertSame(1, $deleted);
 
-        DB::statement('SET LOCAL ROLE NONE');
+        $this->leaveProbeRole();
         PostgresTenantGuc::clear();
     }
 
     #[Test]
     public function wrong_tenant_context_blocks_cross_tenant_access(): void
     {
-        DB::statement('SET LOCAL ROLE '.self::ROLE);
+        $this->enterProbeRole();
         PostgresTenantGuc::set((int) $this->tenantAId);
 
         // Sees 0 rows of the other tenant.
@@ -282,14 +315,14 @@ class PostgresRlsFailClosedTest extends TestCase
             ->delete();
         $this->assertSame(0, $deleted);
 
-        DB::statement('SET LOCAL ROLE NONE');
+        $this->leaveProbeRole();
         PostgresTenantGuc::clear();
     }
 
     #[Test]
     public function sequential_tenant_switching_and_clear_returns_fail_closed(): void
     {
-        DB::statement('SET LOCAL ROLE '.self::ROLE);
+        $this->enterProbeRole();
         PostgresTenantGuc::clear();
 
         $this->assertCount(0, DB::table(self::TABLE)->get(), 'Expected fail-closed before context');
@@ -307,7 +340,7 @@ class PostgresRlsFailClosedTest extends TestCase
         PostgresTenantGuc::clear();
         $this->assertCount(0, DB::table(self::TABLE)->get(), 'Expected fail-closed after clear');
 
-        DB::statement('SET LOCAL ROLE NONE');
+        $this->leaveProbeRole();
         PostgresTenantGuc::clear();
     }
 
@@ -332,5 +365,29 @@ class PostgresRlsFailClosedTest extends TestCase
         } finally {
             DB::rollBack();
         }
+    }
+
+    #[Test]
+    public function super_admin_guc_grants_global_read_and_clear_restores_fail_closed(): void
+    {
+        $this->enterProbeRole();
+
+        // Unset context = fail-closed (0 rows).
+        PostgresTenantGuc::clear();
+        $rows = DB::table(self::TABLE)->get();
+        $this->assertCount(0, $rows, 'Expected 0 rows when tenant context is unset');
+
+        // Super admin = global read (sees all seeded rows).
+        PostgresTenantGuc::setSuperAdmin(true);
+        $rows = DB::table(self::TABLE)->get();
+        $this->assertGreaterThan(0, $rows->count(), 'Expected global read under super admin');
+
+        // clear() = back to fail-closed (0 rows).
+        PostgresTenantGuc::clear();
+        $rows = DB::table(self::TABLE)->get();
+        $this->assertCount(0, $rows, 'Expected 0 rows after clear');
+
+        $this->leaveProbeRole();
+        PostgresTenantGuc::clear();
     }
 }

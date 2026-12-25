@@ -17,17 +17,21 @@ return new class extends Migration
         }
 
         foreach ($this->nonCitusTenantTables() as $table) {
+            // Pre-auth identity table: `users` holds SuperAdmin rows with
+            // tenant_id IS NULL and must be readable before login/tenant
+            // context exists. It is intentionally excluded from fail-closed RLS.
+            if ($table === 'users') {
+                continue;
+            }
             $quoted = '"'.str_replace('"', '""', $table).'"';
 
             DB::statement("ALTER TABLE {$quoted} ENABLE ROW LEVEL SECURITY");
             DB::statement("ALTER TABLE {$quoted} FORCE ROW LEVEL SECURITY");
             DB::statement("DROP POLICY IF EXISTS tenant_rls ON {$quoted}");
             DB::statement("CREATE POLICY tenant_rls ON {$quoted} FOR ALL USING (
-                NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL
-                AND tenant_id::bigint = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint
+                current_setting('app.is_super_admin', true) = 'true' OR (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::bigint = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint)
             ) WITH CHECK (
-                NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL
-                AND tenant_id::bigint = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint
+                current_setting('app.is_super_admin', true) = 'true' OR (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::bigint = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint)
             )");
         }
     }

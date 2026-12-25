@@ -9,6 +9,7 @@ use App\Models\FinancialAnomaly;
 use App\Models\FinancialAnomalyRule;
 use App\Models\RevenueLeakageTracker;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -275,6 +276,7 @@ class FinancialAnomalyFeatureTest extends TestCase
             ->assertJsonPath('data.detected_at', fn ($val) => is_string($val))
             ->assertJsonPath('error', null);
 
+        PostgresTenantGuc::set(1);
         $storedRule = FinancialAnomalyRule::withoutGlobalScopes()->where('rule_id', $ruleId)->first();
         $this->assertNotNull($storedRule);
         $this->assertIsArray($storedRule->detection_config);
@@ -317,6 +319,7 @@ class FinancialAnomalyFeatureTest extends TestCase
         ], $headersTenant2)->assertStatus(404);
 
         // Tenant 1 anomaly remains open and untouched.
+        PostgresTenantGuc::set(1);
         $stored = FinancialAnomaly::withoutGlobalScopes()->where('anomaly_id', $anomalyId)->first();
         $this->assertNotNull($stored);
         $this->assertSame(1, $stored->tenant_id);
@@ -343,6 +346,7 @@ class FinancialAnomalyFeatureTest extends TestCase
         $listedT1Ids = array_map(static fn ($row) => is_array($row) ? ($row['anomaly_id'] ?? null) : null, $listedT1);
         $this->assertContains($anomalyId, $listedT1Ids);
 
+        PostgresTenantGuc::set(1);
         $this->assertSame(1, FinancialAnomaly::withoutGlobalScopes()
             ->where('tenant_id', 1)
             ->where('anomaly_id', $anomalyId)

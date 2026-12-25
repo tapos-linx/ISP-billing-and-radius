@@ -10,6 +10,7 @@ use App\Models\MobileSyncEvent;
 use App\Models\Onu;
 use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -146,15 +147,26 @@ class MobileFieldOpsService
                     continue;
                 }
 
-                MobileSyncEvent::withoutGlobalScopes()->create([
-                    'event_id' => $eventId,
-                    'tenant_id' => $tenantId,
-                    'technician_id' => $resolvedTechId,
-                    'device_uuid' => $deviceUuid,
-                    'event_type' => $eventType,
-                    'event_data' => $eventData,
-                    'synced_at' => Carbon::now(),
-                ]);
+                try {
+                    MobileSyncEvent::create([
+                        'event_id' => $eventId,
+                        'tenant_id' => $tenantId,
+                        'technician_id' => $resolvedTechId,
+                        'device_uuid' => $deviceUuid,
+                        'event_type' => $eventType,
+                        'event_data' => $eventData,
+                        'synced_at' => Carbon::now(),
+                    ]);
+                } catch (QueryException $e) {
+                    // Under fail-closed RLS, a colliding explicit event_id owned by
+                    // another tenant is invisible to the pre-check SELECT and fails on
+                    // the primary-key constraint instead. Map it to 403 fail-closed.
+                    if ((string) $e->getCode() === '23505') {
+                        throw new HttpException(403, 'Offline sync event conflicts with another tenant or technician.', $e);
+                    }
+
+                    throw $e;
+                }
 
                 $syncedCount++;
                 $eventIds[] = $eventId;

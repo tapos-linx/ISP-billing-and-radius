@@ -9,6 +9,7 @@ use App\Models\SaasSubscription;
 use App\Models\SaasUsageRecord;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -272,6 +273,7 @@ class SaasSubscriptionFeatureTest extends TestCase
             ->assertJsonPath('data.cancel_reason', 'Customer relocated')
             ->assertJsonPath('data.cancelled_at', fn ($val) => is_string($val));
 
+        PostgresTenantGuc::set(1);
         $stored = SaasSubscription::withoutGlobalScopes()->where('subscription_id', $subscriptionId)->first();
         $this->assertNotNull($stored);
         $this->assertSame('cancelled', $stored->status);
@@ -306,6 +308,7 @@ class SaasSubscriptionFeatureTest extends TestCase
             ->assertStatus(404);
 
         // Tenant 1 state is untouched.
+        PostgresTenantGuc::set(1);
         $stored = SaasSubscription::withoutGlobalScopes()->where('subscription_id', $subscriptionId)->first();
         $this->assertNotNull($stored);
         $this->assertSame('active', $stored->status);

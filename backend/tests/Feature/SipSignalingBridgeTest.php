@@ -9,6 +9,7 @@ use App\Models\DialPlanRate;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Models\VoipCdr;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Redis;
@@ -112,6 +113,7 @@ class SipSignalingBridgeTest extends TestCase
         $this->assertNull(Redis::get($reserveKey));
 
         // 5. Verify CDR Stored in DB
+        PostgresTenantGuc::set(1);
         $cdr = VoipCdr::withoutGlobalScopes()->where('call_id', $callId)->first();
         $this->assertNotNull($cdr);
         $this->assertEquals(1.80, (float) $cdr->cost_bdt);

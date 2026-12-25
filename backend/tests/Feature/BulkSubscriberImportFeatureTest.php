@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\ImportBatch;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -90,6 +91,7 @@ class BulkSubscriberImportFeatureTest extends TestCase
             ->assertJsonPath('data.total_rows', 1);
 
         // Batch row created for tenant 1 and fetchable by its batch_id.
+        PostgresTenantGuc::set(1);
         $batch = ImportBatch::withoutGlobalScopes()->where('tenant_id', 1)->first();
         $this->assertNotNull($batch);
         $this->assertSame('pending', $batch->status);

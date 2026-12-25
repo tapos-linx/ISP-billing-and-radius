@@ -11,6 +11,8 @@ use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -25,6 +27,20 @@ use Illuminate\Support\Str;
 class DemoSeeder extends Seeder
 {
     public function run(): void
+    {
+        $ctx = app(TenantContext::class);
+        $ctx->setSuperAdmin(true);
+        PostgresTenantGuc::setSuperAdmin(true);
+
+        try {
+            $this->seedDemoData();
+        } finally {
+            $ctx->reset();
+            PostgresTenantGuc::clear();
+        }
+    }
+
+    private function seedDemoData(): void
     {
         // --- 2 sample Tenants with distinct slugs/branding ---
         $tenant1 = Tenant::firstOrCreate(
@@ -44,6 +60,8 @@ class DemoSeeder extends Seeder
                 'status' => 'active',
             ]
         );
+
+        PostgresTenantGuc::setSuperAdmin(true);
 
         // --- 3 Packages with NBR 5% VAT metadata ---
         Package::firstOrCreate(
@@ -125,10 +143,12 @@ class DemoSeeder extends Seeder
             ]
         );
 
+        PostgresTenantGuc::setSuperAdmin(true);
+
         // --- 10 Subscribers + active Subscriptions + sample Invoices/Payments ---
         // 5 subscribers for SB Networks (Home 20M + Pro 50M)
-        $homePackage = Package::where('name', 'Home 20M')->first();
-        $proPackage = Package::where('name', 'Pro 50M')->first();
+        $homePackage = Package::withoutGlobalScopes()->where('name', 'Home 20M')->firstOrFail();
+        $proPackage = Package::withoutGlobalScopes()->where('name', 'Pro 50M')->firstOrFail();
 
         // Subscriber 1: Home 20M
         $sub1 = Subscriber::firstOrCreate(
@@ -205,8 +225,10 @@ class DemoSeeder extends Seeder
             ]
         );
 
+        PostgresTenantGuc::setSuperAdmin(true);
+
         // 5 subscribers for Demo ISP (Corporate 100M)
-        $corpPackage = Package::where('name', 'Corporate 100M')->first();
+        $corpPackage = Package::withoutGlobalScopes()->where('name', 'Corporate 100M')->firstOrFail();
 
         // Subscriber 6: Corporate 100M
         $sub6 = Subscriber::firstOrCreate(
@@ -307,7 +329,7 @@ class DemoSeeder extends Seeder
 
             // Create payment for the invoice
             $payment = Payment::firstOrCreate(
-                ['invoice_id' => $invoice->invoice_id, 'subscriber_id' => $sub->subscriber_id, 'invoice_id' => $invoice->invoice_id],
+                ['invoice_id' => $invoice->invoice_id, 'subscriber_id' => $sub->subscriber_id],
                 [
                     'amount_bdt' => 1500.00,
                     'gateway' => 'bank_transfer',

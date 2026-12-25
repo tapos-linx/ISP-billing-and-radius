@@ -8,6 +8,7 @@ use App\Models\FraudCase;
 use App\Models\FraudRiskScore;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -67,6 +68,7 @@ class FraudDetectionFeatureTest extends TestCase
         $ruleId = (string) Str::uuid();
         $now = now();
 
+        PostgresTenantGuc::set($tenantId);
         DB::table('fraud_rules')->insert([
             'rule_id' => $ruleId,
             'tenant_id' => $tenantId,
@@ -193,6 +195,7 @@ class FraudDetectionFeatureTest extends TestCase
             ->assertJsonPath('data.component_scores', fn ($val) => is_array($val) && count($val) === 2)
             ->assertJsonPath('error', null);
 
+        PostgresTenantGuc::set(1);
         $storedScore = FraudRiskScore::withoutGlobalScopes()
             ->where('tenant_id', 1)
             ->where('subscriber_id', $this->subscriber1)
@@ -261,6 +264,7 @@ class FraudDetectionFeatureTest extends TestCase
             ->assertJsonPath('data.window_end', fn ($val) => is_string($val))
             ->assertJsonPath('error', null);
 
+        PostgresTenantGuc::set(1);
         $stored = FraudCase::withoutGlobalScopes()->where('case_id', $caseId)->first();
         $this->assertNotNull($stored);
         $this->assertSame('resolved', $stored->status);
@@ -289,6 +293,7 @@ class FraudDetectionFeatureTest extends TestCase
         ], $headersTenant2)->assertStatus(404);
 
         // Tenant 1 case remains open and untouched.
+        PostgresTenantGuc::set(1);
         $stored = FraudCase::withoutGlobalScopes()->where('case_id', $caseId)->first();
         $this->assertNotNull($stored);
         $this->assertSame(1, $stored->tenant_id);

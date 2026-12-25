@@ -13,6 +13,7 @@ use App\Models\Subzone;
 use App\Models\Tenant;
 use App\Models\Zone;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
@@ -88,6 +89,7 @@ class GeographicHierarchyTest extends TestCase
         $this->assertSame('CTG_SOUTH', $response->json('data.code'));
         $this->assertSame(1, $response->json('data.tenant_id'));
 
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('zones', [
             'zone_id' => $response->json('data.zone_id'),
             'tenant_id' => 1,
@@ -130,6 +132,7 @@ class GeographicHierarchyTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertSame('Rajshahi North Zone', $response->json('data.name'));
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('zones', [
             'zone_id' => $zone->zone_id,
             'name' => 'Rajshahi North Zone',
@@ -437,6 +440,7 @@ class GeographicHierarchyTest extends TestCase
         $this->assertSame('Customer Relocation', $response->json('data.reason_label'));
         $this->assertSame('pending', $response->json('data.status'));
         $this->assertTrue($response->json('data.meta.is_pending'));
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('subscriber_move_history', [
             'subscriber_id' => $subscriber->subscriber_id,
             'reason' => 'relocation',
@@ -506,6 +510,7 @@ class GeographicHierarchyTest extends TestCase
         $resp->assertStatus(200);
         $this->assertSame('relocated', $resp->json('status'));
         $this->assertSame($toBox->box_id, $resp->json('subscriber.box_id'));
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('subscriber_move_history', [
             'move_id' => $move->move_id,
             'status' => 'completed',

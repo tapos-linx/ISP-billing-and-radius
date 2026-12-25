@@ -47,6 +47,7 @@ final class PostgresTenantGuc
                 $conn->statement("SET LOCAL citus.propagate_set_commands = 'local'");
             }
             $conn->statement("SET LOCAL app.current_tenant_id = '{$tenantId}'");
+            $conn->statement("SET LOCAL app.is_super_admin = 'false'");
 
             return;
         }
@@ -56,6 +57,7 @@ final class PostgresTenantGuc
             $conn->statement("SET citus.propagate_set_commands = 'local'");
         }
         $conn->statement("SET app.current_tenant_id = '{$tenantId}'");
+        $conn->statement("SET app.is_super_admin = 'false'");
     }
 
     /**
@@ -75,14 +77,54 @@ final class PostgresTenantGuc
                 $conn->statement("SET LOCAL citus.propagate_set_commands = 'local'");
             }
             $conn->statement("SET LOCAL app.current_tenant_id = ''");
+            $conn->statement("SET LOCAL app.is_super_admin = 'false'");
 
             return;
         }
 
         $conn->statement('RESET app.current_tenant_id');
         if ($hasCitus) {
+            $conn->statement("SET citus.propagate_set_commands = 'local'");
+        }
+        $conn->statement("SET app.is_super_admin = 'false'");
+        if ($hasCitus) {
             $conn->statement('RESET citus.propagate_set_commands');
         }
+    }
+
+    /**
+     * Set `app.is_super_admin` flag. When enabled, also clears
+     * `app.current_tenant_id` so RLS bypasses tenant scoping.
+     */
+    public static function setSuperAdmin(bool $enabled, ?Connection $connection = null): void
+    {
+        $conn = $connection ?? DB::connection();
+        if ($conn->getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        $hasCitus = self::supportsCitusPropagation($conn);
+        $flag = $enabled ? 'true' : 'false';
+
+        if ($conn->transactionLevel() > 0) {
+            if ($hasCitus) {
+                $conn->statement("SET LOCAL citus.propagate_set_commands = 'local'");
+            }
+            if ($enabled) {
+                $conn->statement("SET LOCAL app.current_tenant_id = ''");
+            }
+            $conn->statement("SET LOCAL app.is_super_admin = '{$flag}'");
+
+            return;
+        }
+
+        if ($hasCitus) {
+            $conn->statement("SET citus.propagate_set_commands = 'local'");
+        }
+        if ($enabled) {
+            $conn->statement("SET app.current_tenant_id = ''");
+        }
+        $conn->statement("SET app.is_super_admin = '{$flag}'");
     }
 
     /**

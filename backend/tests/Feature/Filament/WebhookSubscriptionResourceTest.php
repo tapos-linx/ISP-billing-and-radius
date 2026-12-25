@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WebhookSubscription;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,6 +31,12 @@ class WebhookSubscriptionResourceTest extends TestCase
     use DatabaseTransactions;
 
     private TenantContext $tenantContext;
+
+    private Tenant $tenant;
+
+    private User $superAdmin;
+
+    private WebhookSubscription $subscription;
 
     protected function setUp(): void
     {
@@ -66,7 +73,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function superadmin_can_view_webhook_subscriptions()
+    public function superadmin_can_view_webhook_subscriptions(): void
     {
         // WebhookSubscriptionPolicy::viewAny() resolves webhook_subscriptions.view,
         // which only the SuperAdmin wildcard grants.
@@ -78,7 +85,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function superadmin_can_create_webhook_subscription()
+    public function superadmin_can_create_webhook_subscription(): void
     {
         $this->acting($this->superAdmin);
 
@@ -86,14 +93,19 @@ class WebhookSubscriptionResourceTest extends TestCase
 
         $this->get('/admin/'.$this->tenant->id.'/webhook-subscriptions/create')->assertStatus(200);
 
-        $this->assertDatabaseHas('webhook_subscriptions', [
-            'subscription_id' => $this->subscription->subscription_id,
-            'tenant_id' => $this->tenant->id,
-        ]);
+        PostgresTenantGuc::set((int) $this->tenant->id);
+        try {
+            $this->assertDatabaseHas('webhook_subscriptions', [
+                'subscription_id' => $this->subscription->subscription_id,
+                'tenant_id' => $this->tenant->id,
+            ]);
+        } finally {
+            PostgresTenantGuc::clear();
+        }
     }
 
     #[Test]
-    public function tenant_admin_cannot_view_webhook_subscriptions()
+    public function tenant_admin_cannot_view_webhook_subscriptions(): void
     {
         $tenantAdmin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -106,7 +118,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function tenant_admin_cannot_create_webhook_subscription()
+    public function tenant_admin_cannot_create_webhook_subscription(): void
     {
         $tenantAdmin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -118,7 +130,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function unauthorized_user_cannot_view_webhook_subscriptions()
+    public function unauthorized_user_cannot_view_webhook_subscriptions(): void
     {
         // A guest never reaches the resource: Filament's Authenticate
         // middleware redirects to the panel login before any authorization.
@@ -126,7 +138,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function tenant_admin_cannot_edit_own_webhook_subscription()
+    public function tenant_admin_cannot_edit_own_webhook_subscription(): void
     {
         $tenantAdmin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -138,7 +150,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function superadmin_can_edit_own_webhook_subscription()
+    public function superadmin_can_edit_own_webhook_subscription(): void
     {
         $this->acting($this->superAdmin);
 
@@ -156,7 +168,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function tenant_admin_cannot_delete_own_webhook_subscription()
+    public function tenant_admin_cannot_delete_own_webhook_subscription(): void
     {
         $tenantAdmin = User::factory()->create([
             'tenant_id' => $this->tenant->id,
@@ -169,7 +181,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function superadmin_can_delete_own_webhook_subscription()
+    public function superadmin_can_delete_own_webhook_subscription(): void
     {
         $this->acting($this->superAdmin);
 
@@ -184,7 +196,7 @@ class WebhookSubscriptionResourceTest extends TestCase
     }
 
     #[Test]
-    public function tenant_admin_cannot_see_another_tenants_webhook_subscription()
+    public function tenant_admin_cannot_see_another_tenants_webhook_subscription(): void
     {
         $otherTenant = Tenant::factory()->create();
         $otherSubscription = WebhookSubscription::factory()->create(['tenant_id' => $otherTenant->id]);

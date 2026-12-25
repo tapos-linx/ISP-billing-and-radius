@@ -8,6 +8,7 @@ use App\Models\FieldTechnician;
 use App\Models\NetworkAlarm;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
@@ -147,6 +148,7 @@ class FieldOpsAndCpeTest extends TestCase
         $suppressResp->assertStatus(200);
         $this->assertEquals(2, $suppressResp->json('suppressed_count'));
 
+        PostgresTenantGuc::set(1);
         $child1->refresh();
         $this->assertEquals('suppressed', $child1->status);
         $this->assertFalse($child1->is_root_cause);
@@ -157,6 +159,7 @@ class FieldOpsAndCpeTest extends TestCase
         $resolveResp->assertStatus(200);
         $this->assertEquals(2, $resolveResp->json('cleared_children_count'));
 
+        PostgresTenantGuc::set(1);
         $parentAlarm->refresh();
         $this->assertEquals('cleared', $parentAlarm->status);
         $child1->refresh();
@@ -207,6 +210,7 @@ class FieldOpsAndCpeTest extends TestCase
         $assignResp->assertStatus(200);
         $this->assertEquals('assigned', $assignResp->json('data.status'));
 
+        PostgresTenantGuc::set(1);
         $tech = FieldTechnician::withoutGlobalScopes()->find($techId);
         $this->assertNotNull($tech);
         assert($tech instanceof FieldTechnician);
@@ -221,6 +225,7 @@ class FieldOpsAndCpeTest extends TestCase
         $this->assertEquals('completed', $completeResp->json('data.status'));
         $this->assertNotNull($completeResp->json('data.completed_at'));
 
+        PostgresTenantGuc::set(1);
         $tech->refresh();
         $this->assertEquals('available', $tech->status);
     }

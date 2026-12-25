@@ -10,6 +10,7 @@ use App\Models\Onu;
 use App\Models\Subscriber;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Mockery;
@@ -118,6 +119,7 @@ class Tier1AiSupportBotTest extends TestCase
             ->assertJsonPath('data.diagnostics.health_status', 'CRITICAL_LOW_LIGHT')
             ->assertJsonPath('data.diagnostics.action_taken', 'DISPATCH_FIELD_TECH');
 
+        PostgresTenantGuc::set(1);
         $this->assertDatabaseHas('tickets', [
             'subscriber_id' => $subscriber->subscriber_id,
             'category' => 'optical_fiber',

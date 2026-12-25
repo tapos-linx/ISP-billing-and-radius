@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -39,7 +40,7 @@ class TicketResourceTest extends TestCase
         parent::tearDown();
     }
 
-    private function acting($user): void
+    private function acting(User $user): void
     {
         Auth::setUser($user);
     }
@@ -61,7 +62,7 @@ class TicketResourceTest extends TestCase
         );
     }
 
-    private function superAdmin()
+    private function superAdmin(): User
     {
         return User::firstOrCreate(
             ['email' => 'superadmin.p1.01@example.isp'],
@@ -76,7 +77,7 @@ class TicketResourceTest extends TestCase
         );
     }
 
-    private function tenantAdmin()
+    private function tenantAdmin(): User
     {
         return User::firstOrCreate(
             ['email' => 'tenantadmin.p1.01@example.isp'],
@@ -91,7 +92,7 @@ class TicketResourceTest extends TestCase
         );
     }
 
-    private function reseller()
+    private function reseller(): User
     {
         return User::firstOrCreate(
             ['email' => 'reseller.p1.01@example.isp'],
@@ -181,14 +182,26 @@ class TicketResourceTest extends TestCase
 
         // SuperAdmin sees all tickets (no tenant filter beyond whereHas)
         $this->acting($superAdmin);
-        $allTickets = Ticket::get();
-        $this->assertGreaterThan(1, count($allTickets), 'SuperAdmin should see all tickets across tenants');
+        PostgresTenantGuc::setSuperAdmin(true);
+        try {
+            $allTickets = Ticket::get();
+            $this->assertGreaterThan(1, count($allTickets), 'SuperAdmin should see all tickets across tenants');
+        } finally {
+            PostgresTenantGuc::clear();
+        }
 
         // TenantAdmin only sees tickets for their tenant via the table filter
         $this->acting($tenantAdmin);
-        $tenantTickets = Ticket::where('tenant_id', $tenant2->id)->get();
-        $this->assertEquals(1, $tenantTickets->count(), 'TenantAdmin should only see tickets for their tenant');
-        $this->assertEquals('T-002', $tenantTickets->first()->ticket_number, 'TenantAdmin should see only the demo ticket');
+        PostgresTenantGuc::set((int) $tenant2->id);
+        try {
+            $tenantTickets = Ticket::where('tenant_id', $tenant2->id)->get();
+            $this->assertEquals(1, $tenantTickets->count(), 'TenantAdmin should only see tickets for their tenant');
+            $firstTicket = $tenantTickets->first();
+            $this->assertNotNull($firstTicket);
+            $this->assertEquals('T-002', $firstTicket->ticket_number, 'TenantAdmin should see only the demo ticket');
+        } finally {
+            PostgresTenantGuc::clear();
+        }
     }
 
     public function test_unauthorized_access_blocked(): void

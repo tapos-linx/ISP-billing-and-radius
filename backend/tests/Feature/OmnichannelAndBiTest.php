@@ -10,6 +10,7 @@ use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
@@ -97,6 +98,7 @@ class OmnichannelAndBiTest extends TestCase
         $this->assertEquals('active', $sub->status);
 
         // 5. Verify double-entry ledger entry was posted
+        PostgresTenantGuc::set(1);
         $ledgerCount = LedgerEntry::where('invoice_id', $invoice->invoice_id)
             ->where('description', 'like', '%Bank Reconciliation%')
             ->count();
