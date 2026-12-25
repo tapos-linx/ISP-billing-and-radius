@@ -8,6 +8,8 @@ trait AuthenticatesM2mRequests
 {
     protected string $testM2mSecret = 'test-m2m-ingest-secret-2026';
 
+    protected string $testM2mDeviceId = 'test-device-001';
+
     protected function configureM2mSecret(?string $secret = null): string
     {
         $resolved = $secret ?? $this->testM2mSecret;
@@ -29,15 +31,28 @@ trait AuthenticatesM2mRequests
     /**
      * @return array<string, string>
      */
-    protected function m2mHmacHeaders(string $rawBody, ?int $timestamp = null, ?string $secret = null): array
-    {
+    protected function m2mHmacHeaders(
+        string $rawBody,
+        ?int $timestamp = null,
+        ?string $secret = null,
+        ?string $path = null,
+        ?string $nonce = null,
+        ?string $deviceId = null
+    ): array {
         $resolved = $this->configureM2mSecret($secret);
         $ts = (string) ($timestamp ?? time());
-        $signature = hash_hmac('sha256', $ts.'.'.$rawBody, $resolved);
+        $n = $nonce ?? bin2hex(random_bytes(16));
+        $dev = $deviceId ?? $this->testM2mDeviceId;
+        $p = $path ?? 'api/v1/sip/release-reservation';
+        $bodyHash = hash('sha256', $rawBody);
+        $message = "POST\n{$p}\n{$ts}\n{$n}\n{$dev}\n{$bodyHash}";
+        $signature = hash_hmac('sha256', $message, $resolved);
 
         return [
             'X-Ingest-Timestamp' => $ts,
             'X-Ingest-Signature' => $signature,
+            'X-Machine-Nonce' => $n,
+            'X-Device-Identifier' => $dev,
         ];
     }
 }
