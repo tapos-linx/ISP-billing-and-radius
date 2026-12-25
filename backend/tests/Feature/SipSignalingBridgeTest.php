@@ -67,13 +67,13 @@ class SipSignalingBridgeTest extends TestCase
         $callId = 'CALL-INVITE-'.strtoupper(Str::random(8)).'@carrier.sip';
 
         // 1. Send SIP INVITE Authorization Request
-        $inviteResp = $this->postJson('/api/v1/sip/authorize-invite', [
+        $inviteResp = $this->m2mPost('/api/v1/sip/authorize-invite', [
             'tenant_id' => 1,
             'call_id' => $callId,
             'caller_e164' => '+8801700000001',
             'callee_e164' => '+8801812345678',
             'subscriber_id' => (string) $sub->subscriber_id,
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $inviteResp->assertStatus(200);
         $this->assertTrue($inviteResp->json('authorized'));
@@ -91,7 +91,7 @@ class SipSignalingBridgeTest extends TestCase
         $answered = Carbon::now()->subSeconds(60);
         $ended = Carbon::now();
 
-        $byeResp = $this->postJson('/api/v1/sip/process-bye', [
+        $byeResp = $this->m2mPost('/api/v1/sip/process-bye', [
             'tenant_id' => 1,
             'call_id' => $callId,
             'caller_e164' => '+8801700000001',
@@ -100,7 +100,7 @@ class SipSignalingBridgeTest extends TestCase
             'answered_at' => $answered->toDateTimeString(),
             'ended_at' => $ended->toDateTimeString(),
             'disposition' => 'ANSWERED',
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $byeResp->assertStatus(200);
         $this->assertEquals('settled', $byeResp->json('summary.status'));
@@ -142,13 +142,13 @@ class SipSignalingBridgeTest extends TestCase
 
         $callId = 'CALL-FAIL-'.strtoupper(Str::random(8)).'@carrier.sip';
 
-        $inviteResp = $this->postJson('/api/v1/sip/authorize-invite', [
+        $inviteResp = $this->m2mPost('/api/v1/sip/authorize-invite', [
             'tenant_id' => 1,
             'call_id' => $callId,
             'caller_e164' => '+8801700000002',
             'callee_e164' => '+8801899999999',
             'subscriber_id' => (string) $sub->subscriber_id,
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $inviteResp->assertStatus(402);
         $this->assertFalse($inviteResp->json('authorized'));

@@ -61,19 +61,19 @@ class NetworkAndFieldIntelligenceTest extends TestCase
         $this->assertNotNull($transitPeerId);
 
         // 3. Record Telemetry: BDIX 7 Gbps (7,000,000,000 bps) vs Transit 3 Gbps (3,000,000,000 bps)
-        $this->postJson("/api/v1/network/bgp/peers/{$bdixPeerId}/telemetry", [
+        $this->m2mPost("/api/v1/network/bgp/peers/{$bdixPeerId}/telemetry", [
             'in_bps' => 4000000000,
             'out_bps' => 3000000000,
             'uptime_seconds' => 86400,
             'flaps_count' => 0,
-        ], $this->m2mTokenHeaders())->assertStatus(201);
+        ])->assertStatus(201);
 
-        $this->postJson("/api/v1/network/bgp/peers/{$transitPeerId}/telemetry", [
+        $this->m2mPost("/api/v1/network/bgp/peers/{$transitPeerId}/telemetry", [
             'in_bps' => 2000000000,
             'out_bps' => 1000000000,
             'uptime_seconds' => 86400,
             'flaps_count' => 0,
-        ], $this->m2mTokenHeaders())->assertStatus(201);
+        ])->assertStatus(201);
 
         // 4. Query Peering Ratio Analytics (Total 10 Gbps, IXP 70% -> Optimal)
         $ratioResp = $this->getJson('/api/v1/network/bgp/ratios?tenant_id=1');
@@ -101,22 +101,22 @@ class NetworkAndFieldIntelligenceTest extends TestCase
         $this->assertEquals($domain, $ruleResp->json('data.domain'));
 
         // 2. Evaluate DNS Query for Blocked Domain (Should be sinkholed & logged)
-        $evalRespBlocked = $this->postJson('/api/v1/network/dns/evaluate', [
+        $evalRespBlocked = $this->m2mPost('/api/v1/network/dns/evaluate', [
             'tenant_id' => 1,
             'domain' => "m.{$domain}", // Subdomain test
             'client_ip' => '100.64.12.88',
-        ], $this->m2mTokenHeaders());
+        ]);
         $evalRespBlocked->assertStatus(200);
         $this->assertTrue($evalRespBlocked->json('data.blocked'));
         $this->assertEquals('sinkhole_intercepted', $evalRespBlocked->json('data.action'));
         $this->assertEquals('10.254.254.254', $evalRespBlocked->json('data.sinkhole_ip'));
 
         // 3. Evaluate DNS Query for Clean Domain (Should be forwarded)
-        $evalRespClean = $this->postJson('/api/v1/network/dns/evaluate', [
+        $evalRespClean = $this->m2mPost('/api/v1/network/dns/evaluate', [
             'tenant_id' => 1,
             'domain' => 'google.com',
             'client_ip' => '100.64.12.88',
-        ], $this->m2mTokenHeaders());
+        ]);
         $evalRespClean->assertStatus(200);
         $this->assertFalse($evalRespClean->json('data.blocked'));
         $this->assertEquals('forward_authoritative', $evalRespClean->json('data.action'));

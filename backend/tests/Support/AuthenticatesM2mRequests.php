@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use Illuminate\Testing\TestResponse;
+
 trait AuthenticatesM2mRequests
 {
     protected string $testM2mSecret = 'test-m2m-ingest-secret-2026';
@@ -37,15 +39,17 @@ trait AuthenticatesM2mRequests
         ?string $secret = null,
         ?string $path = null,
         ?string $nonce = null,
-        ?string $deviceId = null
+        ?string $deviceId = null,
+        ?string $method = null
     ): array {
         $resolved = $this->configureM2mSecret($secret);
         $ts = (string) ($timestamp ?? time());
         $n = $nonce ?? bin2hex(random_bytes(16));
         $dev = $deviceId ?? $this->testM2mDeviceId;
         $p = $path ?? 'api/v1/sip/release-reservation';
+        $m = $method ?? 'POST';
         $bodyHash = hash('sha256', $rawBody);
-        $message = "POST\n{$p}\n{$ts}\n{$n}\n{$dev}\n{$bodyHash}";
+        $message = "{$m}\n{$p}\n{$ts}\n{$n}\n{$dev}\n{$bodyHash}";
         $signature = hash_hmac('sha256', $message, $resolved);
 
         return [
@@ -54,5 +58,21 @@ trait AuthenticatesM2mRequests
             'X-Machine-Nonce' => $n,
             'X-Device-Identifier' => $dev,
         ];
+    }
+
+    /**
+     * Convenience helper: sign and POST a JSON payload to an M2M-gated route.
+     */
+    protected function m2mPost(string $uri, array $payload = []): TestResponse
+    {
+        $rawBody = json_encode($payload);
+        if (! is_string($rawBody)) {
+            $rawBody = '';
+        }
+        $parsedPath = parse_url(ltrim($uri, '/'), PHP_URL_PATH);
+        $path = is_string($parsedPath) ? $parsedPath : ltrim($uri, '/');
+        $headers = $this->m2mHmacHeaders($rawBody, null, null, $path);
+
+        return $this->postJson($uri, $payload, $headers);
     }
 }

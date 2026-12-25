@@ -96,10 +96,10 @@ class HotspotVoucherTest extends TestCase
         $code = $voucher['code'];
 
         // Perform authentication
-        $authResponse = $this->postJson('/api/v1/hotspot/vouchers/auth-verify', [
+        $authResponse = $this->m2mPost('/api/v1/hotspot/vouchers/auth-verify', [
             'code' => $code,
             'mac_address' => 'AA:BB:CC:11:22:33',
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $authResponse->assertStatus(200)
             ->assertJsonPath('authorized', true)
@@ -112,9 +112,9 @@ class HotspotVoucherTest extends TestCase
 
     public function test_voucher_rejects_invalid_code(): void
     {
-        $response = $this->postJson('/api/v1/hotspot/vouchers/auth-verify', [
+        $response = $this->m2mPost('/api/v1/hotspot/vouchers/auth-verify', [
             'code' => 'WIFI-NONEXISTENT',
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $response->assertStatus(401)
             ->assertJsonPath('authorized', false)
@@ -135,7 +135,7 @@ class HotspotVoucherTest extends TestCase
         $receiptResponse = $this->get("/api/v1/hotspot/vouchers/{$code}/receipt");
 
         $receiptResponse->assertStatus(200);
-        $content = $receiptResponse->getContent();
+        $content = (string) $receiptResponse->getContent();
 
         $this->assertStringContainsString('TAPOS HIGH-SPEED WI-FI', $content);
         $this->assertStringContainsString('PUBLIC HOTSPOT PASS', $content);
@@ -156,10 +156,10 @@ class HotspotVoucherTest extends TestCase
         $code = $genResponse->json('vouchers.0.code');
 
         // Burn 4000 seconds (time limit is 3600s)
-        $consumeResponse = $this->postJson("/api/v1/hotspot/vouchers/{$code}/consume", [
+        $consumeResponse = $this->m2mPost("/api/v1/hotspot/vouchers/{$code}/consume", [
             'added_seconds' => 4000,
             'added_bytes' => 100000,
-        ], $this->m2mTokenHeaders());
+        ]);
 
         $consumeResponse->assertStatus(200)
             ->assertJsonPath('status', 'success')

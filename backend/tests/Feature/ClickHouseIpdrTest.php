@@ -80,7 +80,7 @@ class ClickHouseIpdrTest extends TestCase
             ],
         ];
 
-        $response = $this->postJson('/api/v1/ipdr/ingest', $payload, $this->m2mTokenHeaders());
+        $response = $this->m2mPost('/api/v1/ipdr/ingest', $payload);
 
         $response->assertStatus(202)
             ->assertJsonPath('status', 'success')
@@ -106,7 +106,7 @@ class ClickHouseIpdrTest extends TestCase
         });
 
         // First ingest record
-        $this->postJson('/api/v1/ipdr/ingest', [
+        $this->m2mPost('/api/v1/ipdr/ingest', [
             'records' => [
                 [
                     'username' => 'forensic_target_sub',
@@ -121,7 +121,7 @@ class ClickHouseIpdrTest extends TestCase
                     'calling_station_id' => 'AA:11:22:33:44:55',
                 ],
             ],
-        ], $this->m2mTokenHeaders());
+        ]);
 
         // Search forensic record
         $response = $this->getJson('/api/v1/ipdr/search?ip=100.64.99.100');
