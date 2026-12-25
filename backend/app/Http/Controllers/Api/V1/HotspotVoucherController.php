@@ -9,7 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Models\HotspotProfile;
 use App\Models\HotspotVoucher;
 use App\Services\Hotspot\HotspotVoucherService;
+use App\Services\Tenant\PreAuthTenantResolver;
 use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -99,27 +101,56 @@ class HotspotVoucherController extends Controller
 
     public function getVoucher(string $code): JsonResponse
     {
-        $voucher = HotspotVoucher::withoutGlobalScopes()->where('code', $code)->first();
-
-        if (! $voucher) {
+        $tenantId = PreAuthTenantResolver::resolveByVoucherCode($code);
+        if ($tenantId === null) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Voucher not found.',
             ], 404);
         }
 
-        return response()->json([
-            'status' => 'success',
-            'data' => $voucher,
-            'is_usable' => $voucher->isUsable(),
-            'wispr_attributes' => $voucher->getWisprAttributes(),
-        ]);
+        $this->tenantContext->setTenantId($tenantId);
+        try {
+            $voucher = HotspotVoucher::query()
+                ->where('code', $code)
+                ->where('tenant_id', $tenantId)
+                ->first();
+
+            if (! $voucher) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Voucher not found.',
+                ], 404);
+            }
+
+            return response()->json([
+                'status' => 'success',
+                'data' => $voucher,
+                'is_usable' => $voucher->isUsable(),
+                'wispr_attributes' => $voucher->getWisprAttributes(),
+            ]);
+        } finally {
+            $this->tenantContext->reset();
+        }
     }
 
     public function renderReceipt(string $code): Response
     {
-        $voucher = HotspotVoucher::withoutGlobalScopes()->where('code', $code)->firstOrFail();
-        $receiptText = $this->voucherService->renderEscPosReceipt($voucher);
+        $tenantId = PreAuthTenantResolver::resolveByVoucherCode($code);
+        if ($tenantId === null) {
+            throw (new ModelNotFoundException)->setModel(HotspotVoucher::class, [$code]);
+        }
+
+        $this->tenantContext->setTenantId($tenantId);
+        try {
+            $voucher = HotspotVoucher::query()
+                ->where('code', $code)
+                ->where('tenant_id', $tenantId)
+                ->firstOrFail();
+            $receiptText = $this->voucherService->renderEscPosReceipt($voucher);
+        } finally {
+            $this->tenantContext->reset();
+        }
 
         return response($receiptText, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
