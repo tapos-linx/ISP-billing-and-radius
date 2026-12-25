@@ -345,7 +345,7 @@ class PostgresRlsIsolationTest extends TestCase
             $results,
             'Expected exactly 1 ticket row (Tenant A) when app.current_tenant_id = Tenant A, but got '.count($results).' rows'
         );
-        $this->assertEquals($this->tenantAId, $results[0]->tenant_id);
+        $this->assertEquals($this->tenantAId, (int) ((array) $results[0])['tenant_id']);
 
         $this->clearTenantContext();
     }
@@ -361,20 +361,18 @@ class PostgresRlsIsolationTest extends TestCase
             $results,
             'Expected exactly 1 ticket row (Tenant B) when app.current_tenant_id = Tenant B, but got '.count($results).' rows'
         );
-        $this->assertEquals($this->tenantBId, $results[0]->tenant_id);
+        $this->assertEquals($this->tenantBId, (int) ((array) $results[0])['tenant_id']);
 
         $this->clearTenantContext();
     }
 
-    public function test_raw_db_table_query_without_tenant_context_returns_all_rows(): void
+    public function test_raw_db_table_query_without_tenant_context_returns_no_rows_fail_closed(): void
     {
         $this->clearTenantContext();
 
-        $results = DB::table('tickets')
-            ->whereIn('tenant_id', [$this->tenantAId, $this->tenantBId])
-            ->get();
+        $results = $this->executeQueryWithRlsEnforced('tickets');
 
-        $this->assertCount(2, $results, 'Expected both tenant rows when no tenant context is set');
+        $this->assertCount(0, $results, 'Expected 0 rows when no tenant context is set (fail-closed)');
     }
 
     public function test_rls_policy_enforcement_via_local_role_switch(): void
@@ -396,7 +394,7 @@ class PostgresRlsIsolationTest extends TestCase
             $nonSuperuserRows,
             'Expected exactly 1 ticket row (Tenant A) under NOSUPERUSER NOBYPASSRLS role'
         );
-        $this->assertEquals($this->tenantAId, $nonSuperuserRows[0]->tenant_id);
+        $this->assertEquals($this->tenantAId, (int) ((array) $nonSuperuserRows[0])['tenant_id']);
 
         $this->clearTenantContext();
     }
@@ -456,14 +454,14 @@ class PostgresRlsIsolationTest extends TestCase
             $resultsA = $this->executeQueryWithRlsEnforced($table);
             $this->assertGreaterThan(0, count($resultsA), "Expected >=1 row for Tenant A on {$table}");
             foreach ($resultsA as $row) {
-                $this->assertEquals($this->tenantAId, $row->tenant_id);
+                $this->assertEquals($this->tenantAId, (int) ((array) $row)['tenant_id']);
             }
 
             $this->setTenantContext((int) $this->tenantBId);
             $resultsB = $this->executeQueryWithRlsEnforced($table);
             $this->assertGreaterThan(0, count($resultsB), "Expected >=1 row for Tenant B on {$table}");
             foreach ($resultsB as $row) {
-                $this->assertEquals($this->tenantBId, $row->tenant_id);
+                $this->assertEquals($this->tenantBId, (int) ((array) $row)['tenant_id']);
             }
 
             $this->clearTenantContext();
@@ -485,7 +483,7 @@ class PostgresRlsIsolationTest extends TestCase
                 $resultsA,
                 "Expected exactly 1 row for Tenant A on non-Citus table {$table}"
             );
-            $this->assertEquals($this->tenantAId, $resultsA[0]->tenant_id);
+            $this->assertEquals($this->tenantAId, (int) ((array) $resultsA[0])['tenant_id']);
 
             $this->setTenantContext((int) $this->tenantBId);
             $resultsB = $this->executeQueryWithRlsEnforced($table);
@@ -495,11 +493,11 @@ class PostgresRlsIsolationTest extends TestCase
                 $resultsB,
                 "Expected exactly 1 row for Tenant B on non-Citus table {$table}"
             );
-            $this->assertEquals($this->tenantBId, $resultsB[0]->tenant_id);
+            $this->assertEquals($this->tenantBId, (int) ((array) $resultsB[0])['tenant_id']);
 
             $this->clearTenantContext();
-            $allRows = $this->executeQueryAsCurrentRole($table);
-            $this->assertGreaterThanOrEqual(2, count($allRows), "Expected both tenant rows visible when context cleared on {$table}");
+            $clearedRows = $this->executeQueryWithRlsEnforced($table);
+            $this->assertCount(0, $clearedRows, "Expected 0 rows when context cleared on {$table} (fail-closed)");
         }
     }
 
