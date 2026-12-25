@@ -427,7 +427,13 @@ jobs:
 
       - name: Spin Up Docker Compose Infrastructure (Authoritative)
         run: |
-          docker compose -f infra/docker-compose.yml --profile staging --profile demo up -d
+          docker compose -f infra/docker-compose.yml --profile staging --profile demo up -d \
+            postgres_primary postgres_replica \
+            redis_master redis_replica redis_sentinel \
+            citus_master citus_worker_1 citus_worker_2 redis_cluster \
+            freeradius_1 freeradius_2 freeradius_lb \
+            rabbitmq clickhouse \
+            php_fpm nginx queue_worker scheduler
           docker compose -f infra/monitoring/docker-compose.monitoring.yml --profile monitoring up -d prometheus grafana loki promtail
 
       - name: Wait for Stack Health
