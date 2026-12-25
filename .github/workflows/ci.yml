@@ -375,7 +375,12 @@ jobs:
     name: End-to-End Docker Compose Integration
     runs-on: ubuntu-latest
     needs: [unit-and-feature-tests]
-    if: github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/master' ||
+         startsWith(github.ref, 'refs/heads/release/')))
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
@@ -475,3 +480,84 @@ jobs:
         run: |
           docker compose -f infra/monitoring/docker-compose.monitoring.yml down --remove-orphans || true
           docker compose -f infra/docker-compose.yml down --remove-orphans || true
+
+  # ====================================================================
+  # 7. Fail-Closed Release Gate - Needs: all CI & E2E jobs
+  # ====================================================================
+  release-gate:
+    name: Release Gate (All Checks & Mandatory E2E)
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - secret-scan
+      - lint-and-static-analysis
+      - a2ui-copilot-test
+      - unit-and-feature-tests
+      - container-vulnerability-scan
+      - e2e-integration-test
+    steps:
+      - name: Verify All Required Jobs and E2E Result (Fail-Closed)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          SECRET_SCAN_RESULT: ${{ needs.secret-scan.result }}
+          LINT_RESULT: ${{ needs.lint-and-static-analysis.result }}
+          A2UI_RESULT: ${{ needs.a2ui-copilot-test.result }}
+          PHPUNIT_RESULT: ${{ needs.unit-and-feature-tests.result }}
+          TRIVY_RESULT: ${{ needs.container-vulnerability-scan.result }}
+          E2E_RESULT: ${{ needs.e2e-integration-test.result }}
+        run: |
+          set -Eeuo pipefail
+
+          echo "event=${EVENT_NAME} ref=${REF_NAME}"
+          echo "secret-scan=${SECRET_SCAN_RESULT}"
+          echo "lint-and-static-analysis=${LINT_RESULT}"
+          echo "a2ui-copilot-test=${A2UI_RESULT}"
+          echo "unit-and-feature-tests=${PHPUNIT_RESULT}"
+          echo "container-vulnerability-scan=${TRIVY_RESULT}"
+          echo "e2e-integration-test=${E2E_RESULT}"
+
+          FAILED=0
+          for pair in \
+            "secret-scan:${SECRET_SCAN_RESULT}" \
+            "lint-and-static-analysis:${LINT_RESULT}" \
+            "a2ui-copilot-test:${A2UI_RESULT}" \
+            "unit-and-feature-tests:${PHPUNIT_RESULT}" \
+            "container-vulnerability-scan:${TRIVY_RESULT}"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            if [ "${result}" != "success" ]; then
+              echo "::error::Required job '${name}' did not succeed (result='${result}')."
+              FAILED=1
+            fi
+          done
+
+          E2E_REQUIRED=0
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            E2E_REQUIRED=1
+          elif [ "${EVENT_NAME}" = "push" ]; then
+            case "${REF_NAME}" in
+              refs/heads/main|refs/heads/master|refs/heads/release/*)
+                E2E_REQUIRED=1
+                ;;
+            esac
+          fi
+
+          if [ "${E2E_REQUIRED}" -eq 1 ]; then
+            if [ "${E2E_RESULT}" != "success" ]; then
+              echo "::error::Mandatory job 'e2e-integration-test' must return 'success' on ${EVENT_NAME} (${REF_NAME}), got '${E2E_RESULT}'."
+              FAILED=1
+            fi
+          else
+            if [ "${E2E_RESULT}" != "success" ] && [ "${E2E_RESULT}" != "skipped" ]; then
+              echo "::error::Job 'e2e-integration-test' returned unexpected result '${E2E_RESULT}' on ${EVENT_NAME} (${REF_NAME})."
+              FAILED=1
+            fi
+          fi
+
+          if [ "${FAILED}" -ne 0 ]; then
+            echo "::error::Release gate FAILED."
+            exit 1
+          fi
+
+          echo "Release gate PASSED."
