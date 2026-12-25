@@ -268,8 +268,9 @@ services:
   # MinIO S3 Object Storage (Local Encrypted Backups)
   # ====================================================================
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
     container_name: isp_minio
+    user: "0"
     restart: always
     command: server /data --console-address ":9001"
     environment:

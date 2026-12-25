@@ -20,7 +20,7 @@
 | **FreeRADIUS 1** | `freeradius/freeradius-server:3.2.3-alpine` | `1816→1812/udp`, `1817→1813/udp`, `3801→3799/udp` | `isp_internal_net`, `isp_external_net` | — |
 | **FreeRADIUS LB (HAProxy)** | `haproxy:2.8-alpine` | `1816→1812/udp`, `1817→1813/udp`, `3801→3799/udp`, `8404→8404` | `isp_internal_net`, `isp_external_net` | — |
 | **ClickHouse** | `clickhouse/clickhouse-server:24.3-alpine` | `8124→8123`, `9001→9000` | `isp_internal_net`, `isp_external_net` | `wget /ping` |
-| **MinIO** | `minio/minio:RELEASE.2025-04-22T22-12-26Z` | `9002→9000`, `9003→9001` | `isp_internal_net` | — |
+| **MinIO** | `bitnamilegacy/minio:2025.7.23-debian-12-r5` | `9002→9000`, `9003→9001` | `isp_internal_net` | — |
 | **RabbitMQ** | `rabbitmq:3.12-management-alpine` | `5672→5672`, `15672→15672` | `isp_internal_net` | — |
 | **PHP-FPM** | `infra/Dockerfile.laravel` | `9000` (expose) | `isp_internal_net` | — |
 | **Nginx** | `infra/Dockerfile.laravel` | `8000→8000` | `isp_internal_net`, `isp_external_net` | — |
