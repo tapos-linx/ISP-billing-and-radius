@@ -12,6 +12,7 @@ use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Metrics\PrometheusMetricsService;
+use App\Services\Payments\WebhookIdempotencyService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\PostgresTenantGuc;
@@ -21,7 +22,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 
 /**
@@ -42,7 +42,8 @@ final class MfsWebhookController extends Controller
         private readonly DoubleEntryLedgerService $ledgerService,
         private readonly BillingAuditService $auditService,
         private readonly PrometheusMetricsService $metricsService,
-        private readonly TenantContext $tenantContext
+        private readonly TenantContext $tenantContext,
+        private readonly WebhookIdempotencyService $idempotencyService
     ) {}
 
     public function handleBkash(Request $request): JsonResponse
@@ -150,26 +151,9 @@ final class MfsWebhookController extends Controller
 
         $data = $formRequest->validated();
 
-        // Redis SETNX transaction idempotency guard
-        $lockKey = "webhook:{$gateway}:{$data['trx_id']}";
-        $acquired = Redis::set($lockKey, '1', 'EX', 86400 * 7, 'NX');
-        if (! $acquired) {
-            $duration = microtime(true) - $startTime;
-            $this->metricsService->recordPaymentUnblockLatency($duration, $gateway, 'duplicate');
-            Log::info('MFS Webhook duplicate transaction ignored', [
-                'gateway' => $gateway,
-                'trx_id' => $data['trx_id'],
-            ]);
-
-            return response()->json([
-                'status' => 'duplicate_ignored',
-                'trx_id' => $data['trx_id'],
-                'message' => 'Transaction already processed',
-            ], 409);
-        }
-
-        // P0 Fix: Resolve tenant_id from invoice/subscriber BEFORE any DB operations.
-        // This validates invoice→subscriber binding and establishes tenant context.
+        // P0-1: Resolve tenant_id from invoice/subscriber BEFORE acquiring any
+        // idempotency record or lock. This validates the invoice→subscriber
+        // binding and establishes tenant context.
         $tenantId = $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
         if ($tenantId === null || $tenantId <= 0) {
             $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'rejected']);
@@ -186,233 +170,295 @@ final class MfsWebhookController extends Controller
         $this->tenantContext->setTenantId($tenantId);
         $this->tenantContext->setSuperAdmin(false);
 
-        $subscriber = DB::transaction(function () use ($data, $gateway, $request, $tenantId) {
-            PostgresTenantGuc::set($tenantId);
+        // P0-1: Redis is only an optional short-lived optimization lock. The
+        // database unique (tenant_id, gateway, trx_id) claim is authoritative.
+        $this->idempotencyService->acquireShortLock($tenantId, $gateway, $data['trx_id']);
 
-            // 1. Fetch & Settle Invoice (tenant-scoped via global scope)
-            $invoice = Invoice::where('invoice_id', $data['invoice_id'])->first();
-            if ($invoice) {
-                // Ensure double-entry invoice issuance is recorded if not already posted
-                $hasArEntry = DB::table('ledger_entries')
-                    ->where('invoice_id', $invoice->invoice_id)
-                    ->where('debit_bdt', '>', 0)
-                    ->exists();
-
-                if (! $hasArEntry) {
-                    $this->ledgerService->recordInvoiceIssuance($invoice);
-                }
-
-                // Single-shard Citus router update (include distribution key subscriber_id + tenant_id)
-                DB::table('invoices')
-                    ->where('invoice_id', $invoice->invoice_id)
-                    ->where('subscriber_id', $data['subscriber_id'])
-                    ->where('tenant_id', $tenantId)
-                    ->update([
-                        'status' => 'paid',
-                        'paid_at' => now(),
-                    ]);
-                $invoice->status = 'paid';
-            } else {
-                // Fallback: raw SQL with explicit tenant_id filter
-                $updated = DB::table('invoices')
-                    ->where('invoice_id', $data['invoice_id'])
-                    ->where('subscriber_id', $data['subscriber_id'])
-                    ->where('tenant_id', $tenantId)
-                    ->update([
-                        'status' => 'paid',
-                        'paid_at' => now(),
-                    ]);
-
-                if ($updated === 0) {
-                    throw new \RuntimeException('Invoice not found for given subscriber and tenant');
-                }
-            }
-
-            // 2. Create Payment Record (tenant_id from resolved context)
-            $payment = Payment::create([
-                'payment_id' => (string) Str::uuid(),
-                'invoice_id' => $data['invoice_id'],
-                'subscriber_id' => $data['subscriber_id'],
-                'tenant_id' => $tenantId,
-                'amount_bdt' => $data['amount_bdt'],
-                'gateway' => $gateway,
-                'trx_id' => $data['trx_id'],
-                'status' => 'completed',
-                'paid_at' => now(),
-            ]);
-
-            // Backward-compatible payment_webhooks insert
-            DB::table('payment_webhooks')->insert([
-                'subscriber_id' => $data['subscriber_id'],
-                'invoice_id' => $data['invoice_id'],
-                'gateway' => $gateway,
-                'trx_id' => $data['trx_id'],
-                'amount_bdt' => $data['amount_bdt'],
-                'hmac_verified' => true,
-                'processed_at' => now(),
-            ]);
-
-            // 3. Post Double-Entry Payment Settlement (DR: Cash/MFS Clearing, CR: Accounts Receivable)
-            if ($invoice) {
-                $this->ledgerService->recordPaymentSettlement($invoice, $payment);
-            }
-
-            // 4. Record Immutable Audit Events
-            $this->auditService->logEvent(
-                eventType: 'payment_received',
-                entityType: 'payment',
-                entityId: $payment->payment_id,
-                actorType: 'mfs_webhook',
-                actorId: $gateway,
-                prevState: null,
-                newState: [
-                    'trx_id' => $data['trx_id'],
-                    'amount_bdt' => $data['amount_bdt'],
-                    'gateway' => $gateway,
-                ],
-                ipAddress: $request->ip()
+        try {
+            $claim = $this->idempotencyService->claimTransaction(
+                $tenantId,
+                $gateway,
+                $data['trx_id'],
+                $data['subscriber_id'],
+                $data['invoice_id'],
+                (float) $data['amount_bdt']
             );
 
-            $this->auditService->logEvent(
-                eventType: 'invoice_settled',
-                entityType: 'invoice',
-                entityId: $data['invoice_id'],
-                actorType: 'mfs_webhook',
-                actorId: $gateway,
-                prevState: ['status' => 'unpaid'],
-                newState: ['status' => 'paid', 'paid_at' => now()->toIso8601String()],
-                ipAddress: $request->ip()
-            );
-
-            // 5. Extend Subscriber Expiration & Activate Line (tenant-scoped)
-            $existingSub = Subscriber::where('subscriber_id', $data['subscriber_id'])
-                ->where('tenant_id', $tenantId)
-                ->first();
-
-            $expiresAt = $existingSub ? ($existingSub->expires_at ?? null) : null;
-            $expiresAtStr = (string) $expiresAt;
-            $baseTime = ($expiresAt && strtotime($expiresAtStr) > time())
-                ? strtotime($expiresAtStr)
-                : time();
-            $newExpiry = date('Y-m-d H:i:sP', $baseTime + (30 * 86400));
-
-            $updated = Subscriber::where('subscriber_id', $data['subscriber_id'])
-                ->where('tenant_id', $tenantId)
-                ->update([
-                    'status' => 'active',
-                    'expires_at' => $newExpiry,
-                ]);
-
-            if ($updated === 0) {
-                throw new \RuntimeException('Subscriber not found for given tenant');
-            }
-
-            // BTRC Audit Retention Log (with tenant_id)
-            DB::table('btrc_audit_logs')->insert([
-                'tenant_id' => $tenantId,
-                'subscriber_id' => $data['subscriber_id'],
-                'actor_type' => 'mfs_webhook',
-                'action' => 'activate_after_payment',
-                'framed_ip' => '100.64.0.10',
-                'metadata' => json_encode([
+            if ($claim !== WebhookIdempotencyService::CLAIM_CLAIMED) {
+                $duration = microtime(true) - $startTime;
+                $this->metricsService->recordPaymentUnblockLatency($duration, $gateway, 'duplicate');
+                Log::info('MFS Webhook duplicate transaction ignored', [
+                    'tenant_id' => $tenantId,
                     'gateway' => $gateway,
                     'trx_id' => $data['trx_id'],
-                    'amount_bdt' => $data['amount_bdt'],
-                ]),
-                'retained_until' => now()->addDays(730),
-                'created_at' => now(),
+                    'claim' => $claim,
+                ]);
+
+                return response()->json([
+                    'status' => 'duplicate_ignored',
+                    'trx_id' => $data['trx_id'],
+                    'message' => $claim === WebhookIdempotencyService::CLAIM_DUPLICATE_PROCESSED
+                        ? 'Transaction already processed'
+                        : 'Transaction is already being processed',
+                ], 409);
+            }
+        } catch (\Throwable $e) {
+            $this->idempotencyService->releaseShortLock($tenantId, $gateway, $data['trx_id']);
+            Log::error('MFS Webhook idempotency claim failed', [
+                'tenant_id' => $tenantId,
+                'gateway' => $gateway,
+                'trx_id' => $data['trx_id'],
+                'error' => $e->getMessage(),
             ]);
 
-            return Subscriber::where('subscriber_id', $data['subscriber_id'])
-                ->where('tenant_id', $tenantId)
-                ->first();
-        });
+            return response()->json([
+                'status' => 'failed',
+                'error' => 'Unable to claim webhook transaction; safe to retry',
+            ], 500);
+        }
 
-        if ($subscriber) {
-            // P0 Fix: Read SSHA-Password only inside tenant-scoped transaction (Citus SET LOCAL).
-            // RadiusSyncService.hashRadcheckPassword() ensures SSHA-Password exists.
-            $hashedPassword = DB::transaction(function () use ($subscriber, $tenantId): string {
-                PostgresTenantGuc::set($tenantId);
-
-                return (string) DB::table('radcheck')
-                    ->where('subscriber_id', $subscriber->subscriber_id)
-                    ->where('tenant_id', $tenantId)
-                    ->where('attribute', 'SSHA-Password')
-                    ->value('value');
-            });
-
-            if ($hashedPassword === '') {
-                Log::error('MFS Webhook: SSHA-Password missing for subscriber; refusing fallback credential and skipping RADIUS/CoA sync.', [
-                    'subscriber_id' => $subscriber->subscriber_id,
-                    'tenant_id' => $tenantId,
-                ]);
-            } else {
-                $rateLimit = $subscriber->bandwidth_profile ?? '20M/20M';
-
-                // Atomically update radreply to active pool and rate limit, plus warm Redis fast-path
-                $this->radiusSync->syncSubscriber([
-                    'subscriber_id' => $subscriber->subscriber_id,
-                    'username' => $subscriber->username,
-                    'password' => $hashedPassword, // Pass hashed password; syncSubscriber will re-hash if needed
-                    'rate_limit' => $rateLimit,
-                    'status' => 'active',
-                    'tenant_id' => $tenantId,
-                ]);
-
-                // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS (tenant-scoped Citus SET LOCAL)
-                $nas = DB::transaction(function () use ($tenantId): ?object {
+        try {
+            try {
+                $subscriber = DB::transaction(function () use ($data, $gateway, $request, $tenantId) {
                     PostgresTenantGuc::set($tenantId);
 
-                    return DB::table('nas')->where('tenant_id', $tenantId)->first();
-                });
-                $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
+                    // 1. Fetch & Settle Invoice (tenant-scoped via global scope)
+                    $invoice = Invoice::where('invoice_id', $data['invoice_id'])->first();
+                    if ($invoice) {
+                        // Ensure double-entry invoice issuance is recorded if not already posted
+                        $hasArEntry = DB::table('ledger_entries')
+                            ->where('invoice_id', $invoice->invoice_id)
+                            ->where('debit_bdt', '>', 0)
+                            ->exists();
 
-                $radiusSecret = null;
-                if (file_exists('/run/secrets/radius_secret')) {
-                    $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
-                }
-                if (empty($radiusSecret)) {
-                    $radiusSecret = $nas
-                        ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
-                        : (string) config('services.radius.secret', '${RADIUS_SECRET}');
-                }
+                        if (! $hasArEntry) {
+                            $this->ledgerService->recordInvoiceIssuance($invoice);
+                        }
 
-                $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
+                        // Single-shard Citus router update (include distribution key subscriber_id + tenant_id)
+                        DB::table('invoices')
+                            ->where('invoice_id', $invoice->invoice_id)
+                            ->where('subscriber_id', $data['subscriber_id'])
+                            ->where('tenant_id', $tenantId)
+                            ->update([
+                                'status' => 'paid',
+                                'paid_at' => now(),
+                            ]);
+                        $invoice->status = 'paid';
+                    } else {
+                        // Fallback: raw SQL with explicit tenant_id filter
+                        $updated = DB::table('invoices')
+                            ->where('invoice_id', $data['invoice_id'])
+                            ->where('subscriber_id', $data['subscriber_id'])
+                            ->where('tenant_id', $tenantId)
+                            ->update([
+                                'status' => 'paid',
+                                'paid_at' => now(),
+                            ]);
 
-                try {
-                    $this->radiusCoa->disconnectSession(
-                        $subscriber->username,
-                        $nasIp,
-                        $radiusSecret,
-                        null,
-                        $coaPort
+                        if ($updated === 0) {
+                            throw new \RuntimeException('Invoice not found for given subscriber and tenant');
+                        }
+                    }
+
+                    // 2. Create Payment Record (tenant_id from resolved context)
+                    $payment = Payment::create([
+                        'payment_id' => (string) Str::uuid(),
+                        'invoice_id' => $data['invoice_id'],
+                        'subscriber_id' => $data['subscriber_id'],
+                        'tenant_id' => $tenantId,
+                        'amount_bdt' => $data['amount_bdt'],
+                        'gateway' => $gateway,
+                        'trx_id' => $data['trx_id'],
+                        'status' => 'completed',
+                        'paid_at' => now(),
+                    ]);
+
+                    // 3. Post Double-Entry Payment Settlement (DR: Cash/MFS Clearing, CR: Accounts Receivable)
+                    if ($invoice) {
+                        $this->ledgerService->recordPaymentSettlement($invoice, $payment);
+                    }
+
+                    // 4. Record Immutable Audit Events
+                    $this->auditService->logEvent(
+                        eventType: 'payment_received',
+                        entityType: 'payment',
+                        entityId: $payment->payment_id,
+                        actorType: 'mfs_webhook',
+                        actorId: $gateway,
+                        prevState: null,
+                        newState: [
+                            'trx_id' => $data['trx_id'],
+                            'amount_bdt' => $data['amount_bdt'],
+                            'gateway' => $gateway,
+                        ],
+                        ipAddress: $request->ip()
                     );
 
                     $this->auditService->logEvent(
-                        eventType: 'coa_pod_dispatched',
-                        entityType: 'coa_session',
-                        entityId: $subscriber->username,
-                        actorType: 'system',
-                        actorId: 'RadiusCoaService',
-                        prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
-                        newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
-                        ipAddress: $nasIp
+                        eventType: 'invoice_settled',
+                        entityType: 'invoice',
+                        entityId: $data['invoice_id'],
+                        actorType: 'mfs_webhook',
+                        actorId: $gateway,
+                        prevState: ['status' => 'unpaid'],
+                        newState: ['status' => 'paid', 'paid_at' => now()->toIso8601String()],
+                        ipAddress: $request->ip()
                     );
-                } catch (\Throwable $e) {
-                    Log::info('CoA dispatch recorded: '.$e->getMessage());
+
+                    // 5. Extend Subscriber Expiration & Activate Line (tenant-scoped)
+                    $existingSub = Subscriber::where('subscriber_id', $data['subscriber_id'])
+                        ->where('tenant_id', $tenantId)
+                        ->first();
+
+                    $expiresAt = $existingSub ? ($existingSub->expires_at ?? null) : null;
+                    $expiresAtStr = (string) $expiresAt;
+                    $baseTime = ($expiresAt && strtotime($expiresAtStr) > time())
+                        ? strtotime($expiresAtStr)
+                        : time();
+                    $newExpiry = date('Y-m-d H:i:sP', $baseTime + (30 * 86400));
+
+                    $updated = Subscriber::where('subscriber_id', $data['subscriber_id'])
+                        ->where('tenant_id', $tenantId)
+                        ->update([
+                            'status' => 'active',
+                            'expires_at' => $newExpiry,
+                        ]);
+
+                    if ($updated === 0) {
+                        throw new \RuntimeException('Subscriber not found for given tenant');
+                    }
+
+                    // BTRC Audit Retention Log (with tenant_id)
+                    DB::table('btrc_audit_logs')->insert([
+                        'tenant_id' => $tenantId,
+                        'subscriber_id' => $data['subscriber_id'],
+                        'actor_type' => 'mfs_webhook',
+                        'action' => 'activate_after_payment',
+                        'framed_ip' => '100.64.0.10',
+                        'metadata' => json_encode([
+                            'gateway' => $gateway,
+                            'trx_id' => $data['trx_id'],
+                            'amount_bdt' => $data['amount_bdt'],
+                        ]),
+                        'retained_until' => now()->addDays(730),
+                        'created_at' => now(),
+                    ]);
+
+                    // P0-1: Mark the webhook processed inside the same financial
+                    // transaction so payment, ledger, and state commit atomically.
+                    $this->idempotencyService->markProcessed($tenantId, $gateway, $data['trx_id']);
+
+                    return Subscriber::where('subscriber_id', $data['subscriber_id'])
+                        ->where('tenant_id', $tenantId)
+                        ->first();
+                });
+            } catch (\Throwable $e) {
+                // Financial transaction rolled back. Release the claim so a
+                // legitimate gateway retry can claim and post exactly once.
+                $this->idempotencyService->markFailed($tenantId, $gateway, $data['trx_id']);
+                $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'failed']);
+                Log::error('MFS Webhook processing failed; webhook marked failed for safe retry', [
+                    'tenant_id' => $tenantId,
+                    'gateway' => $gateway,
+                    'trx_id' => $data['trx_id'],
+                    'error' => $e->getMessage(),
+                ]);
+
+                return response()->json([
+                    'status' => 'failed',
+                    'error' => 'Webhook processing failed; safe to retry',
+                ], 500);
+            }
+
+            if ($subscriber) {
+                // P0 Fix: Read SSHA-Password only inside tenant-scoped transaction (Citus SET LOCAL).
+                // RadiusSyncService.hashRadcheckPassword() ensures SSHA-Password exists.
+                $hashedPassword = DB::transaction(function () use ($subscriber, $tenantId): string {
+                    PostgresTenantGuc::set($tenantId);
+
+                    return (string) DB::table('radcheck')
+                        ->where('subscriber_id', $subscriber->subscriber_id)
+                        ->where('tenant_id', $tenantId)
+                        ->where('attribute', 'SSHA-Password')
+                        ->value('value');
+                });
+
+                if ($hashedPassword === '') {
+                    Log::error('MFS Webhook: SSHA-Password missing for subscriber; refusing fallback credential and skipping RADIUS/CoA sync.', [
+                        'subscriber_id' => $subscriber->subscriber_id,
+                        'tenant_id' => $tenantId,
+                    ]);
+                } else {
+                    $rateLimit = $subscriber->bandwidth_profile ?? '20M/20M';
+
+                    // Atomically update radreply to active pool and rate limit, plus warm Redis fast-path
+                    $this->radiusSync->syncSubscriber([
+                        'subscriber_id' => $subscriber->subscriber_id,
+                        'username' => $subscriber->username,
+                        'password' => $hashedPassword, // Pass hashed password; syncSubscriber will re-hash if needed
+                        'rate_limit' => $rateLimit,
+                        'status' => 'active',
+                        'tenant_id' => $tenantId,
+                    ]);
+
+                    // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS (tenant-scoped Citus SET LOCAL)
+                    $nas = DB::transaction(function () use ($tenantId): ?object {
+                        PostgresTenantGuc::set($tenantId);
+
+                        return DB::table('nas')->where('tenant_id', $tenantId)->first();
+                    });
+                    $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
+
+                    $radiusSecret = null;
+                    if (file_exists('/run/secrets/radius_secret')) {
+                        $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
+                    }
+                    if (empty($radiusSecret)) {
+                        $radiusSecret = $nas
+                            ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
+                            : (string) config('services.radius.secret', '${RADIUS_SECRET}');
+                    }
+
+                    $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
+
+                    try {
+                        $this->radiusCoa->disconnectSession(
+                            $subscriber->username,
+                            $nasIp,
+                            $radiusSecret,
+                            null,
+                            $coaPort
+                        );
+
+                        $this->auditService->logEvent(
+                            eventType: 'coa_pod_dispatched',
+                            entityType: 'coa_session',
+                            entityId: $subscriber->username,
+                            actorType: 'system',
+                            actorId: 'RadiusCoaService',
+                            prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
+                            newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
+                            ipAddress: $nasIp
+                        );
+                    } catch (\Throwable $e) {
+                        Log::info('CoA dispatch recorded: '.$e->getMessage());
+                    }
                 }
             }
+
+            // Measure end-to-end unblock time
+            $duration = microtime(true) - $startTime;
+            $this->metricsService->recordPaymentUnblockLatency($duration, $gateway, 'accepted');
+
+            return response()->json([
+                'status' => 'accepted',
+                'trx_id' => $data['trx_id'],
+                'message' => 'Invoice settled, ledger updated, subscriber line restored to active pool',
+            ], 202);
+        } finally {
+            $this->idempotencyService->releaseShortLock($tenantId, $gateway, $data['trx_id']);
         }
-
-        // Measure end-to-end unblock time
-        $duration = microtime(true) - $startTime;
-        $this->metricsService->recordPaymentUnblockLatency($duration, $gateway, 'accepted');
-
-        return response()->json([
-            'status' => 'accepted',
-            'trx_id' => $data['trx_id'],
-            'message' => 'Invoice settled, ledger updated, subscriber line restored to active pool',
-        ], 202);
     }
 
     /**
