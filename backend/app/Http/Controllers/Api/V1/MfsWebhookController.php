@@ -14,7 +14,7 @@ use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Payments\WebhookIdempotencyService;
-use App\Services\Radius\RadiusCoaService;
+use App\Services\Radius\RadiusCoaDispatcher;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\PreAuthTenantResolver;
@@ -39,7 +39,7 @@ final class MfsWebhookController extends Controller
 {
     public function __construct(
         private readonly RadiusSyncService $radiusSync,
-        private readonly RadiusCoaService $radiusCoa,
+        private readonly RadiusCoaDispatcher $coaDispatcher,
         private readonly DoubleEntryLedgerService $ledgerService,
         private readonly BillingAuditService $auditService,
         private readonly PrometheusMetricsService $metricsService,
@@ -58,110 +58,67 @@ final class MfsWebhookController extends Controller
     }
 
     /**
-     * Resolve tenant-scoped webhook secret(s) from PaymentGatewayConfig when an
-     * active configuration exists for ($tenantId, $gateway).
+     * Resolve tenant-scoped webhook secret(s) from PaymentGatewayConfig.
      *
-     * When a tenant row exists, ONLY that tenant's decrypted secret(s) are
-     * returned (fail closed if empty). Global config/secret-file fallback is
-     * used only when no tenant-scoped PaymentGatewayConfig row is present.
+     * Fails closed (returns an empty array) whenever no tenant can be resolved
+     * or no active PaymentGatewayConfig exists for ($tenantId, $gateway).
+     * Global config/secret-file fallbacks are intentionally disallowed.
      *
      * @return list<string>
      */
     private function resolveTenantWebhookSecrets(?int $tenantId, string $gateway): array
     {
-        if ($tenantId !== null && $tenantId > 0) {
-            /** @var PaymentGatewayConfig|null $config */
-            $config = DB::transaction(function () use ($tenantId, $gateway): ?PaymentGatewayConfig {
-                PostgresTenantGuc::set($tenantId);
+        if ($tenantId === null || $tenantId <= 0) {
+            Log::warning('MFS webhook rejected: unable to resolve tenant for gateway config', [
+                'gateway' => $gateway,
+            ]);
 
-                return PaymentGatewayConfig::withoutGlobalScopes()
-                    ->where('tenant_id', $tenantId)
-                    ->where('provider', $gateway)
-                    ->where('is_active', true)
-                    ->first();
-            });
-
-            if ($config !== null) {
-                $tenantSecrets = [];
-
-                $primary = trim((string) ($config->webhook_secret_encrypted ?? ''));
-                if ($primary !== '') {
-                    $tenantSecrets[] = $primary;
-                }
-
-                $creds = is_array($config->credentials) ? $config->credentials : [];
-                $credSecret = isset($creds['webhook_secret']) && is_string($creds['webhook_secret'])
-                    ? trim($creds['webhook_secret'])
-                    : '';
-                if ($credSecret !== '' && ! in_array($credSecret, $tenantSecrets, true)) {
-                    $tenantSecrets[] = $credSecret;
-                }
-
-                $previous = isset($creds['previous_webhook_secret']) && is_string($creds['previous_webhook_secret'])
-                    ? trim($creds['previous_webhook_secret'])
-                    : '';
-                if ($previous !== '' && ! in_array($previous, $tenantSecrets, true)) {
-                    $tenantSecrets[] = $previous;
-                }
-
-                return $tenantSecrets;
-            }
+            return [];
         }
 
-        return $this->resolveWebhookSecrets($gateway);
-    }
+        /** @var PaymentGatewayConfig|null $config */
+        $config = DB::transaction(function () use ($tenantId, $gateway): ?PaymentGatewayConfig {
+            PostgresTenantGuc::set($tenantId);
 
-    /**
-     * Resolve all valid webhook secrets for a gateway (supports dual-key rotation).
-     * Returns array of secrets to try in order (current first, then previous).
-     * During key rotation, both old and new keys are valid for 24-48 hour overlap.
-     */
-    private function resolveWebhookSecrets(string $gateway): array
-    {
-        $configKey = "services.{$gateway}.webhook_secrets";
-        $secrets = config($configKey);
+            return PaymentGatewayConfig::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('provider', $gateway)
+                ->where('is_active', true)
+                ->first();
+        });
 
-        if (is_array($secrets) && count($secrets) > 0) {
-            // Filter out empty values
-            return array_values(array_filter($secrets, fn ($s) => ! empty($s)));
+        if ($config === null) {
+            Log::warning('MFS webhook rejected: active tenant PaymentGatewayConfig not found', [
+                'tenant_id' => $tenantId,
+                'gateway' => $gateway,
+            ]);
+
+            return [];
         }
 
-        // Fallback to legacy single secret resolution
-        $legacySecret = $this->resolveLegacyWebhookSecret($gateway);
-        if ($legacySecret !== '') {
-            return [$legacySecret];
+        $tenantSecrets = [];
+
+        $primary = trim((string) ($config->webhook_secret_encrypted ?? ''));
+        if ($primary !== '') {
+            $tenantSecrets[] = $primary;
         }
 
-        if (app()->environment('production')) {
-            Log::critical("MFS webhook secret is missing in production environment for gateway: {$gateway}");
-            abort(500, 'Webhook gateway secret not configured');
+        $creds = is_array($config->credentials) ? $config->credentials : [];
+        $credSecret = isset($creds['webhook_secret']) && is_string($creds['webhook_secret'])
+            ? trim($creds['webhook_secret'])
+            : '';
+        if ($credSecret !== '' && ! in_array($credSecret, $tenantSecrets, true)) {
+            $tenantSecrets[] = $credSecret;
         }
 
-        return ["sandbox_{$gateway}_secret_2026"];
-    }
-
-    /**
-     * Legacy single secret resolution for backward compatibility.
-     */
-    private function resolveLegacyWebhookSecret(string $gateway): string
-    {
-        $secretFile = "/run/secrets/{$gateway}_secret";
-        if (file_exists($secretFile) && is_readable($secretFile)) {
-            $secretVal = trim((string) file_get_contents($secretFile));
-            if ($secretVal !== '') {
-                return $secretVal;
-            }
+        $previous = isset($creds['previous_webhook_secret']) && is_string($creds['previous_webhook_secret'])
+            ? trim($creds['previous_webhook_secret'])
+            : '';
+        if ($previous !== '' && ! in_array($previous, $tenantSecrets, true)) {
+            $tenantSecrets[] = $previous;
         }
 
-        $val = match ($gateway) {
-            'bkash' => config('services.bkash.webhook_secret')
-                ?: config('services.bkash.app_secret'),
-            'nagad' => config('services.nagad.webhook_secret')
-                ?: config('services.nagad.merchant_key'),
-            default => null,
-        };
-
-        return $val ?? '';
+        return $tenantSecrets;
     }
 
     private function processWebhook(Request $request, string $gateway): JsonResponse
@@ -474,7 +431,8 @@ final class MfsWebhookController extends Controller
                         'tenant_id' => $tenantId,
                     ]);
 
-                    // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS (tenant-scoped Citus SET LOCAL)
+                    // Dispatch RFC 5176 CoA/PoD Disconnect asynchronously via RadiusCoaDispatcher
+                    // (afterCommit, ShouldBeUnique, per-NAS rate limit, and circuit breaker).
                     $nas = DB::transaction(function () use ($tenantId): ?object {
                         PostgresTenantGuc::set($tenantId);
 
@@ -482,25 +440,12 @@ final class MfsWebhookController extends Controller
                     });
                     $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
 
-                    $radiusSecret = null;
-                    if (file_exists('/run/secrets/radius_secret')) {
-                        $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
-                    }
-                    if (empty($radiusSecret)) {
-                        $radiusSecret = $nas
-                            ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
-                            : (string) config('services.radius.secret', '${RADIUS_SECRET}');
-                    }
-
-                    $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
-
                     try {
-                        $this->radiusCoa->disconnectSession(
-                            $subscriber->username,
-                            $nasIp,
-                            $radiusSecret,
-                            null,
-                            $coaPort
+                        $this->coaDispatcher->dispatchExpiryDisconnect(
+                            subscriber: $subscriber,
+                            nasId: $nas ? (int) $nas->id : null,
+                            version: "mfs:{$gateway}:{$data['trx_id']}",
+                            reason: 'mfs_payment_settlement',
                         );
 
                         $this->auditService->logEvent(
@@ -508,7 +453,7 @@ final class MfsWebhookController extends Controller
                             entityType: 'coa_session',
                             entityId: $subscriber->username,
                             actorType: 'system',
-                            actorId: 'RadiusCoaService',
+                            actorId: 'RadiusCoaDispatcher',
                             prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
                             newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
                             ipAddress: $nasIp

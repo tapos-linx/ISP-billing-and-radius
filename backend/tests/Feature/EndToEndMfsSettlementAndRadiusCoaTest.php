@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\PaymentGatewayConfig;
 use App\Models\User;
 use App\Services\Auth\TotpService;
 use App\Services\Radius\RadiusCoaService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -29,9 +31,20 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
         parent::setUp();
 
         $this->trxId = 'TRX_BKASH_E2E_'.bin2hex(random_bytes(6));
-        $this->secret = (string) (config('services.bkash.webhook_secret')
-            ?: (config('services.bkash.app_secret')
-            ?: env('BKASH_WEBHOOK_SECRET', env('BKASH_APP_SECRET', 'local-test-bkash-secret-123456'))));
+        $this->secret = 'e2e_tenant_bkash_secret_'.bin2hex(random_bytes(8));
+
+        DB::transaction(function (): void {
+            PostgresTenantGuc::set(1);
+            PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => 1, 'provider' => 'bkash'],
+                [
+                    'is_active' => true,
+                    'is_sandbox' => true,
+                    'credentials' => ['store_id' => 'e2e_bkash_store'],
+                    'webhook_secret_encrypted' => $this->secret,
+                ],
+            );
+        });
 
         $this->cleanUpTestData();
         $this->seedExpiredSubscriber();

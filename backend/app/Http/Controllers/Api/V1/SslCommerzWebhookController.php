@@ -313,46 +313,47 @@ class SslCommerzWebhookController extends Controller
 
     /**
      * Load tenant-scoped SSLCommerz webhook secret(s) from PaymentGatewayConfig.
-     * When an active tenant config exists, ONLY that tenant's secret(s) are used.
+     * Fails closed (returns empty array) when no tenant is resolved or no active
+     * tenant-scoped PaymentGatewayConfig exists.
      *
      * @return list<string>
      */
     private function resolveWebhookSecrets(?int $tenantId): array
     {
-        if ($tenantId !== null && $tenantId > 0) {
-            /** @var PaymentGatewayConfig|null $config */
-            $config = DB::transaction(function () use ($tenantId): ?PaymentGatewayConfig {
-                PostgresTenantGuc::set($tenantId);
+        if ($tenantId === null || $tenantId <= 0) {
+            return [];
+        }
 
-                return PaymentGatewayConfig::withoutGlobalScopes()
-                    ->where('tenant_id', $tenantId)
-                    ->where('provider', 'sslcommerz')
-                    ->where('is_active', true)
-                    ->first();
-            });
+        /** @var PaymentGatewayConfig|null $config */
+        $config = DB::transaction(function () use ($tenantId): ?PaymentGatewayConfig {
+            PostgresTenantGuc::set($tenantId);
 
-            if ($config !== null) {
-                $secrets = [];
-                $primary = trim((string) ($config->webhook_secret_encrypted ?? ''));
-                if ($primary !== '') {
-                    $secrets[] = $primary;
-                }
+            return PaymentGatewayConfig::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('provider', 'sslcommerz')
+                ->where('is_active', true)
+                ->first();
+        });
 
-                $creds = is_array($config->credentials) ? $config->credentials : [];
-                foreach (['webhook_secret', 'previous_webhook_secret'] as $key) {
-                    $candidate = isset($creds[$key]) && is_string($creds[$key]) ? trim($creds[$key]) : '';
-                    if ($candidate !== '' && ! in_array($candidate, $secrets, true)) {
-                        $secrets[] = $candidate;
-                    }
-                }
+        if ($config === null) {
+            return [];
+        }
 
-                return $secrets;
+        $secrets = [];
+        $primary = trim((string) ($config->webhook_secret_encrypted ?? ''));
+        if ($primary !== '') {
+            $secrets[] = $primary;
+        }
+
+        $creds = is_array($config->credentials) ? $config->credentials : [];
+        foreach (['webhook_secret', 'previous_webhook_secret'] as $key) {
+            $candidate = isset($creds[$key]) && is_string($creds[$key]) ? trim($creds[$key]) : '';
+            if ($candidate !== '' && ! in_array($candidate, $secrets, true)) {
+                $secrets[] = $candidate;
             }
         }
 
-        $fallback = trim((string) config('services.sslcommerz.webhook_secret', ''));
-
-        return $fallback !== '' ? [$fallback] : [];
+        return $secrets;
     }
 
     /**

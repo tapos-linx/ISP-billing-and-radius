@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\BillingAuditLog;
+use App\Models\PaymentGatewayConfig;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Payments\WebhookIdempotencyService;
 use App\Services\Tenant\PostgresTenantGuc;
@@ -61,8 +62,22 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
             ],
         ]);
 
-        $this->secret = (string) (config('services.bkash.webhook_secret')
-            ?: (config('services.bkash.app_secret') ?: 'sandbox_bkash_secret_2026'));
+        $this->secret = 'p01_tenant_bkash_secret_'.bin2hex(random_bytes(8));
+
+        foreach ([1, 2] as $tenantId) {
+            DB::transaction(function () use ($tenantId): void {
+                PostgresTenantGuc::set($tenantId);
+                PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                    ['tenant_id' => $tenantId, 'provider' => 'bkash'],
+                    [
+                        'is_active' => true,
+                        'is_sandbox' => true,
+                        'credentials' => ['store_id' => "p01_bkash_{$tenantId}"],
+                        'webhook_secret_encrypted' => $this->secret,
+                    ],
+                );
+            });
+        }
     }
 
     protected function tearDown(): void

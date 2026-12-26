@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Security;
 
+use App\Models\PaymentGatewayConfig;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
@@ -26,14 +28,30 @@ class WebhookSecurityTest extends TestCase
      * itself sourced from MFS_WEBHOOK_HMAC_KEY) instead of a hardcoded literal,
      * so the signature tests sign with the same key the controller checks.
      */
+    private function seedTenantGatewayConfig(string $provider, string $secret): void
+    {
+        DB::transaction(function () use ($provider, $secret): void {
+            PostgresTenantGuc::set(1);
+            PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => 1, 'provider' => $provider],
+                [
+                    'is_active' => true,
+                    'is_sandbox' => true,
+                    'credentials' => ['store_id' => "webhook_sec_{$provider}"],
+                    'webhook_secret_encrypted' => $secret,
+                ],
+            );
+        });
+    }
+
     private function bkashSecret(): string
     {
-        return (string) config('services.bkash.webhook_secret');
+        return (string) (config('services.bkash.webhook_secret') ?: 'webhook_sec_bkash_test_key_2026');
     }
 
     private function sslcommerzSecret(): string
     {
-        return (string) config('services.sslcommerz.webhook_secret');
+        return (string) (config('services.sslcommerz.webhook_secret') ?: 'webhook_sec_sslcommerz_test_key_2026');
     }
 
     /**
@@ -43,6 +61,9 @@ class WebhookSecurityTest extends TestCase
      */
     private function seedInvoiceSubscriberBinding(): array
     {
+        $this->seedTenantGatewayConfig('bkash', $this->bkashSecret());
+        $this->seedTenantGatewayConfig('sslcommerz', $this->sslcommerzSecret());
+
         $invoiceId = '00000000-0000-0000-0000-000000000000';
         $subscriberId = '11111111-1111-1111-1111-111111111111';
 

@@ -9,6 +9,7 @@ use App\Jobs\RestoreSubscriberOnPaymentJob;
 use App\Jobs\SendSmsNotificationJob;
 use App\Mail\InvoiceGeneratedMail;
 use App\Models\Invoice;
+use App\Models\PaymentGatewayConfig;
 use App\Models\PaymentToken;
 use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
@@ -139,7 +140,18 @@ class CommunicationsAndCardPaymentsTest extends TestCase
 
     public function test_sslcommerz_payment_initiation_and_ipn_settlement(): void
     {
-        config(['services.sslcommerz.webhook_secret' => $this->sslCommerzWebhookSecret]);
+        DB::transaction(function (): void {
+            PostgresTenantGuc::set(1);
+            PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => 1, 'provider' => 'sslcommerz'],
+                [
+                    'is_active' => true,
+                    'is_sandbox' => true,
+                    'credentials' => ['store_id' => 'comm_card_ssl_store'],
+                    'webhook_secret_encrypted' => $this->sslCommerzWebhookSecret,
+                ],
+            );
+        });
         // Settlement dispatch runs on the sync queue in tests; assert on the
         // controller's own DB effects instead of executing the unblock job.
         Queue::fake([RestoreSubscriberOnPaymentJob::class]);

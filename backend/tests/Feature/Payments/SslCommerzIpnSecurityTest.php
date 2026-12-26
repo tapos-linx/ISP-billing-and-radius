@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Payments;
 
 use App\Jobs\RestoreSubscriberOnPaymentJob;
+use App\Models\PaymentGatewayConfig;
+use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
@@ -26,7 +28,18 @@ class SslCommerzIpnSecurityTest extends TestCase
     {
         parent::setUp();
         config(['app.testing' => true]);
-        config(['services.sslcommerz.webhook_secret' => $this->secret]);
+        DB::transaction(function (): void {
+            PostgresTenantGuc::set(1);
+            PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => 1, 'provider' => 'sslcommerz'],
+                [
+                    'is_active' => true,
+                    'is_sandbox' => true,
+                    'credentials' => ['store_id' => 'ssl_sec_store'],
+                    'webhook_secret_encrypted' => $this->secret,
+                ],
+            );
+        });
         Redis::flushdb();
     }
 

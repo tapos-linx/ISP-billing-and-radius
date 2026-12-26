@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Security;
 
 use App\Models\Invoice;
+use App\Models\PaymentGatewayConfig;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Billing\DunningPipelineService;
@@ -370,11 +371,22 @@ class Wave1BDistributedRlsPrepTest extends TestCase
     #[Test]
     public function mfs_webhook_skips_radius_sync_without_fallback_when_ssha_password_missing(): void
     {
-        [, $subscriber, $invoice] = $this->seedSubscriberAndInvoice('mfs');
+        [$tenantId, $subscriber, $invoice] = $this->seedSubscriberAndInvoice('mfs');
         $trxId = 'MFS_NOPW_'.Str::random(10);
         $nonce = 'nonce_'.bin2hex(random_bytes(8));
         $secret = 'w1b_mfs_secret_'.bin2hex(random_bytes(6));
-        config(['services.bkash.webhook_secrets' => [$secret]]);
+        DB::transaction(function () use ($tenantId, $secret): void {
+            PostgresTenantGuc::set($tenantId);
+            PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => $tenantId, 'provider' => 'bkash'],
+                [
+                    'is_active' => true,
+                    'is_sandbox' => true,
+                    'credentials' => ['store_id' => "w1b_bkash_{$tenantId}"],
+                    'webhook_secret_encrypted' => $secret,
+                ],
+            );
+        });
 
         $payload = [
             'trx_id' => $trxId,
