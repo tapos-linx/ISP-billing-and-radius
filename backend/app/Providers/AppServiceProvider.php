@@ -45,8 +45,12 @@ use App\Models\Package;
 use App\Models\PackageChange;
 use App\Models\Payment;
 use App\Models\Payroll;
+use App\Models\PayrollRun;
 use App\Models\PurchaseOrder;
 use App\Models\SalaryStructure;
+use App\Models\StaffAdvance;
+use App\Models\StaffCommissionRule;
+use App\Models\StaffSalaryStructure;
 use App\Models\Subscriber;
 use App\Models\Subzone;
 use App\Models\SupplierInvoice;
@@ -94,8 +98,12 @@ use App\Policies\PackageChangePolicy;
 use App\Policies\PackagePolicy;
 use App\Policies\PaymentPolicy;
 use App\Policies\PayrollPolicy;
+use App\Policies\PayrollRunPolicy;
 use App\Policies\PurchaseOrderPolicy;
 use App\Policies\SalaryStructurePolicy;
+use App\Policies\StaffAdvancePolicy;
+use App\Policies\StaffCommissionRulePolicy;
+use App\Policies\StaffSalaryStructurePolicy;
 use App\Policies\SubscriberPolicy;
 use App\Policies\SubzonePolicy;
 use App\Policies\SupplierInvoicePolicy;
@@ -226,7 +234,11 @@ final class AppServiceProvider extends ServiceProvider
         Gate::policy(EmployeeDepartment::class, EmployeeDepartmentPolicy::class);
         Gate::policy(Leave::class, LeavePolicy::class);
         Gate::policy(Payroll::class, PayrollPolicy::class);
+        Gate::policy(PayrollRun::class, PayrollRunPolicy::class);
         Gate::policy(SalaryStructure::class, SalaryStructurePolicy::class);
+        Gate::policy(StaffSalaryStructure::class, StaffSalaryStructurePolicy::class);
+        Gate::policy(StaffCommissionRule::class, StaffCommissionRulePolicy::class);
+        Gate::policy(StaffAdvance::class, StaffAdvancePolicy::class);
 
         // P0-12: Loan, Advance & Agent Management — HR-confidential RBAC
         Gate::policy(EmployeeLoan::class, EmployeeLoanPolicy::class);
