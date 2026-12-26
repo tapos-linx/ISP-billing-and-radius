@@ -110,7 +110,7 @@ class StripeGateway implements PaymentGatewayInterface
                 'verified' => false,
                 'gateway' => 'stripe',
                 'trx_id' => '',
-                'amount_bdt' => 0.0,
+                'amount_bdt' => '0.00',
                 'status' => 'MISSING_ID',
                 'raw_response' => 'No session_id or payment_intent provided',
             ];
@@ -121,7 +121,7 @@ class StripeGateway implements PaymentGatewayInterface
                 'verified' => true,
                 'gateway' => 'stripe',
                 'trx_id' => 'pi_mock_'.time(),
-                'amount_bdt' => (float) ($payload['amount'] ?? 1000.00),
+                'amount_bdt' => $this->normalizeDecimalAmount($payload['amount'] ?? '1000.00'),
                 'status' => 'succeeded',
                 'raw_response' => ['status' => 'succeeded', 'id' => $sessionId],
             ];
@@ -140,7 +140,7 @@ class StripeGateway implements PaymentGatewayInterface
                 'verified' => $verified,
                 'gateway' => 'stripe',
                 'trx_id' => (string) ($data['payment_intent'] ?? $sessionId),
-                'amount_bdt' => (float) (($data['amount_total'] ?? 0) / 100),
+                'amount_bdt' => $this->minorUnitsToDecimal($data['amount_total'] ?? 0),
                 'status' => $paymentStatus,
                 'raw_response' => $data,
             ];
@@ -151,7 +151,7 @@ class StripeGateway implements PaymentGatewayInterface
                 'verified' => false,
                 'gateway' => 'stripe',
                 'trx_id' => $sessionId,
-                'amount_bdt' => 0.0,
+                'amount_bdt' => '0.00',
                 'status' => 'ERROR',
                 'raw_response' => $e->getMessage(),
             ];
@@ -201,7 +201,7 @@ class StripeGateway implements PaymentGatewayInterface
         }
 
         $trxId = (string) ($dataObject['payment_intent'] ?? $dataObject['id'] ?? $eventId);
-        $amountBdt = (float) (($dataObject['amount_total'] ?? $dataObject['amount'] ?? 0) / 100);
+        $amountBdt = $this->minorUnitsToDecimal($dataObject['amount_total'] ?? $dataObject['amount'] ?? 0);
         $invoiceId = (string) ($dataObject['metadata']['invoice_id'] ?? $dataObject['client_reference_id'] ?? '');
         $subscriberId = (string) ($dataObject['metadata']['subscriber_id'] ?? '');
 
@@ -356,5 +356,42 @@ class StripeGateway implements PaymentGatewayInterface
         if (! $matched) {
             throw new RuntimeException('Stripe webhook signature verification failed.');
         }
+    }
+
+    private function normalizeDecimalAmount(mixed $value): string
+    {
+        if (is_string($value) && preg_match('/^\s*(-?)(\d+)(?:\.(\d+))?\s*$/', $value, $matches) === 1) {
+            $sign = $matches[1];
+            $whole = ltrim($matches[2], '0');
+            $whole = $whole === '' ? '0' : $whole;
+            $fraction = substr(str_pad($matches[3] ?? '', 2, '0'), 0, 2);
+
+            return "{$sign}{$whole}.{$fraction}";
+        }
+
+        if (is_int($value) || is_float($value) || is_numeric($value)) {
+            return number_format((float) $value, 2, '.', '');
+        }
+
+        return '0.00';
+    }
+
+    private function minorUnitsToDecimal(mixed $minorUnits): string
+    {
+        if (is_int($minorUnits) || (is_string($minorUnits) && preg_match('/^-?\d+$/', trim($minorUnits)) === 1)) {
+            $units = (int) $minorUnits;
+            $sign = $units < 0 ? '-' : '';
+            $abs = abs($units);
+            $whole = intdiv($abs, 100);
+            $fraction = str_pad((string) ($abs % 100), 2, '0', STR_PAD_LEFT);
+
+            return "{$sign}{$whole}.{$fraction}";
+        }
+
+        if (is_numeric($minorUnits)) {
+            return number_format(((float) $minorUnits) / 100, 2, '.', '');
+        }
+
+        return '0.00';
     }
 }

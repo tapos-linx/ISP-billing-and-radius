@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\MfsWebhookRequest;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PaymentGatewayConfig;
 use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
@@ -48,16 +49,66 @@ final class MfsWebhookController extends Controller
 
     public function handleBkash(Request $request): JsonResponse
     {
-        $secrets = $this->resolveWebhookSecrets('bkash');
-
-        return $this->processWebhook($request, 'bkash', $secrets);
+        return $this->processWebhook($request, 'bkash');
     }
 
     public function handleNagad(Request $request): JsonResponse
     {
-        $secrets = $this->resolveWebhookSecrets('nagad');
+        return $this->processWebhook($request, 'nagad');
+    }
 
-        return $this->processWebhook($request, 'nagad', $secrets);
+    /**
+     * Resolve tenant-scoped webhook secret(s) from PaymentGatewayConfig when an
+     * active configuration exists for ($tenantId, $gateway).
+     *
+     * When a tenant row exists, ONLY that tenant's decrypted secret(s) are
+     * returned (fail closed if empty). Global config/secret-file fallback is
+     * used only when no tenant-scoped PaymentGatewayConfig row is present.
+     *
+     * @return list<string>
+     */
+    private function resolveTenantWebhookSecrets(?int $tenantId, string $gateway): array
+    {
+        if ($tenantId !== null && $tenantId > 0) {
+            /** @var PaymentGatewayConfig|null $config */
+            $config = DB::transaction(function () use ($tenantId, $gateway): ?PaymentGatewayConfig {
+                PostgresTenantGuc::set($tenantId);
+
+                return PaymentGatewayConfig::withoutGlobalScopes()
+                    ->where('tenant_id', $tenantId)
+                    ->where('provider', $gateway)
+                    ->where('is_active', true)
+                    ->first();
+            });
+
+            if ($config !== null) {
+                $tenantSecrets = [];
+
+                $primary = trim((string) ($config->webhook_secret_encrypted ?? ''));
+                if ($primary !== '') {
+                    $tenantSecrets[] = $primary;
+                }
+
+                $creds = is_array($config->credentials) ? $config->credentials : [];
+                $credSecret = isset($creds['webhook_secret']) && is_string($creds['webhook_secret'])
+                    ? trim($creds['webhook_secret'])
+                    : '';
+                if ($credSecret !== '' && ! in_array($credSecret, $tenantSecrets, true)) {
+                    $tenantSecrets[] = $credSecret;
+                }
+
+                $previous = isset($creds['previous_webhook_secret']) && is_string($creds['previous_webhook_secret'])
+                    ? trim($creds['previous_webhook_secret'])
+                    : '';
+                if ($previous !== '' && ! in_array($previous, $tenantSecrets, true)) {
+                    $tenantSecrets[] = $previous;
+                }
+
+                return $tenantSecrets;
+            }
+        }
+
+        return $this->resolveWebhookSecrets($gateway);
     }
 
     /**
@@ -113,19 +164,33 @@ final class MfsWebhookController extends Controller
         return $val ?? '';
     }
 
-    private function processWebhook(Request $request, string $gateway, array $secrets): JsonResponse
+    private function processWebhook(Request $request, string $gateway): JsonResponse
     {
         $startTime = microtime(true);
         $signature = (string) ($request->header('X-Webhook-Signature') ?: $request->header('X-MFS-Signature', ''));
         $rawContent = (string) $request->getContent();
 
+        // Pre-resolve tenant_id solely from explicit UUID fields so HMAC can be
+        // checked against tenant-scoped PaymentGatewayConfig credentials without
+        // leaking whether the invoice/subscriber binding exists on bad signatures.
+        $candidateInvoiceId = $request->input('invoice_id');
+        $candidateSubscriberId = $request->input('subscriber_id');
+        $preResolvedTenantId = (is_string($candidateInvoiceId) && is_string($candidateSubscriberId)
+            && Str::isUuid($candidateInvoiceId) && Str::isUuid($candidateSubscriberId))
+            ? $this->resolveTenantId($candidateInvoiceId, $candidateSubscriberId)
+            : null;
+
+        $secrets = $this->resolveTenantWebhookSecrets($preResolvedTenantId, $gateway);
+
         // Try each secret in order (current first, then previous for rotation overlap)
         $valid = false;
-        foreach ($secrets as $secret) {
-            $expected = hash_hmac('sha256', $rawContent, $secret);
-            if (hash_equals($expected, $signature)) {
-                $valid = true;
-                break;
+        if ($signature !== '') {
+            foreach ($secrets as $secret) {
+                $expected = hash_hmac('sha256', $rawContent, $secret);
+                if (hash_equals($expected, $signature)) {
+                    $valid = true;
+                    break;
+                }
             }
         }
 
@@ -150,11 +215,12 @@ final class MfsWebhookController extends Controller
         $formRequest->validateResolved();
 
         $data = $formRequest->validated();
+        $exactAmountBdt = WebhookIdempotencyService::normalizeDecimalAmount($data['amount_bdt']);
 
         // P0-1: Resolve tenant_id from invoice/subscriber BEFORE acquiring any
         // idempotency record or lock. This validates the invoice→subscriber
         // binding and establishes tenant context.
-        $tenantId = $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
+        $tenantId = $preResolvedTenantId ?? $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
         if ($tenantId === null || $tenantId <= 0) {
             $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'rejected']);
             Log::warning('MFS Webhook rejected: unable to resolve tenant from invoice/subscriber', [
@@ -181,7 +247,7 @@ final class MfsWebhookController extends Controller
                 $data['trx_id'],
                 $data['subscriber_id'],
                 $data['invoice_id'],
-                (float) $data['amount_bdt']
+                $exactAmountBdt
             );
 
             if ($claim !== WebhookIdempotencyService::CLAIM_CLAIMED) {
@@ -219,14 +285,19 @@ final class MfsWebhookController extends Controller
 
         try {
             try {
-                $subscriber = DB::transaction(function () use ($data, $gateway, $request, $tenantId) {
+                $subscriber = DB::transaction(function () use ($data, $exactAmountBdt, $gateway, $request, $tenantId) {
                     PostgresTenantGuc::set($tenantId);
 
-                    // 1. Fetch & Settle Invoice (tenant-scoped via global scope)
-                    $invoice = Invoice::where('invoice_id', $data['invoice_id'])->first();
+                    // 1. Fetch & Lock Invoice (tenant-scoped via explicit filters + global scope)
+                    $invoice = Invoice::where('invoice_id', $data['invoice_id'])
+                        ->where('subscriber_id', $data['subscriber_id'])
+                        ->where('tenant_id', $tenantId)
+                        ->lockForUpdate()
+                        ->first();
                     if ($invoice) {
                         // Ensure double-entry invoice issuance is recorded if not already posted
                         $hasArEntry = DB::table('ledger_entries')
+                            ->where('tenant_id', $tenantId)
                             ->where('invoice_id', $invoice->invoice_id)
                             ->where('debit_bdt', '>', 0)
                             ->exists();
@@ -261,13 +332,13 @@ final class MfsWebhookController extends Controller
                         }
                     }
 
-                    // 2. Create Payment Record (tenant_id from resolved context)
+                    // 2. Create Payment Record (tenant_id from resolved context, exact decimal string)
                     $payment = Payment::create([
                         'payment_id' => (string) Str::uuid(),
                         'invoice_id' => $data['invoice_id'],
                         'subscriber_id' => $data['subscriber_id'],
                         'tenant_id' => $tenantId,
-                        'amount_bdt' => $data['amount_bdt'],
+                        'amount_bdt' => $exactAmountBdt,
                         'gateway' => $gateway,
                         'trx_id' => $data['trx_id'],
                         'status' => 'completed',
@@ -306,9 +377,10 @@ final class MfsWebhookController extends Controller
                         ipAddress: $request->ip()
                     );
 
-                    // 5. Extend Subscriber Expiration & Activate Line (tenant-scoped)
+                    // 5. Lock & Extend Subscriber Expiration & Activate Line (tenant-scoped)
                     $existingSub = Subscriber::where('subscriber_id', $data['subscriber_id'])
                         ->where('tenant_id', $tenantId)
+                        ->lockForUpdate()
                         ->first();
 
                     $expiresAt = $existingSub ? ($existingSub->expires_at ?? null) : null;

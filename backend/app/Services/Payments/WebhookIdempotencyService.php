@@ -49,20 +49,22 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
         string $trxId,
         string $subscriberId,
         string $invoiceId,
-        float $amountBdt
+        string|int|float $amountBdt
     ): string {
         if ($tenantId <= 0) {
             throw new InvalidArgumentException('WebhookIdempotencyService::claimTransaction requires a positive tenantId.');
         }
 
-        return DB::transaction(function () use ($tenantId, $gateway, $trxId, $subscriberId, $invoiceId, $amountBdt): string {
+        $exactAmount = self::normalizeDecimalAmount($amountBdt);
+
+        return DB::transaction(function () use ($tenantId, $gateway, $trxId, $subscriberId, $invoiceId, $exactAmount): string {
             PostgresTenantGuc::set($tenantId);
 
             if (DB::connection()->getDriverName() === 'pgsql') {
                 $claimed = DB::selectOne(
                     "INSERT INTO payment_webhooks
                         (tenant_id, subscriber_id, invoice_id, gateway, trx_id, amount_bdt, hmac_verified, state, created_at, updated_at)
-                     VALUES (?, ?::uuid, ?::uuid, ?, ?, ?, true, ?, now(), now())
+                     VALUES (?, ?::uuid, ?::uuid, ?, ?, ?::numeric(10,2), true, ?, now(), now())
                      ON CONFLICT (tenant_id, gateway, trx_id) DO UPDATE
                         SET state = EXCLUDED.state,
                             subscriber_id = EXCLUDED.subscriber_id,
@@ -80,7 +82,7 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
                         $invoiceId,
                         $gateway,
                         $trxId,
-                        $amountBdt,
+                        $exactAmount,
                         self::STATE_PROCESSING,
                         self::STATE_FAILED,
                         self::STATE_RECEIVED,
@@ -118,7 +120,7 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
                     'invoice_id' => $invoiceId,
                     'gateway' => $gateway,
                     'trx_id' => $trxId,
-                    'amount_bdt' => $amountBdt,
+                    'amount_bdt' => $exactAmount,
                     'hmac_verified' => true,
                     'state' => self::STATE_PROCESSING,
                     'created_at' => now(),
@@ -136,7 +138,7 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
                         'state' => self::STATE_PROCESSING,
                         'subscriber_id' => $subscriberId,
                         'invoice_id' => $invoiceId,
-                        'amount_bdt' => $amountBdt,
+                        'amount_bdt' => $exactAmount,
                         'hmac_verified' => true,
                         'updated_at' => now(),
                     ]);
@@ -236,6 +238,28 @@ class WebhookIdempotencyService implements WebhookIdempotencyInterface
     private function shortLockKey(int $tenantId, string $gateway, string $trxId): string
     {
         return "webhook:{$tenantId}:{$gateway}:{$trxId}";
+    }
+
+    /**
+     * Normalize monetary input to an exact 2-decimal string without float math.
+     */
+    public static function normalizeDecimalAmount(string|int|float $value): string
+    {
+        if (is_int($value)) {
+            return $value.'.00';
+        }
+
+        $raw = is_float($value) ? number_format($value, 2, '.', '') : trim($value);
+        if (preg_match('/^(-?)(\d+)(?:\.(\d+))?$/', $raw, $matches) === 1) {
+            $sign = $matches[1];
+            $whole = ltrim($matches[2], '0');
+            $whole = $whole === '' ? '0' : $whole;
+            $fraction = substr(str_pad($matches[3] ?? '', 2, '0'), 0, 2);
+
+            return "{$sign}{$whole}.{$fraction}";
+        }
+
+        throw new InvalidArgumentException('Invalid decimal amount supplied for webhook idempotency claim.');
     }
 
     /**

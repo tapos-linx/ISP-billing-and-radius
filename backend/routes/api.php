@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\AamarPayWebhookController;
 use App\Http\Controllers\Api\V1\AgentCommissionController;
 use App\Http\Controllers\Api\V1\AgentController;
 use App\Http\Controllers\Api\V1\AiCopilotController;
@@ -186,8 +187,10 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
     // Public webhooks (payment gateways call these directly — no auth.token)
     Route::post('/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
+    Route::post('/aamarpay/ipn', [AamarPayWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
     Route::post('/stripe/webhook', [CardPaymentController::class, 'handleStripeWebhook'])->middleware('throttle:public-webhook');
     Route::post('/webhooks/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
+    Route::post('/webhooks/aamarpay/ipn', [AamarPayWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
 
     // P0-3: IPAM Endpoints — Tenant-isolated IP address management
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/ipam')->group(function (): void {

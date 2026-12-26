@@ -48,7 +48,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
         $subscriber = Subscriber::withoutGlobalScopes()->where('subscriber_id', $invoice->subscriber_id)->first();
         $subName = $subscriber ? $subscriber->username : 'Subscriber';
         $tranId = 'SSLC-'.date('Ymd').'-'.strtoupper(Str::random(8));
-        $totalAmount = (float) ($invoice->total_bdt ?: $invoice->amount_bdt);
+        $totalAmount = $this->normalizeDecimalAmount($invoice->total_bdt ?: $invoice->amount_bdt);
 
         $payload = [
             'store_id' => $storeId,
@@ -122,7 +122,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
                 'verified' => false,
                 'gateway' => 'sslcommerz',
                 'trx_id' => (string) ($payload['tran_id'] ?? ''),
-                'amount_bdt' => (float) ($payload['amount'] ?? 0),
+                'amount_bdt' => $this->normalizeDecimalAmount($payload['amount'] ?? '0.00'),
                 'status' => 'INVALID_PAYLOAD',
                 'raw_response' => 'Missing val_id',
             ];
@@ -134,7 +134,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
                 'verified' => true,
                 'gateway' => 'sslcommerz',
                 'trx_id' => (string) ($payload['tran_id'] ?? 'MOCK-SSLC-'.time()),
-                'amount_bdt' => (float) ($payload['amount'] ?? 1000.00),
+                'amount_bdt' => $this->normalizeDecimalAmount($payload['amount'] ?? '1000.00'),
                 'status' => 'VALIDATED',
                 'raw_response' => ['status' => 'VALIDATED', 'val_id' => $valId],
             ];
@@ -160,7 +160,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
                 'verified' => $verified,
                 'gateway' => 'sslcommerz',
                 'trx_id' => (string) ($data['tran_id'] ?? $payload['tran_id'] ?? ''),
-                'amount_bdt' => (float) ($data['amount'] ?? $payload['amount'] ?? 0),
+                'amount_bdt' => $this->normalizeDecimalAmount($data['amount'] ?? $payload['amount'] ?? '0.00'),
                 'status' => $status,
                 'raw_response' => $data,
             ];
@@ -171,7 +171,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
                 'verified' => false,
                 'gateway' => 'sslcommerz',
                 'trx_id' => (string) ($payload['tran_id'] ?? ''),
-                'amount_bdt' => 0.0,
+                'amount_bdt' => '0.00',
                 'status' => 'ERROR',
                 'raw_response' => $e->getMessage(),
             ];
@@ -182,7 +182,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
     {
         $tranId = (string) ($payload['tran_id'] ?? '');
         $status = (string) ($payload['status'] ?? '');
-        $amountBdt = (float) ($payload['amount'] ?? 0);
+        $amountBdt = $this->normalizeDecimalAmount($payload['amount'] ?? '0.00');
         $invoiceId = (string) ($payload['value_a'] ?? $payload['invoice_id'] ?? '');
         $subscriberId = (string) ($payload['value_b'] ?? $payload['subscriber_id'] ?? '');
 
@@ -230,6 +230,7 @@ class SslCommerzGateway implements PaymentGatewayInterface
             $invoice = Invoice::withoutGlobalScopes()
                 ->where('invoice_id', $invoiceId)
                 ->where('tenant_id', $resolvedTenantId)
+                ->lockForUpdate()
                 ->first();
             if ($invoice && $subscriberId === '') {
                 $subscriberId = (string) $invoice->subscriber_id;
@@ -260,7 +261,11 @@ class SslCommerzGateway implements PaymentGatewayInterface
             $this->ledgerService->recordPaymentSettlement($invoice, $payment);
 
             // Extend subscriber expiration & activate
-            $subscriber = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subscriberId)->first();
+            $subscriber = Subscriber::withoutGlobalScopes()
+                ->where('subscriber_id', $subscriberId)
+                ->where('tenant_id', $resolvedTenantId)
+                ->lockForUpdate()
+                ->first();
             if ($subscriber) {
                 $baseTime = ($subscriber->expires_at && $subscriber->expires_at->isFuture())
                     ? $subscriber->expires_at->copy()
@@ -329,5 +334,23 @@ class SslCommerzGateway implements PaymentGatewayInterface
             'invoice_id' => $invoiceId,
             'message' => 'Payment settled successfully and line unblocked',
         ];
+    }
+
+    private function normalizeDecimalAmount(mixed $value): string
+    {
+        if (is_string($value) && preg_match('/^\s*(-?)(\d+)(?:\.(\d+))?\s*$/', $value, $matches) === 1) {
+            $sign = $matches[1];
+            $whole = ltrim($matches[2], '0');
+            $whole = $whole === '' ? '0' : $whole;
+            $fraction = substr(str_pad($matches[3] ?? '', 2, '0'), 0, 2);
+
+            return "{$sign}{$whole}.{$fraction}";
+        }
+
+        if (is_int($value) || is_float($value) || is_numeric($value)) {
+            return number_format((float) $value, 2, '.', '');
+        }
+
+        return '0.00';
     }
 }
