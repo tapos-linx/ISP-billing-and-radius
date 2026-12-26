@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
 use App\Http\Controllers\Api\V1\BrandingController;
 use App\Http\Controllers\Api\V1\CardPaymentController;
+use App\Http\Controllers\Api\V1\CashCollectionReceiptController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
 use App\Http\Controllers\Api\V1\CreditRiskController;
 use App\Http\Controllers\Api\V1\DesignationController;
@@ -342,6 +343,11 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/shifts/open', [FinOpsAndBiController::class, 'openCashShift'])->middleware('permission:invoices.create');
         Route::post('/shifts/{id}/collect', [FinOpsAndBiController::class, 'collectCashPayment'])->middleware('permission:invoices.create');
         Route::post('/shifts/{id}/close', [FinOpsAndBiController::class, 'closeCashShift'])->middleware('permission:invoices.create');
+    });
+
+    // Phase 2 Task 3: Read-only thermal receipt API payload for field/POS cash collections
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cash-collections')->group(function (): void {
+        Route::get('/{collectionId}/receipt', [CashCollectionReceiptController::class, 'show'])->middleware('permission:cash_collections.view');
     });
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('notifications')->group(function (): void {
