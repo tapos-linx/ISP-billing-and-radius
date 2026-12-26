@@ -43,6 +43,7 @@ use App\Http\Controllers\Api\V1\MikrotikImportPreviewController;
 use App\Http\Controllers\Api\V1\MikrotikRadiusDiffController;
 use App\Http\Controllers\Api\V1\MobileSelfCareController;
 use App\Http\Controllers\Api\V1\NetworkAndFieldIntelligenceController;
+use App\Http\Controllers\Api\V1\NetworkMapController;
 use App\Http\Controllers\Api\V1\NetworkOperationsController;
 use App\Http\Controllers\Api\V1\NetworkSyncController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -214,6 +215,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::get('/mikrotik/{nasId}/radius-diff', [MikrotikRadiusDiffController::class, 'show'])
             ->whereNumber('nasId')
             ->middleware('permission:nas.view');
+        Route::get('/map', [NetworkMapController::class, 'map'])->middleware('permission:nas.view');
+        Route::get('/outage-impact', [NetworkMapController::class, 'outageImpact'])->middleware('permission:nas.view');
         Route::post('/mikrotik/backup', [NetworkOperationsController::class, 'triggerMikrotikBackup'])->middleware('permission:radius.coa');
         Route::get('/olts/{id}/autofind', [NetworkOperationsController::class, 'discoverOlts'])->middleware('role:NocEngineer');
         Route::post('/olts/{id}/provision', [NetworkOperationsController::class, 'provisionOnu'])->middleware('permission:config.push');
