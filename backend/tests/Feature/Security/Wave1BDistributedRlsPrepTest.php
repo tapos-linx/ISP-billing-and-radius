@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Security;
 
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\PaymentGatewayConfig;
 use App\Models\Subscriber;
 use App\Models\Tariff;
@@ -427,6 +428,19 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        PostgresTenantGuc::set($tenantId);
+        foreach ([
+            ['code' => LedgerAccount::CODE_CASH_MFS_CLEARING, 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit'],
+            ['code' => LedgerAccount::CODE_ACCOUNTS_RECEIVABLE, 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit'],
+            ['code' => LedgerAccount::CODE_NBR_VAT_OUTPUT_TAX, 'name' => 'NBR VAT Output Tax Payable (5%)', 'type' => 'liability', 'normal_balance' => 'credit'],
+            ['code' => LedgerAccount::CODE_BROADBAND_REVENUE, 'name' => 'Broadband Internet Service Revenue', 'type' => 'revenue', 'normal_balance' => 'credit'],
+        ] as $account) {
+            LedgerAccount::updateOrInsert(
+                ['tenant_id' => $tenantId, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => $tenantId, 'is_active' => true])
+            );
+        }
 
         $subscriber = Subscriber::withoutGlobalScopes()->create([
             'subscriber_id' => $subId,

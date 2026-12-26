@@ -84,7 +84,11 @@ class MonthlyPayrollService
             throw new AuthorizationException('You are not authorized to generate payroll for this tenant.');
         }
 
-        $periodStart = CarbonImmutable::create($year, $month, 1)->startOfMonth();
+        $periodStart = CarbonImmutable::create($year, $month, 1);
+        if ($periodStart === null) {
+            throw new InvalidArgumentException(sprintf('Invalid payroll period: %04d-%02d.', $year, $month));
+        }
+        $periodStart = $periodStart->startOfMonth();
         $periodEnd = $periodStart->endOfMonth();
         $newConnectionsByUser = $options['new_connections_by_user'] ?? [];
         $connectionFeeByUser = $options['connection_fee_by_user'] ?? [];
@@ -423,12 +427,16 @@ class MonthlyPayrollService
         );
     }
 
+    /**
+     * @return numeric-string
+     */
     private function computeCommission(?StaffCommissionRule $rule, string $baseAmountBdt, int $eventCount): string
     {
         if ($rule === null) {
             return '0.00';
         }
 
+        $baseAmountBdt = $this->normalizeMoney($baseAmountBdt);
         $commission = '0.00';
 
         if ($rule->calculation_type === StaffCommissionRule::CALC_TYPE_FIXED) {
@@ -443,7 +451,7 @@ class MonthlyPayrollService
             if ($rule->min_amount_bdt !== null && bccomp($baseAmountBdt, $this->normalizeMoney((string) $rule->min_amount_bdt), 2) < 0) {
                 return '0.00';
             }
-            $rate = bcdiv((string) $rule->rate_percent, '100', 6);
+            $rate = bcdiv($this->normalizeDecimal((string) $rule->rate_percent, 6), '100', 6);
             $raw = bcmul($baseAmountBdt, $rate, 6);
             $commission = $this->roundHalfUp($raw, 2);
         }
@@ -458,6 +466,9 @@ class MonthlyPayrollService
         return bccomp($commission, '0.00', 2) > 0 ? $commission : '0.00';
     }
 
+    /**
+     * @param  numeric-string  $amountBdt
+     */
     private function postBalancedExpenseJournal(
         int $tenantId,
         PayrollRun $run,
@@ -564,6 +575,7 @@ class MonthlyPayrollService
 
     /**
      * @param  list<string>  $amounts
+     * @return numeric-string
      */
     private function sumMoney(array $amounts): string
     {
@@ -575,19 +587,39 @@ class MonthlyPayrollService
         return $total;
     }
 
+    /**
+     * @return numeric-string
+     */
     private function normalizeMoney(string $value): string
+    {
+        return $this->normalizeDecimal($value, 2);
+    }
+
+    /**
+     * @param  int<0, max>  $scale
+     * @return numeric-string
+     */
+    private function normalizeDecimal(string $value, int $scale): string
     {
         $trimmed = trim($value);
         if ($trimmed === '' || ! is_numeric($trimmed)) {
-            return '0.00';
+            return bcadd('0', '0', $scale);
         }
 
-        return bcadd($trimmed, '0', 2);
+        return bcadd($trimmed, '0', $scale);
     }
 
+    /**
+     * @param  numeric-string  $value
+     * @param  int<0, max>  $scale
+     * @return numeric-string
+     */
     private function roundHalfUp(string $value, int $scale): string
     {
         $offset = '0.'.str_repeat('0', $scale).'5';
+        if (! is_numeric($offset)) {
+            return bcadd($value, '0', $scale);
+        }
         $adjusted = str_starts_with($value, '-')
             ? bcsub($value, $offset, $scale + 4)
             : bcadd($value, $offset, $scale + 4);

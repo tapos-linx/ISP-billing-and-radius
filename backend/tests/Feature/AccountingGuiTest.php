@@ -10,6 +10,7 @@ use App\Models\LedgerEntry;
 use App\Models\Payment;
 use App\Models\Tenant;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ class AccountingGuiTest extends TestCase
         parent::tearDown();
     }
 
-    private function seedCoa(): void
+    private function seedCoaForTenant(int $tenantId): void
     {
         $accounts = [
             ['code' => '1010', 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true],
@@ -48,9 +49,19 @@ class AccountingGuiTest extends TestCase
             ['code' => '5100', 'name' => 'Payment Gateway Processing Expense', 'type' => 'expense', 'normal_balance' => 'debit', 'is_active' => true],
         ];
 
+        PostgresTenantGuc::set($tenantId);
         foreach ($accounts as $account) {
-            LedgerAccount::updateOrInsert(['code' => $account['code']], $account);
+            LedgerAccount::updateOrInsert(
+                ['tenant_id' => $tenantId, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => $tenantId])
+            );
         }
+    }
+
+    private function seedCoa(): void
+    {
+        $this->seedCoaForTenant(1);
+        $this->seedCoaForTenant(2);
     }
 
     private function createTenant(int $id, string $slug, string $name): Tenant
@@ -59,20 +70,28 @@ class AccountingGuiTest extends TestCase
         // cannot collide with explicit ids on Citus worker shards.
         DB::statement('DO $sync$ DECLARE max_id bigint; BEGIN SELECT COALESCE(MAX(id), 0) INTO max_id FROM tenants; WHILE nextval(\'tenants_id_seq\') <= max_id LOOP END LOOP; END $sync$;');
 
-        return Tenant::withoutGlobalScopes()->updateOrCreate(
+        $tenant = Tenant::withoutGlobalScopes()->updateOrCreate(
             ['id' => $id],
             ['slug' => $slug, 'name' => $name, 'type' => 'enterprise', 'status' => 'active']
         );
+
+        $this->seedCoaForTenant((int) $tenant->id);
+
+        return $tenant;
     }
 
     private function createIsolatedTenant(string $slugPrefix, string $name): Tenant
     {
-        return Tenant::withoutGlobalScopes()->create([
+        $tenant = Tenant::withoutGlobalScopes()->create([
             'slug' => $slugPrefix.'-'.Str::lower(Str::random(6)),
             'name' => $name,
             'type' => 'enterprise',
             'status' => 'active',
         ]);
+
+        $this->seedCoaForTenant((int) $tenant->id);
+
+        return $tenant;
     }
 
     private function createInvoice(string $invId, string $subId, int $tenantId, float $amount): Invoice
@@ -120,26 +139,28 @@ class AccountingGuiTest extends TestCase
 
     public function test_ledger_accounts_can_be_created_and_listed(): void
     {
+        $tenantId = (int) $this->createIsolatedTenant('tenant-coa-list', 'Tenant COA List')->id;
         $accounts = [
             ['code' => '1010', 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true],
             ['code' => '1100', 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true],
             ['code' => '4000', 'name' => 'Broadband Internet Service Revenue', 'type' => 'revenue', 'normal_balance' => 'credit', 'is_active' => true],
         ];
 
+        PostgresTenantGuc::set($tenantId);
         foreach ($accounts as $account) {
             LedgerAccount::updateOrInsert(
-                ['code' => $account['code']],
-                $account
+                ['tenant_id' => $tenantId, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => $tenantId])
             );
         }
 
         $codes = array_column($accounts, 'code');
-        $this->assertCount(3, LedgerAccount::whereIn('code', $codes)->get());
+        $this->assertCount(3, LedgerAccount::forTenant($tenantId)->whereIn('code', $codes)->get());
 
-        $assetAccounts = LedgerAccount::whereIn('code', $codes)->where('type', 'asset')->get();
+        $assetAccounts = LedgerAccount::forTenant($tenantId)->whereIn('code', $codes)->where('type', 'asset')->get();
         $this->assertCount(2, $assetAccounts);
 
-        $revenueAccounts = LedgerAccount::whereIn('code', $codes)->where('type', 'revenue')->get();
+        $revenueAccounts = LedgerAccount::forTenant($tenantId)->whereIn('code', $codes)->where('type', 'revenue')->get();
         $this->assertCount(1, $revenueAccounts);
     }
 
@@ -405,7 +426,7 @@ class AccountingGuiTest extends TestCase
         $reversalJournalId = (string) Str::uuid();
         LedgerEntry::create([
             'journal_entry_id' => $reversalJournalId,
-            'account_id' => LedgerAccount::where('code', '1100')->firstOrFail()->id,
+            'account_id' => LedgerAccount::forTenant(1)->where('code', '1100')->firstOrFail()->id,
             'tenant_id' => 1,
             'debit_bdt' => 0.00,
             'credit_bdt' => $amount,
@@ -414,7 +435,7 @@ class AccountingGuiTest extends TestCase
         ]);
         LedgerEntry::create([
             'journal_entry_id' => $reversalJournalId,
-            'account_id' => LedgerAccount::where('code', '4000')->firstOrFail()->id,
+            'account_id' => LedgerAccount::forTenant(1)->where('code', '4000')->firstOrFail()->id,
             'tenant_id' => 1,
             'debit_bdt' => $amount,
             'credit_bdt' => 0.00,
@@ -432,7 +453,7 @@ class AccountingGuiTest extends TestCase
         $this->assertTrue($report['is_balanced'], 'Ledger must remain balanced after reversing entry');
 
         // Net effect on AR across original + reversal journal should be zero
-        $arAccountId = LedgerAccount::where('code', '1100')->firstOrFail()->id;
+        $arAccountId = LedgerAccount::forTenant(1)->where('code', '1100')->firstOrFail()->id;
         $arNet = LedgerEntry::where('account_id', $arAccountId)
             ->whereIn('journal_entry_id', [$journalId, $reversalJournalId])
             ->sum('debit_bdt')

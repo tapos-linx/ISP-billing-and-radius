@@ -95,6 +95,10 @@ class FiberPath extends Model
             $lng = (string) $point[0];
             $lat = (string) $point[1];
 
+            if (! is_numeric($lng) || ! is_numeric($lat)) {
+                throw new InvalidArgumentException("Non-finite coordinate pair at index {$index}.");
+            }
+
             if (bccomp($lng, '-180', 7) < 0 || bccomp($lng, '180', 7) > 0) {
                 throw new InvalidArgumentException("Longitude out of bounds [-180, 180] at index {$index}.");
             }

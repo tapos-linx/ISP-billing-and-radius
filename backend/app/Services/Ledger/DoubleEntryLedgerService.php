@@ -32,6 +32,8 @@ class DoubleEntryLedgerService
 
     /**
      * Normalize a monetary amount to an exact 2-decimal string without float math.
+     *
+     * @return numeric-string
      */
     private function normalizeDecimal(string|int|float|null $amount): string
     {
@@ -48,16 +50,24 @@ class DoubleEntryLedgerService
                 throw new InvalidArgumentException('Monetary amount must be a finite number.');
             }
 
-            return number_format($amount, 2, '.', '');
+            $formatted = number_format($amount, 2, '.', '');
+            if (! is_numeric($formatted)) {
+                throw new InvalidArgumentException('Monetary amount could not be formatted as decimal.');
+            }
+
+            return $formatted;
         }
 
         $trimmed = trim($amount);
-        if ($trimmed === '' || ! preg_match('/^-?\d+(?:\.\d+)?$/', $trimmed)) {
+        if ($trimmed === '' || ! is_numeric($trimmed) || ! preg_match('/^-?\d+(?:\.\d+)?$/', $trimmed)) {
             throw new InvalidArgumentException("Invalid monetary amount: {$amount}");
         }
 
         $negative = str_starts_with($trimmed, '-');
         $abs = $negative ? substr($trimmed, 1) : $trimmed;
+        if (! is_numeric($abs)) {
+            throw new InvalidArgumentException("Invalid monetary amount: {$amount}");
+        }
         $parts = explode('.', $abs, 2);
         $intPart = $parts[0];
         $fracPart = $parts[1] ?? '';
@@ -66,12 +76,15 @@ class DoubleEntryLedgerService
             $rounded = bcadd($abs, '0', 2);
         } else {
             $truncated = $intPart.'.'.substr($fracPart, 0, 2);
+            if (! is_numeric($truncated)) {
+                throw new InvalidArgumentException("Invalid monetary amount: {$amount}");
+            }
             $thirdDigit = (int) $fracPart[2];
             $rounded = $thirdDigit >= 5 ? bcadd($truncated, '0.01', 2) : $truncated;
         }
 
         if ($negative && bccomp($rounded, '0.00', 2) !== 0) {
-            return '-'.$rounded;
+            return bcmul($rounded, '-1', 2);
         }
 
         return $rounded;
@@ -79,12 +92,21 @@ class DoubleEntryLedgerService
 
     /**
      * Compute absolute difference between two decimal strings at scale 2.
+     *
+     * @param  numeric-string  $a
+     * @param  numeric-string  $b
+     * @return numeric-string
      */
     private function absDecimalDiff(string $a, string $b): string
     {
         $diff = bcsub($a, $b, 2);
+        if (! str_starts_with($diff, '-')) {
+            return $diff;
+        }
 
-        return str_starts_with($diff, '-') ? substr($diff, 1) : $diff;
+        $abs = substr($diff, 1);
+
+        return is_numeric($abs) ? $abs : '0.00';
     }
 
     /**

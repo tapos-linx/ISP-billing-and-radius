@@ -8,6 +8,8 @@ use App\Models\CashCollection;
 use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use InvalidArgumentException;
 
 /**
@@ -67,7 +69,10 @@ class CashReceiptService
         $amountBdt = $this->normalizeAmountBdt((string) $collection->getRawOriginal('amount_bdt'));
         $receiptNumber = (string) $collection->receipt_number;
         $status = (string) $collection->status;
-        $collectedAt = $collection->collected_at?->toIso8601String();
+        $rawCollectedAt = $collection->getAttribute('collected_at');
+        $collectedAt = $rawCollectedAt instanceof DateTimeInterface
+            ? CarbonImmutable::instance($rawCollectedAt)->toIso8601String()
+            : (is_string($rawCollectedAt) && $rawCollectedAt !== '' ? CarbonImmutable::parse($rawCollectedAt)->toIso8601String() : null);
         $lineWidth = $paperWidth === self::PAPER_58MM ? 32 : 48;
 
         $header = [

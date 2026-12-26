@@ -129,7 +129,7 @@ class RadiusCoaDispatcher
                     "Cross-tenant rejection: NAS {$targetNasId} does not belong to tenant {$tenantId}."
                 );
             }
-        } elseif ($targetNasId !== null && $targetNasId <= 0) {
+        } elseif ($targetNasId !== null) {
             $targetNasId = null;
         }
 
@@ -189,7 +189,7 @@ class RadiusCoaDispatcher
      */
     private function buildTimeWindowVersion(string $prefix): string
     {
-        $bucket = intdiv(now()->timestamp, self::DEFAULT_DEDUPE_TTL_SECONDS);
+        $bucket = intdiv((int) now()->timestamp, self::DEFAULT_DEDUPE_TTL_SECONDS);
 
         return "{$prefix}:{$bucket}";
     }
