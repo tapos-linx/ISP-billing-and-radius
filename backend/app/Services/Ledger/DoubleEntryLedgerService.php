@@ -39,9 +39,12 @@ class DoubleEntryLedgerService
     public function recordInvoiceIssuance(Invoice $invoice): string
     {
         return DB::transaction(function () use ($invoice) {
-            $arAccount = LedgerAccount::where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->firstOrFail();
-            $revAccount = LedgerAccount::where('code', LedgerAccount::CODE_BROADBAND_REVENUE)->firstOrFail();
-            $vatAccount = LedgerAccount::where('code', LedgerAccount::CODE_NBR_VAT_OUTPUT_TAX)->firstOrFail();
+            $tenantId = $this->requireInvoiceTenantId($invoice);
+            PostgresTenantGuc::set($tenantId);
+
+            $arAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->firstOrFail();
+            $revAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_BROADBAND_REVENUE)->firstOrFail();
+            $vatAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_NBR_VAT_OUTPUT_TAX)->firstOrFail();
 
             $journalId = (string) Str::uuid();
             $totalBdt = (float) ($invoice->total_bdt ?: $invoice->amount_bdt);
@@ -52,9 +55,6 @@ class DoubleEntryLedgerService
             if (abs($totalBdt - ($subtotalBdt + $vatBdt)) > 0.01) {
                 throw new InvalidArgumentException("Invoice total ({$totalBdt}) must equal subtotal ({$subtotalBdt}) + VAT ({$vatBdt})");
             }
-
-            $tenantId = $this->requireInvoiceTenantId($invoice);
-            PostgresTenantGuc::set($tenantId);
 
             // Create JournalEntry record
             JournalEntry::create([
@@ -148,8 +148,8 @@ class DoubleEntryLedgerService
             }
             PostgresTenantGuc::set($tenantId);
 
-            $debitAccount = LedgerAccount::where('code', $debitAccountCode)->firstOrFail();
-            $creditAccount = LedgerAccount::where('code', $creditAccountCode)->firstOrFail();
+            $debitAccount = LedgerAccount::forTenant($tenantId)->where('code', $debitAccountCode)->firstOrFail();
+            $creditAccount = LedgerAccount::forTenant($tenantId)->where('code', $creditAccountCode)->firstOrFail();
 
             $journalId = (string) Str::uuid();
 
@@ -205,8 +205,11 @@ class DoubleEntryLedgerService
     public function recordPaymentSettlement(Invoice $invoice, Payment $payment): string
     {
         return DB::transaction(function () use ($invoice, $payment) {
-            $cashAccount = LedgerAccount::where('code', LedgerAccount::CODE_CASH_MFS_CLEARING)->firstOrFail();
-            $arAccount = LedgerAccount::where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->firstOrFail();
+            $tenantId = $this->requireInvoiceTenantId($invoice);
+            PostgresTenantGuc::set($tenantId);
+
+            $cashAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_CASH_MFS_CLEARING)->firstOrFail();
+            $arAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->firstOrFail();
 
             $journalId = (string) Str::uuid();
             $amountBdt = (float) $payment->amount_bdt;
@@ -214,9 +217,6 @@ class DoubleEntryLedgerService
             if ($amountBdt <= 0) {
                 throw new InvalidArgumentException('Payment amount must be greater than zero.');
             }
-
-            $tenantId = $this->requireInvoiceTenantId($invoice);
-            PostgresTenantGuc::set($tenantId);
 
             // Create JournalEntry record
             JournalEntry::create([
@@ -288,6 +288,7 @@ class DoubleEntryLedgerService
         $trialBalance = DB::table('ledger_entries')
             ->join('ledger_accounts', 'ledger_entries.account_id', '=', 'ledger_accounts.id')
             ->where('ledger_entries.tenant_id', $tenantId)
+            ->where('ledger_accounts.tenant_id', $tenantId)
             ->select('ledger_accounts.code', 'ledger_accounts.name', 'ledger_accounts.type', 'ledger_accounts.normal_balance')
             ->selectRaw('SUM(ledger_entries.debit_bdt) as total_debit, SUM(ledger_entries.credit_bdt) as total_credit')
             ->groupBy('ledger_accounts.code', 'ledger_accounts.name', 'ledger_accounts.type', 'ledger_accounts.normal_balance')
@@ -405,7 +406,7 @@ class DoubleEntryLedgerService
 
         // Operating activities: cash flow from core business operations
         // Look at cash account (1010) and operating expense accounts
-        $cashAccount = LedgerAccount::where('code', '1010')->first();
+        $cashAccount = LedgerAccount::forTenant($tenantId)->where('code', '1010')->first();
 
         if ($cashAccount) {
             $cashEntries = DB::table('ledger_entries')
@@ -425,7 +426,8 @@ class DoubleEntryLedgerService
 
         // Investing activities: look for capital expenditures, asset purchases
         // Simplified: look at entries involving asset accounts (codes starting with 1)
-        $assetAccounts = LedgerAccount::where('type', 'asset')
+        $assetAccounts = LedgerAccount::forTenant($tenantId)
+            ->where('type', 'asset')
             ->where('is_active', true)
             ->pluck('id');
 
@@ -447,11 +449,13 @@ class DoubleEntryLedgerService
         }
 
         // Financing activities: look at liability and equity account movements
-        $liabilityAccounts = LedgerAccount::where('type', 'liability')
+        $liabilityAccounts = LedgerAccount::forTenant($tenantId)
+            ->where('type', 'liability')
             ->where('is_active', true)
             ->pluck('id');
 
-        $equityAccounts = LedgerAccount::whereIn('code', ['3000', '4999', '4998'])
+        $equityAccounts = LedgerAccount::forTenant($tenantId)
+            ->whereIn('code', ['3000', '4999', '4998'])
             ->where('is_active', true)
             ->pluck('id');
 
@@ -484,7 +488,7 @@ class DoubleEntryLedgerService
     public function getArAging(int $tenantId): array
     {
         // AR aging: look at Accounts Receivable (1100) outstanding by age
-        $arAccount = LedgerAccount::where('code', '1100')->first();
+        $arAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_ACCOUNTS_RECEIVABLE)->first();
 
         $result = [
             'current' => 0.00,
@@ -511,7 +515,9 @@ class DoubleEntryLedgerService
         foreach ($entries as $entry) {
             // Get the associated invoice for due date
             if ($entry->invoice_id) {
-                $invoice = Invoice::where('invoice_id', $entry->invoice_id)->first();
+                $invoice = Invoice::where('invoice_id', $entry->invoice_id)
+                    ->where('tenant_id', $tenantId)
+                    ->first();
                 if ($invoice) {
                     $dueDate = $invoice->due_date ?? now();
                     $daysOutstanding = now()->diffInDays($dueDate, false);
@@ -549,7 +555,7 @@ class DoubleEntryLedgerService
     {
         // AP aging: look at Payment Gateway Processing Expense (5100) or vendor payables (2200)
         // Accounts payable typically has credit balance (liability account 2200)
-        $apAccount = LedgerAccount::where('code', '2200')->first();
+        $apAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_NBR_VAT_OUTPUT_TAX)->first();
 
         $result = [
             'current' => 0.00,
@@ -576,7 +582,9 @@ class DoubleEntryLedgerService
             $referenceDate = null;
 
             if ($entry->invoice_id) {
-                $invoice = Invoice::where('invoice_id', $entry->invoice_id)->first();
+                $invoice = Invoice::where('invoice_id', $entry->invoice_id)
+                    ->where('tenant_id', $tenantId)
+                    ->first();
                 if ($invoice) {
                     $referenceDate = $invoice->due_date ?? now();
                 }

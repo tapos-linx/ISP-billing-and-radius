@@ -6,6 +6,7 @@ namespace Tests\Feature\Radius;
 
 use App\Jobs\ExpireOverdueSubscribersJob;
 use App\Jobs\SendRadiusCoaJob;
+use App\Models\LedgerAccount;
 use App\Models\Nas;
 use App\Models\Subscriber;
 use App\Models\Tariff;
@@ -77,7 +78,18 @@ class IdempotentRadiusCoaDispatchTest extends TestCase
         }
 
         if ($this->createdTenantIds !== []) {
-            DB::table('tenants')->whereIn('id', $this->createdTenantIds)->delete();
+            $tenantIdsWithLedger = DB::table('ledger_entries')
+                ->whereIn('tenant_id', $this->createdTenantIds)
+                ->pluck('tenant_id')
+                ->unique()
+                ->map(fn ($id): int => (int) $id)
+                ->all();
+
+            $deletableTenantIds = array_values(array_diff($this->createdTenantIds, $tenantIdsWithLedger));
+            if ($deletableTenantIds !== []) {
+                DB::table('ledger_accounts')->whereIn('tenant_id', $deletableTenantIds)->delete();
+                DB::table('tenants')->whereIn('id', $deletableTenantIds)->delete();
+            }
             $this->createdTenantIds = [];
         }
 
@@ -106,6 +118,15 @@ class IdempotentRadiusCoaDispatchTest extends TestCase
         $this->app->instance(RadiusCoaService::class, $mockCoa);
 
         PostgresTenantGuc::set($tenant->id);
+        foreach ([
+            ['code' => LedgerAccount::CODE_ACCOUNTS_RECEIVABLE, 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit'],
+            ['code' => LedgerAccount::CODE_BROADBAND_REVENUE, 'name' => 'Broadband Internet Service Revenue', 'type' => 'revenue', 'normal_balance' => 'credit'],
+        ] as $account) {
+            LedgerAccount::updateOrInsert(
+                ['tenant_id' => (int) $tenant->id, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => (int) $tenant->id, 'is_active' => true])
+            );
+        }
         $tenantCtx = app(TenantContext::class);
         $tenantCtx->setSuperAdmin(false);
         $tenantCtx->setTenantId($tenant->id);

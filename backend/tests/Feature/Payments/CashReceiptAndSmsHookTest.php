@@ -7,6 +7,7 @@ namespace Tests\Feature\Payments;
 use App\Jobs\SendCashCollectionSmsJob;
 use App\Models\CashCollection;
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
 use App\Models\SmsDelivery;
 use App\Models\Subscriber;
 use App\Models\Tenant;
@@ -321,6 +322,15 @@ class CashReceiptAndSmsHookTest extends TestCase
         $subscriber = $this->createSubscriber((int) $tenant->id, 'sub_sms_001', '01712345678');
 
         PostgresTenantGuc::set((int) $tenant->id);
+        foreach ([
+            ['code' => LedgerAccount::CODE_CASH_MFS_CLEARING, 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit'],
+            ['code' => LedgerAccount::CODE_ACCOUNTS_RECEIVABLE, 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit'],
+        ] as $account) {
+            LedgerAccount::updateOrInsert(
+                ['tenant_id' => (int) $tenant->id, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => (int) $tenant->id, 'is_active' => true])
+            );
+        }
         $invoiceId = (string) Str::uuid();
         Invoice::withoutGlobalScopes()->create([
             'invoice_id' => $invoiceId,
