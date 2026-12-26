@@ -305,6 +305,7 @@ class StaffPayrollFoundationTest extends TestCase
         if ($exists === null) {
             DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
         }
+        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
 
         foreach (self::TABLES as $table) {
             DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$table} TO ".self::RLS_ROLE);

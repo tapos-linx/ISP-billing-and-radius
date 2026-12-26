@@ -446,9 +446,8 @@ class NetworkMappingSchemaAndRlsTest extends TestCase
         $roleExists = DB::selectOne('SELECT 1 AS ok FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
         if ($roleExists === null) {
             DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT');
-        } else {
-            DB::statement('ALTER ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
         }
+        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
 
         foreach (self::RLS_TABLES as $table) {
             DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE \"{$table}\" TO ".self::RLS_ROLE);

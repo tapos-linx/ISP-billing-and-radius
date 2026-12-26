@@ -267,6 +267,7 @@ class CashCollectionLedgerTest extends TestCase
         if ($exists === null) {
             DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
         }
+        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
         DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::RLS_ROLE);
         DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::RLS_ROLE);
 

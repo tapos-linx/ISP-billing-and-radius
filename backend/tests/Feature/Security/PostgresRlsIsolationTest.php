@@ -149,6 +149,7 @@ class PostgresRlsIsolationTest extends TestCase
             END
             \$\$;
         ");
+        DB::statement("GRANT {$roleName} TO current_user");
 
         foreach (array_merge(self::CITUS_TABLES, self::NON_CITUS_TABLES) as $table) {
             if (DB::connection()->getSchemaBuilder()->hasTable($table)) {

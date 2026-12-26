@@ -73,6 +73,7 @@ class LedgerTenantIsolationAndRlsTest extends TestCase
                 } catch (\Throwable) {
                     // Role may already exist from a prior run.
                 }
+                DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
                 try {
                     DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::RLS_ROLE);
                     DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::RLS_ROLE);

@@ -118,15 +118,19 @@ class IdempotentRadiusCoaDispatchTest extends TestCase
         $this->app->instance(RadiusCoaService::class, $mockCoa);
 
         PostgresTenantGuc::set($tenant->id);
-        foreach ([
-            ['code' => LedgerAccount::CODE_ACCOUNTS_RECEIVABLE, 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit'],
-            ['code' => LedgerAccount::CODE_BROADBAND_REVENUE, 'name' => 'Broadband Internet Service Revenue', 'type' => 'revenue', 'normal_balance' => 'credit'],
-        ] as $account) {
-            LedgerAccount::updateOrInsert(
-                ['tenant_id' => (int) $tenant->id, 'code' => $account['code']],
-                array_merge($account, ['tenant_id' => (int) $tenant->id, 'is_active' => true])
-            );
-        }
+        DB::transaction(function () use ($tenant): void {
+            PostgresTenantGuc::set((int) $tenant->id);
+
+            foreach ([
+                ['code' => LedgerAccount::CODE_ACCOUNTS_RECEIVABLE, 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit'],
+                ['code' => LedgerAccount::CODE_BROADBAND_REVENUE, 'name' => 'Broadband Internet Service Revenue', 'type' => 'revenue', 'normal_balance' => 'credit'],
+            ] as $account) {
+                LedgerAccount::updateOrInsert(
+                    ['tenant_id' => (int) $tenant->id, 'code' => $account['code']],
+                    array_merge($account, ['tenant_id' => (int) $tenant->id, 'is_active' => true])
+                );
+            }
+        });
         $tenantCtx = app(TenantContext::class);
         $tenantCtx->setSuperAdmin(false);
         $tenantCtx->setTenantId($tenant->id);

@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Policies\PayrollRunPolicy;
 use App\Services\Payroll\MonthlyPayrollService;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -251,6 +252,7 @@ class MonthlyPayrollRunTest extends TestCase
             ],
         ]);
         DB::statement("SELECT set_config('app.is_super_admin', 'false', false)");
+        PostgresTenantGuc::set($tenantId);
 
         // Seed 1 disbursed advance (3000.00, 500.00 already repaid => 2500.00 deducted)
         $advance = new StaffAdvance([
@@ -308,6 +310,7 @@ class MonthlyPayrollRunTest extends TestCase
         $this->assertSame('22450.25', $item->net_pay_bdt);
 
         // Verify advance repayment updated
+        PostgresTenantGuc::set($tenantId);
         $freshAdvance = StaffAdvance::withoutGlobalScopes()->findOrFail($advance->id);
         $this->assertSame('3000.00', $freshAdvance->repaid_amount_bdt);
         $this->assertSame(StaffAdvance::STATUS_REPAID, $freshAdvance->status);
@@ -340,10 +343,14 @@ class MonthlyPayrollRunTest extends TestCase
         $this->assertSame('22450.25', $debitSum);
         $this->assertSame('22450.25', $creditSum);
 
-        $expenseAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_PAYROLL_EXPENSE)->firstOrFail();
-        $payableAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_PAYROLL_PAYABLE)->firstOrFail();
-        $this->assertTrue($entries->contains(fn ($e): bool => (int) $e->account_id === (int) $expenseAccount->id && bccomp((string) $e->debit_bdt, '22450.25', 2) === 0));
-        $this->assertTrue($entries->contains(fn ($e): bool => (int) $e->account_id === (int) $payableAccount->id && bccomp((string) $e->credit_bdt, '22450.25', 2) === 0));
+        DB::transaction(function () use ($tenantId, $entries): void {
+            PostgresTenantGuc::set($tenantId);
+
+            $expenseAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_PAYROLL_EXPENSE)->firstOrFail();
+            $payableAccount = LedgerAccount::forTenant($tenantId)->where('code', LedgerAccount::CODE_PAYROLL_PAYABLE)->firstOrFail();
+            $this->assertTrue($entries->contains(fn ($e): bool => (int) $e->account_id === (int) $expenseAccount->id && bccomp((string) $e->debit_bdt, '22450.25', 2) === 0));
+            $this->assertTrue($entries->contains(fn ($e): bool => (int) $e->account_id === (int) $payableAccount->id && bccomp((string) $e->credit_bdt, '22450.25', 2) === 0));
+        });
 
         // Duplicate monthly run for same (tenant_id, year, month) MUST fail with zero duplicate ledger postings
         $duplicateBlocked = false;
@@ -354,6 +361,7 @@ class MonthlyPayrollRunTest extends TestCase
         }
         $this->assertTrue($duplicateBlocked, 'Duplicate payroll run for the same tenant/period must be rejected');
 
+        PostgresTenantGuc::set($tenantId);
         $this->assertSame(1, PayrollRun::withoutGlobalScopes()->where('tenant_id', $tenantId)->where('period_year', 2026)->where('period_month', 12)->count());
         $this->assertSame(1, JournalEntry::where('tenant_id', $tenantId)->where('reference_type', 'payroll_run')->count());
         $this->assertSame(2, DB::table('ledger_entries')->where('tenant_id', $tenantId)->where('journal_entry_id', $run->journal_entry_id)->count());
@@ -413,6 +421,7 @@ class MonthlyPayrollRunTest extends TestCase
         if ($exists === null) {
             DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
         }
+        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
         foreach (self::TABLES as $table) {
             DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$table} TO ".self::RLS_ROLE);
             DB::statement("GRANT USAGE, SELECT ON SEQUENCE {$table}_id_seq TO ".self::RLS_ROLE);
