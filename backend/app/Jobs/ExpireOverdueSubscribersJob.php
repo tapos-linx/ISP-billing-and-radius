@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Subscriber;
+use App\Services\Radius\RadiusCoaDispatcher;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
@@ -28,7 +30,7 @@ class ExpireOverdueSubscribersJob implements ShouldQueue
 
     public function handle(RadiusCoaService $coa): void
     {
-        $this->withTenantContext(function () use ($coa) {
+        $this->withTenantContext(function () {
             $overdue = DB::transaction(function () {
                 PostgresTenantGuc::set($this->tenantId);
 
@@ -39,6 +41,9 @@ class ExpireOverdueSubscribersJob implements ShouldQueue
                     ->limit(500)
                     ->get();
             });
+
+            $dispatcher = app(RadiusCoaDispatcher::class);
+            $index = 0;
 
             foreach ($overdue as $sub) {
                 DB::transaction(function () use ($sub) {
@@ -56,11 +61,21 @@ class ExpireOverdueSubscribersJob implements ShouldQueue
                         ->update(['value' => '128k/128k']);
                 });
 
-                if (! empty($sub->nas_ip)) {
-                    $ok = $coa->sendCoAOrPod($sub->nas_ip, config('radius.secret'), $sub->username, 'disconnect');
-                    if (! $ok) {
-                        $coa->recordDeadLetter($sub->subscriber_id, $sub->username, $sub->nas_ip, 'disconnect', 'CoA timeout after retries');
-                    }
+                $subscriberModel = Subscriber::withoutGlobalScopes()
+                    ->where('subscriber_id', (string) $sub->subscriber_id)
+                    ->where('tenant_id', $this->tenantId)
+                    ->first();
+
+                if ($subscriberModel !== null) {
+                    // Stagger bulk expiry disconnects (1s per 10 subscribers) to prevent NAS CoA storms.
+                    $staggerDelay = intdiv($index, 10);
+                    $dispatcher->dispatchExpiryDisconnect(
+                        subscriber: $subscriberModel,
+                        nasId: isset($subscriberModel->nas_id) ? (int) $subscriberModel->nas_id : null,
+                        delaySeconds: $staggerDelay,
+                        reason: 'overdue_expiry',
+                    );
+                    $index++;
                 }
             }
         });

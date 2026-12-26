@@ -10,6 +10,7 @@ use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use App\Services\Radius\RadiusCoaDispatcher;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use Carbon\Carbon;
@@ -122,6 +123,7 @@ class PlanChangeService
             // 3. Sync FreeRADIUS radreply (fail closed — never fall back to a hardcoded password)
             $password = DB::table('radcheck')
                 ->where('subscriber_id', (string) $subscriber->subscriber_id)
+                ->where('tenant_id', (int) $subscriber->tenant_id)
                 ->where('attribute', 'Cleartext-Password')
                 ->value('value');
 
@@ -165,17 +167,14 @@ class PlanChangeService
             throw $e;
         }
 
-        // 5. Trigger RFC 5176 CoA rate change on live BNG (<500ms SLA)
-        $coaResult = false;
-        try {
-            $coaResult = $this->coaService->changeBandwidthForUser(
-                username: $subscriber->username,
-                rateLimit: $newTariff->rate_limit,
-                subscriberId: (string) $subscriber->subscriber_id
-            );
-        } catch (\Throwable $e) {
-            // Logged as failed CoA job inside RadiusCoaService
-        }
+        // 5. Enqueue idempotent RFC 5176 CoA rate change on dedicated radius-coa queue (never synchronous)
+        $coaDispatched = app(RadiusCoaDispatcher::class)->dispatchPlanChange(
+            subscriber: $subscriber,
+            newRateLimit: (string) ($newTariff->rate_limit ?? '20M/20M'),
+            nasId: isset($subscriber->nas_id) ? (int) $subscriber->nas_id : null,
+            version: "tariff:{$newTariff->tariff_id}",
+            reason: 'mid_cycle_plan_change',
+        );
 
         return [
             'success' => true,
@@ -183,7 +182,7 @@ class PlanChangeService
             'new_tariff' => $newTariff->name,
             'new_rate_limit' => $newTariff->rate_limit,
             'net_adjustment_bdt' => $netAdjustment,
-            'coa_dispatched' => $coaResult,
+            'coa_dispatched' => $coaDispatched,
         ];
     }
 }

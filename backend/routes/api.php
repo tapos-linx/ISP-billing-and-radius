@@ -39,6 +39,8 @@ use App\Http\Controllers\Api\V1\IpPoolController;
 use App\Http\Controllers\Api\V1\LeaveController;
 use App\Http\Controllers\Api\V1\MetricsController;
 use App\Http\Controllers\Api\V1\MfsWebhookController;
+use App\Http\Controllers\Api\V1\MikrotikImportPreviewController;
+use App\Http\Controllers\Api\V1\MikrotikRadiusDiffController;
 use App\Http\Controllers\Api\V1\MobileSelfCareController;
 use App\Http\Controllers\Api\V1\NetworkAndFieldIntelligenceController;
 use App\Http\Controllers\Api\V1\NetworkOperationsController;
@@ -206,6 +208,12 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // P0-9 to P0-12: Network Operations, MikroTik, OLT, Polling & IPAM — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network')->group(function (): void {
         Route::get('/mikrotik/sessions', [NetworkOperationsController::class, 'getMikrotikSessions'])->middleware('permission:radius.view_sessions');
+        Route::get('/mikrotik/{nasId}/import-preview', [MikrotikImportPreviewController::class, 'show'])
+            ->whereNumber('nasId')
+            ->middleware('permission:nas.view');
+        Route::get('/mikrotik/{nasId}/radius-diff', [MikrotikRadiusDiffController::class, 'show'])
+            ->whereNumber('nasId')
+            ->middleware('permission:nas.view');
         Route::post('/mikrotik/backup', [NetworkOperationsController::class, 'triggerMikrotikBackup'])->middleware('permission:radius.coa');
         Route::get('/olts/{id}/autofind', [NetworkOperationsController::class, 'discoverOlts'])->middleware('role:NocEngineer');
         Route::post('/olts/{id}/provision', [NetworkOperationsController::class, 'provisionOnu'])->middleware('permission:config.push');
