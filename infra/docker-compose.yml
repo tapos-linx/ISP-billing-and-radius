@@ -9,8 +9,6 @@
 #
 # See: docs/audit/PRODUCTION_DEPLOYMENT_GUIDE.md
 
-version: '3.8'
-
 # =============================================================================
 # Network Definitions
 # =============================================================================
@@ -244,7 +242,7 @@ services:
       redis_replica:
         condition: service_healthy
     volumes:
-      - ./stage1/scripts/sentinel-entrypoint.sh:/tmp/scripts/sentinel-entrypoint.sh:ro
+      - ../stage1/scripts/sentinel-entrypoint.sh:/tmp/scripts/sentinel-entrypoint.sh:ro
     entrypoint: ["/bin/sh", "/tmp/scripts/sentinel-entrypoint.sh"]
     networks:
       - isp_internal_net
@@ -388,8 +386,8 @@ services:
       redis_master:
         condition: service_healthy
     volumes:
-      - ./stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
-      - ./stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
+      - ../stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
+      - ../stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -451,8 +449,8 @@ services:
       redis_master:
         condition: service_healthy
     volumes:
-      - ./stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
-      - ./stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
+      - ../stage1/freeradius/clients.conf:/tmp/custom_raddb/clients.conf:ro
+      - ../stage1/freeradius/mods-available/sql:/tmp/custom_raddb/sql:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -497,7 +495,7 @@ services:
     container_name: isp_freeradius_lb
     restart: always
     volumes:
-      - ./stage1/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ../stage1/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on:
       - freeradius_1
       - freeradius_2
