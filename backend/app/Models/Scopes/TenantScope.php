@@ -21,15 +21,17 @@ class TenantScope implements Scope
     {
         $context = app(TenantContext::class);
 
-        // SuperAdmin with no specific tenant filter has global visibility
-        if ($context->isSuperAdmin() && $context->getTenantId() === null) {
+        $tenantId = $context->getTenantId();
+        if ($tenantId === null && $context->isSuperAdmin()) {
             return;
         }
 
-        $tenantId = $context->getTenantId();
+        if ($tenantId === null || $tenantId <= 0) {
+            $builder->whereRaw('1 = 0');
 
-        if ($tenantId !== null) {
-            $builder->where($model->qualifyColumn('tenant_id'), '=', $tenantId);
+            return;
         }
+
+        $builder->where($model->qualifyColumn('tenant_id'), '=', $tenantId);
     }
 }

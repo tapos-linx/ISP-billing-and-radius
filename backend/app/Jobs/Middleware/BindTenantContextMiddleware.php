@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs\Middleware;
 
 use App\Services\Tenant\TenantContext;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -31,23 +32,30 @@ class BindTenantContextMiddleware
 {
     public function __invoke(mixed $job, \Closure $next): mixed
     {
-        // Validate tenantId must be a positive integer
-        if (! is_object($job) || ! isset($job->tenantId) || (int) $job->tenantId <= 0) {
-            throw new InvalidArgumentException(
-                'tenantId must be a positive integer'
-            );
-        }
-
-        $tenantId = (int) $job->tenantId;
-
         $ctx = app(TenantContext::class);
-        $ctx->setTenantId($tenantId);
-        $ctx->setSuperAdmin(false);
+        $connection = DB::connection();
+        $level = $connection->transactionLevel();
 
         try {
+            if (! is_object($job) || ! isset($job->tenantId) || (int) $job->tenantId <= 0) {
+                throw new InvalidArgumentException('tenantId must be a positive integer');
+            }
+
+            $ctx->setRegionId(null);
+            $ctx->setTenantId((int) $job->tenantId);
+            $ctx->setSuperAdmin(false);
+
             return $next($job);
         } finally {
-            $ctx->reset();
+            try {
+                // An aborted job transaction rejects GUC cleanup until rollback.
+                if ($connection->transactionLevel() > $level) {
+                    $connection->rollBack($level);
+                }
+            } finally {
+                $ctx->setRegionId(null);
+                $ctx->reset();
+            }
         }
     }
 }

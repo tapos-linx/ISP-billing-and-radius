@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Citus;
+
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class DistributedTenantRlsCoverageTest extends TestCase
+{
+    public function test_all_citus_tenant_tables_have_expected_placement_and_forced_rls(): void
+    {
+        if (DB::getDriverName() !== 'pgsql'
+            || ! DB::scalar("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'citus')")) {
+            $this->markTestSkipped('Requires Citus metadata.');
+        }
+
+        $rows = DB::select(<<<'SQL'
+            SELECT c.relname, ct.citus_table_type, ct.distribution_column,
+                   c.relrowsecurity, c.relforcerowsecurity,
+                   p.cmd, p.qual, p.with_check, p.permissive
+            FROM pg_dist_partition d
+            JOIN pg_class c ON c.oid = d.logicalrelid
+            JOIN pg_attribute a ON a.attrelid = c.oid
+            LEFT JOIN pg_policies p ON p.schemaname = 'public'
+                AND p.tablename = c.relname AND p.policyname = 'tenant_rls'
+            LEFT JOIN citus_tables ct ON ct.table_name = c.oid
+            WHERE c.relnamespace = 'public'::regnamespace
+              AND a.attname = 'tenant_id' AND NOT a.attisdropped
+            ORDER BY c.relname
+            SQL);
+
+        $expected = [
+            'cgnat_bindings' => 'distributed:subscriber_id',
+            'invoices' => 'distributed:tenant_id',
+            'nas' => 'reference',
+            'payments' => 'distributed:tenant_id',
+            'radacct' => 'distributed:subscriber_id',
+            'radcheck' => 'distributed:subscriber_id',
+            'radreply' => 'distributed:subscriber_id',
+            'subscribers' => 'distributed:subscriber_id',
+            'tariffs' => 'reference',
+        ];
+
+        // Compare the full deparsed predicate, ignoring PostgreSQL display casts
+        // and parentheses. Reject extra permissive branches on either path.
+        $normalize = static fn (string $sql) => preg_replace('/::(?:text|bigint)|[()\s]/', '', $sql);
+        $predicate = $normalize(<<<'SQL'
+            current_setting('app.is_super_admin', true) = 'true'
+            OR tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint
+            SQL);
+        $actual = [];
+        $unprotected = [];
+        foreach ($rows as $row) {
+            // Ledger replication is attempted before the extension migration.
+            if ($row->relname === 'ledger_accounts') {
+                $expected['ledger_accounts'] = 'reference';
+            }
+            $actual[$row->relname] = $row->citus_table_type === 'distributed'
+                ? 'distributed:'.$row->distribution_column
+                : $row->citus_table_type;
+
+            $using = $normalize($row->qual ?? '');
+            if (! $row->relrowsecurity || ! $row->relforcerowsecurity
+                || $row->cmd !== 'ALL' || $row->permissive !== 'PERMISSIVE'
+                || $using !== $predicate || $row->qual !== $row->with_check) {
+                $unprotected[] = $row->relname;
+            }
+        }
+
+        ksort($actual);
+        ksort($expected);
+        $this->assertSame($expected, $actual);
+        $this->assertSame([], $unprotected, 'Missing forced tenant RLS on '.implode(', ', $unprotected));
+    }
+}
