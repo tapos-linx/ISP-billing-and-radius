@@ -7,6 +7,7 @@ namespace Tests\Feature\Security;
 use App\Models\Invoice;
 use App\Models\Subscriber;
 use App\Models\Tenant;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -342,14 +343,12 @@ class PostgresRlsIsolationTest extends TestCase
 
     private function setTenantContext(int $tenantId): void
     {
-        DB::select("SELECT set_config('app.current_tenant_id', ?, false)", [(string) $tenantId]);
-        DB::select("SELECT set_config('app.is_super_admin', 'false', false)");
+        PostgresTenantGuc::set($tenantId);
     }
 
     private function clearTenantContext(): void
     {
-        DB::select("SELECT set_config('app.current_tenant_id', '', false)");
-        DB::select("SELECT set_config('app.is_super_admin', 'false', false)");
+        PostgresTenantGuc::clear();
     }
 
     public function test_raw_db_table_query_respects_rls_policy_for_tenant_a(): void

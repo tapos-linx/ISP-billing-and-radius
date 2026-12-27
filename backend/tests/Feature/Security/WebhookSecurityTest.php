@@ -6,6 +6,7 @@ namespace Tests\Feature\Security;
 
 use App\Models\PaymentGatewayConfig;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
@@ -233,6 +234,7 @@ class WebhookSecurityTest extends TestCase
         ];
 
         // First request: acquires the idempotency lock and settles.
+        app(TenantContext::class)->setTenantId(1);
         $response1 = $this->withHeaders($headers)->postJson('/api/v1/webhooks/sslcommerz/ipn', $payload);
 
         // Second request reuses the same tran_id but takes a fresh nonce, so
@@ -241,6 +243,7 @@ class WebhookSecurityTest extends TestCase
         $replayHeaders = array_merge($headers, [
             'X-Webhook-Nonce' => 'nonce_'.bin2hex(random_bytes(8)),
         ]);
+        app(TenantContext::class)->setTenantId(1);
         $response2 = $this->withHeaders($replayHeaders)->postJson('/api/v1/webhooks/sslcommerz/ipn', $payload);
 
         // Should detect duplicate
