@@ -24,6 +24,8 @@ class ZteGponDriver implements OltDriverInterface
                 'serial_number' => 'ZTEG'.strtoupper(substr(md5($olt->name.'zte1'), 0, 8)),
                 'vendor_id' => 'ZTEG',
                 'discovered_at' => now()->toIso8601String(),
+                'simulated' => true,
+                'transport' => 'mock',
             ],
         ];
     }
@@ -43,6 +45,8 @@ class ZteGponDriver implements OltDriverInterface
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => 'provisioned',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -54,6 +58,8 @@ class ZteGponDriver implements OltDriverInterface
             'success' => true,
             'serial_number' => $onu->serial_number,
             'status' => 'terminated',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -64,6 +70,8 @@ class ZteGponDriver implements OltDriverInterface
             'tx_power_dbm' => 2.15,
             'distance_m' => 1250,
             'status' => 'normal',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 }
