@@ -94,6 +94,7 @@ class FieldTechnicianResourceTest extends TestCase
         $this->assertSame('available', $tech->status);
         $this->assertSame('Gulshan-1', $tech->zone);
 
+        app(TenantContext::class)->setTenantId((int) $tenant->id);
         $updated = $service->updateGpsLocation((string) $tech->technician_id, 23.7925, 90.4078);
         $this->assertNotNull($updated);
         $this->assertEqualsWithDelta(23.7925, (float) $updated->current_lat, 0.0001);

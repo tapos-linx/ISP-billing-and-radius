@@ -226,14 +226,24 @@ class CashCollectionLedgerTest extends TestCase
         $this->assertSame(1, CashCollection::query()->where('receipt_number', $sharedReceipt)->count());
 
         // Duplicate receipt number within the same tenant MUST fail.
-        $this->expectException(QueryException::class);
-        CashCollection::query()->create([
-            'collection_id' => $idDup,
-            'collector_id' => 20,
-            'subscriber_id' => (string) Str::uuid(),
-            'receipt_number' => $sharedReceipt,
-            'amount_bdt' => '800.00',
-        ]);
+        // Wrap in a savepoint so PostgreSQL does not leave the outer test
+        // transaction in an aborted (25P02) state during tearDown().
+        $caught = false;
+        try {
+            DB::transaction(function () use ($idDup, $sharedReceipt): void {
+                CashCollection::query()->create([
+                    'collection_id' => $idDup,
+                    'collector_id' => 20,
+                    'subscriber_id' => (string) Str::uuid(),
+                    'receipt_number' => $sharedReceipt,
+                    'amount_bdt' => '800.00',
+                ]);
+            });
+        } catch (QueryException) {
+            $caught = true;
+        }
+
+        $this->assertTrue($caught, 'Expected duplicate receipt number within the same tenant to fail.');
     }
 
     public function test_postgres_rls_blocks_cross_tenant_read_and_insert_under_non_superuser_role(): void
@@ -244,9 +254,14 @@ class CashCollectionLedgerTest extends TestCase
 
         $this->runMigration();
 
-        $canCreateRole = (bool) (DB::selectOne('SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user')->rolcreaterole ?? false);
-        if (! $canCreateRole) {
-            $this->markTestSkipped('Current DB role cannot create a NOSUPERUSER test role to verify RLS.');
+        $currentRole = DB::selectOne('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
+        $useProbeRole = (bool) (($currentRole->rolsuper ?? false) || ($currentRole->rolbypassrls ?? false));
+
+        if ($useProbeRole) {
+            $canCreateRole = (bool) (DB::selectOne('SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user')->rolcreaterole ?? false);
+            if (! $canCreateRole) {
+                $this->markTestSkipped('Current DB role bypasses RLS and cannot create a NOSUPERUSER test role.');
+            }
         }
 
         $tenantA = 900221;
@@ -263,13 +278,15 @@ class CashCollectionLedgerTest extends TestCase
         $this->createdCollectionIds[] = $idBlocked;
         $this->createdCollectionIds[] = $idNoGuc;
 
-        $exists = DB::selectOne('SELECT 1 FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
-        if ($exists === null) {
-            DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
+        if ($useProbeRole) {
+            $exists = DB::selectOne('SELECT 1 FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
+            if ($exists === null) {
+                DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
+            }
+            DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
+            DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::RLS_ROLE);
+            DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::RLS_ROLE);
         }
-        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
-        DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::RLS_ROLE);
-        DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::RLS_ROLE);
 
         // Seed rows for tenant A and tenant B.
         DB::statement("SELECT set_config('app.is_super_admin', 'true', false)");
@@ -301,7 +318,9 @@ class CashCollectionLedgerTest extends TestCase
 
         DB::beginTransaction();
         try {
-            DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            if ($useProbeRole) {
+                DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            }
 
             // 1. Fail-closed with no tenant GUC set: zero rows visible.
             DB::statement("SELECT set_config('app.is_super_admin', 'false', true)");

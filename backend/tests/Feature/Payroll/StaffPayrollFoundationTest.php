@@ -301,15 +301,20 @@ class StaffPayrollFoundationTest extends TestCase
         $tenantA = 900411;
         $tenantB = 900412;
 
-        $exists = DB::selectOne('SELECT 1 FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
-        if ($exists === null) {
-            DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
-        }
-        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
+        $currentRole = DB::selectOne('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
+        $useProbeRole = (bool) (($currentRole->rolsuper ?? false) || ($currentRole->rolbypassrls ?? false));
 
-        foreach (self::TABLES as $table) {
-            DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$table} TO ".self::RLS_ROLE);
-            DB::statement("GRANT USAGE, SELECT ON SEQUENCE {$table}_id_seq TO ".self::RLS_ROLE);
+        if ($useProbeRole) {
+            $exists = DB::selectOne('SELECT 1 FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
+            if ($exists === null) {
+                DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
+            }
+            DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
+
+            foreach (self::TABLES as $table) {
+                DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$table} TO ".self::RLS_ROLE);
+                DB::statement("GRANT USAGE, SELECT ON SEQUENCE {$table}_id_seq TO ".self::RLS_ROLE);
+            }
         }
 
         DB::statement("SELECT set_config('app.is_super_admin', 'true', false)");
@@ -459,7 +464,9 @@ class StaffPayrollFoundationTest extends TestCase
 
         DB::beginTransaction();
         try {
-            DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            if ($useProbeRole) {
+                DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            }
 
             foreach ($cases as $table => $case) {
                 // 1. Fail-closed with unset GUC

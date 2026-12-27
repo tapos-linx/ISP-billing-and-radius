@@ -12,6 +12,7 @@ use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Database\Eloquent\Collection;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -79,7 +80,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_populates_all_required_entities(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
-        PostgresTenantGuc::setSuperAdmin(true);
+        app(TenantContext::class)->setSuperAdmin(true);
 
         // 2 Tenants. Scoped to the seeder's own slugs: the shared test database
         // also carries the carrier-hq tenant provisioned by a migration, which
@@ -123,7 +124,7 @@ class DemoSeederTest extends TestCase
     public function demo_seeder_has_packages_with_vat_metadata(): void
     {
         $this->artisan('db:seed', ['--class' => 'DemoSeeder']);
-        PostgresTenantGuc::setSuperAdmin(true);
+        app(TenantContext::class)->setSuperAdmin(true);
 
         $packages = Package::all();
 

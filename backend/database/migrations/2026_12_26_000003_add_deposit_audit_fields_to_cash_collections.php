@@ -19,6 +19,10 @@ return new class extends Migration
             return;
         }
 
+        if ($this->alreadyUpgraded()) {
+            return;
+        }
+
         Schema::table(self::TABLE, function (Blueprint $table): void {
             if (! Schema::hasColumn(self::TABLE, 'deposited_by')) {
                 $table->unsignedBigInteger('deposited_by')->nullable();
@@ -35,6 +39,26 @@ return new class extends Migration
             Schema::table(self::TABLE, function (Blueprint $table): void {
                 $table->index(['tenant_id', 'deposit_reference'], 'cash_collections_tenant_deposit_ref_index');
             });
+        }
+    }
+
+    private function alreadyUpgraded(): bool
+    {
+        try {
+            if (! Schema::hasColumn(self::TABLE, 'deposited_by') || ! Schema::hasColumn(self::TABLE, 'deposit_reference')) {
+                return false;
+            }
+
+            if (DB::connection()->getDriverName() !== 'pgsql') {
+                return true;
+            }
+
+            return (bool) DB::scalar(
+                'SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = ? AND tablename = ? AND indexname = ?)',
+                ['public', self::TABLE, 'cash_collections_tenant_deposit_ref_index']
+            );
+        } catch (Throwable) {
+            return false;
         }
     }
 

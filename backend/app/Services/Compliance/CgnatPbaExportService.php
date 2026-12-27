@@ -43,7 +43,6 @@ class CgnatPbaExportService
         $targetTime = $timestamp instanceof \DateTimeInterface ? $timestamp->format('Y-m-d H:i:s') : (string) $timestamp;
 
         $binding = DB::table('cgnat_pba_logs as pba')
-            ->leftJoin('subscribers as sub', 'sub.subscriber_id', '=', 'pba.subscriber_id')
             ->where('pba.public_ip', $publicIp)
             ->where('pba.port_start', '<=', $port)
             ->where('pba.port_end', '>=', $port)
@@ -58,8 +57,6 @@ class CgnatPbaExportService
                 'pba.id as allocation_id',
                 'pba.tenant_id',
                 'pba.subscriber_id',
-                'sub.username',
-                'sub.status as subscriber_status',
                 'pba.private_ip',
                 'pba.public_ip',
                 'pba.port_start',
@@ -70,7 +67,31 @@ class CgnatPbaExportService
             ])
             ->first();
 
-        return $binding ? (array) $binding : null;
+        if (! $binding) {
+            return null;
+        }
+
+        // Look up the subscriber separately to avoid a cross-table LEFT JOIN on
+        // Citus + FORCE RLS tables (Citus rejects lateral join qualifiers).
+        $subscriber = DB::table('subscribers')
+            ->where('subscriber_id', $binding->subscriber_id)
+            ->select(['username', 'status'])
+            ->first();
+
+        return [
+            'allocation_id' => $binding->allocation_id,
+            'tenant_id' => $binding->tenant_id,
+            'subscriber_id' => $binding->subscriber_id,
+            'username' => $subscriber->username ?? null,
+            'subscriber_status' => $subscriber->status ?? null,
+            'private_ip' => $binding->private_ip,
+            'public_ip' => $binding->public_ip,
+            'port_start' => $binding->port_start,
+            'port_end' => $binding->port_end,
+            'protocol' => $binding->protocol,
+            'allocated_at' => $binding->allocated_at,
+            'deallocated_at' => $binding->deallocated_at,
+        ];
     }
 
     /**
@@ -79,7 +100,6 @@ class CgnatPbaExportService
     public function exportBtrcPbaAuditCsv(string $startDate, string $endDate, int $tenantId = 1): string
     {
         $records = DB::table('cgnat_pba_logs as pba')
-            ->leftJoin('subscribers as sub', 'sub.subscriber_id', '=', 'pba.subscriber_id')
             ->where('pba.tenant_id', $tenantId)
             ->whereBetween('pba.allocated_at', [$startDate, $endDate])
             ->select([
@@ -90,9 +110,16 @@ class CgnatPbaExportService
                 'pba.port_end',
                 'pba.private_ip',
                 'pba.subscriber_id',
-                'sub.username',
             ])
             ->get();
+
+        $subscriberIds = $records->pluck('subscriber_id')->filter()->unique()->values()->all();
+        $usernames = $subscriberIds === []
+            ? []
+            : DB::table('subscribers')
+                ->whereIn('subscriber_id', $subscriberIds)
+                ->pluck('username', 'subscriber_id')
+                ->all();
 
         $rows = [];
         $rows[] = 'allocated_at,deallocated_at,public_ip,port_start,port_end,private_ip,subscriber_id,username';
@@ -107,7 +134,7 @@ class CgnatPbaExportService
                 $r->port_end,
                 $r->private_ip,
                 $r->subscriber_id,
-                $r->username ?? 'UNKNOWN'
+                $usernames[$r->subscriber_id] ?? 'UNKNOWN'
             );
         }
 

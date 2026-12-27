@@ -9,6 +9,7 @@ use App\Models\LedgerAccount;
 use App\Models\LedgerEntry;
 use App\Models\ResellerWallet;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\AuthenticatesApiUsers;
@@ -175,7 +176,7 @@ class FundTransferFeatureTest extends TestCase
         $this->postJson("/api/v1/reseller/fund-transfers/{$transfer->transfer_id}/approve")
             ->assertStatus(200);
 
-        PostgresTenantGuc::set(1);
+        app(TenantContext::class)->setTenantId(1);
         $ledgerEntries = LedgerEntry::whereNotNull('journal_entry_id')->get();
         $this->assertGreaterThan(0, $ledgerEntries->count());
 

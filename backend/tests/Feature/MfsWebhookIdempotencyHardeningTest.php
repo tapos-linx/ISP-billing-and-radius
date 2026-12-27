@@ -10,6 +10,7 @@ use App\Models\PaymentGatewayConfig;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Payments\WebhookIdempotencyService;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
@@ -132,6 +133,8 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         $this->createdSubscriberIds[] = $subscriberId;
         $this->createdInvoiceIds[] = $invoiceId;
 
+        PostgresTenantGuc::set($tenantId);
+
         DB::table('subscribers')->insert([
             'subscriber_id' => $subscriberId,
             'tenant_id' => $tenantId,
@@ -200,6 +203,8 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
 
     private function signedPost(array $payload, ?string $nonce = null): TestResponse
     {
+        app(TenantContext::class)->reset();
+
         $rawJson = (string) json_encode($payload);
         $nonce = $nonce ?? 'nonce_p01_'.bin2hex(random_bytes(12));
 
@@ -437,10 +442,12 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
             $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
         }
 
+        PostgresTenantGuc::set(1);
         $this->assertSame(
             'paid',
             DB::table('invoices')->where('invoice_id', $tenantOne['invoice_id'])->value('status')
         );
+        PostgresTenantGuc::set(2);
         $this->assertSame(
             'paid',
             DB::table('invoices')->where('invoice_id', $tenantTwo['invoice_id'])->value('status')

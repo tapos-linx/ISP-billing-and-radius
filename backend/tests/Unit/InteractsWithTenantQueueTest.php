@@ -31,6 +31,7 @@ class InteractsWithTenantQueueTest extends TestCase
     {
         parent::setUp();
         $this->tenantContext = app(TenantContext::class);
+        $this->tenantContext->reset();
     }
 
     #[Test]

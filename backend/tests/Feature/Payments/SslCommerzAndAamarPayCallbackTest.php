@@ -128,6 +128,8 @@ class SslCommerzAndAamarPayCallbackTest extends TestCase
             });
         }
 
+        PostgresTenantGuc::set($tenantId);
+
         DB::table('subscribers')->insert([
             'subscriber_id' => $subscriberId,
             'tenant_id' => $tenantId,

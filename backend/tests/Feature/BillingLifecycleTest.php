@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -108,6 +109,7 @@ class BillingLifecycleTest extends TestCase
             ->assertJsonPath('status', 'success')
             ->assertJsonPath('data.new_rate_limit', '20M/20M');
 
+        PostgresTenantGuc::set(1);
         $subscriber->refresh();
         $this->assertEquals(102, $subscriber->tariff_id);
         $this->assertEquals('20M/20M', $subscriber->bandwidth_profile);
@@ -220,6 +222,7 @@ class BillingLifecycleTest extends TestCase
             ->assertJsonPath('data.status', 'suspended')
             ->assertJsonPath('data.duration_days', 30);
 
+        PostgresTenantGuc::set(1);
         $subscriber->refresh();
         $this->assertEquals('suspended', $subscriber->status);
         $this->assertNotNull($subscriber->vacation_until);

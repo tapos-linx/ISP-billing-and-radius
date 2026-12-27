@@ -13,6 +13,7 @@ use App\Services\Audit\AuditChainVerificationService;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -140,6 +141,7 @@ class HaAndBankingTest extends TestCase
         $this->assertEquals(1500.00, (float) $payment->amount_bdt);
 
         // 6. Verify Double-Entry Journal (DR 1010 Clearing / CR 1100 AR)
+        app(TenantContext::class)->setTenantId(1);
         $ledgerCount = LedgerEntry::where('invoice_id', $invoice->invoice_id)->count();
         $this->assertGreaterThanOrEqual(2, $ledgerCount);
     }
@@ -166,7 +168,7 @@ class HaAndBankingTest extends TestCase
         $this->assertTrue($regResp->json('node.is_announced'));
 
         // 2. Ingest Healthy Telemetry (Auth 4.2ms, Acct 5.5ms, Repl lag 0.1s, BGP UP)
-        PostgresTenantGuc::set(1);
+        app(TenantContext::class)->setTenantId(1);
         $healthResp = $this->m2mPost("/api/v1/anycast/nodes/{$nodeCode}/health", [
             'auth_latency_ms' => 4.2,
             'acct_latency_ms' => 5.5,
@@ -179,7 +181,7 @@ class HaAndBankingTest extends TestCase
         $this->assertTrue($healthResp->json('health_check.is_healthy'));
 
         // 3. Ingest Degraded Telemetry (Auth 65ms, Repl lag 14s, BGP DOWN) -> Triggers Automated Route Withdrawal
-        PostgresTenantGuc::set(1);
+        app(TenantContext::class)->setTenantId(1);
         $degradedResp = $this->m2mPost("/api/v1/anycast/nodes/{$nodeCode}/health", [
             'auth_latency_ms' => 65.0,
             'acct_latency_ms' => 80.0,
@@ -242,7 +244,7 @@ class HaAndBankingTest extends TestCase
 
     public function test_tamper_evident_audit_log_hash_chain_verification_and_tamper_detection(): void
     {
-        DB::statement('TRUNCATE TABLE billing_audit_logs RESTART IDENTITY');
+        DB::statement('TRUNCATE TABLE billing_audit_logs');
         /** @var BillingAuditService $auditService */
         $auditService = app(BillingAuditService::class);
         /** @var AuditChainVerificationService $verifyService */

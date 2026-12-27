@@ -101,9 +101,17 @@ class PostgresRlsIsolationTest extends TestCase
     private function resetContext(): void
     {
         try {
-            DB::unprepared('RESET ROLE; RESET app.current_tenant_id;');
+            DB::unprepared('RESET ROLE; RESET app.current_tenant_id; RESET app.is_super_admin;');
         } catch (\Exception) {
             // Ignore reset errors if transaction already aborted.
+        }
+
+        // Ensure fail-closed defaults even if RESET is a no-op on unset GUCs.
+        try {
+            DB::select("SELECT set_config('app.current_tenant_id', '', false)");
+            DB::select("SELECT set_config('app.is_super_admin', 'false', false)");
+        } catch (\Exception) {
+            // Ignore errors if transaction already aborted.
         }
     }
 
@@ -335,11 +343,13 @@ class PostgresRlsIsolationTest extends TestCase
     private function setTenantContext(int $tenantId): void
     {
         DB::select("SELECT set_config('app.current_tenant_id', ?, false)", [(string) $tenantId]);
+        DB::select("SELECT set_config('app.is_super_admin', 'false', false)");
     }
 
     private function clearTenantContext(): void
     {
         DB::select("SELECT set_config('app.current_tenant_id', '', false)");
+        DB::select("SELECT set_config('app.is_super_admin', 'false', false)");
     }
 
     public function test_raw_db_table_query_respects_rls_policy_for_tenant_a(): void

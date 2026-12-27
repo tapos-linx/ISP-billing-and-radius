@@ -20,6 +20,10 @@ return new class extends Migration
 
     public function up(): void
     {
+        if ($this->alreadyUpgraded()) {
+            return;
+        }
+
         if (! Schema::hasTable('pops')) {
             Schema::create('pops', function (Blueprint $table): void {
                 $table->bigIncrements('id');
@@ -164,6 +168,90 @@ return new class extends Migration
             ) WITH CHECK (
                 current_setting('app.is_super_admin', true) = 'true' OR (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::bigint = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint)
             )");
+        }
+    }
+
+    private function alreadyUpgraded(): bool
+    {
+        try {
+            if (DB::connection()->getDriverName() !== 'pgsql') {
+                return false;
+            }
+
+            foreach (self::RLS_TABLES as $table) {
+                if (! Schema::hasTable($table)) {
+                    return false;
+                }
+            }
+
+            foreach (['pop_id', 'latitude', 'longitude', 'total_pon_ports'] as $column) {
+                if (! Schema::hasColumn('olts', $column)) {
+                    return false;
+                }
+            }
+
+            foreach (['olt_record_id', 'splitter_id', 'latitude', 'longitude'] as $column) {
+                if (! Schema::hasColumn('subscribers', $column)) {
+                    return false;
+                }
+            }
+
+            $indexes = [
+                'olts' => ['olts_tenant_pop_id_index', 'olts_tenant_status_index', 'olts_tenant_coords_index'],
+                'subscribers' => ['subscribers_tenant_olt_record_id_index', 'subscribers_tenant_splitter_id_index', 'subscribers_tenant_coords_index'],
+            ];
+
+            foreach ($indexes as $table => $names) {
+                foreach ($names as $name) {
+                    if (! DB::scalar('SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = ? AND tablename = ? AND indexname = ?)', ['public', $table, $name])) {
+                        return false;
+                    }
+                }
+            }
+
+            foreach ([
+                'pops_status_check',
+                'pops_geo_bounds_check',
+                'olts_geo_bounds_check',
+                'olts_total_pon_ports_check',
+                'splitters_status_check',
+                'splitters_ports_check',
+                'splitters_geo_bounds_check',
+                'fiber_paths_type_check',
+                'fiber_paths_source_type_check',
+                'fiber_paths_target_type_check',
+                'fiber_paths_status_check',
+                'fiber_paths_metrics_check',
+                'fiber_paths_geometry_check',
+                'subscribers_geo_bounds_check',
+            ] as $name) {
+                if (! DB::scalar('SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = ?)', [$name])) {
+                    return false;
+                }
+            }
+
+            foreach (self::RLS_TABLES as $table) {
+                if ($this->isCitusTrackedTable($table)) {
+                    continue;
+                }
+
+                $meta = DB::selectOne(
+                    'SELECT relrowsecurity, relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND c.relname = ?',
+                    ['public', $table]
+                );
+
+                if (! $meta || ! $meta->relrowsecurity || ! $meta->relforcerowsecurity) {
+                    return false;
+                }
+
+                if (! DB::scalar('SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = ? AND tablename = ? AND policyname = ?)', ['public', $table, 'tenant_rls'])) {
+                    return false;
+                }
+            }
+
+            return true;
+        } catch (Throwable) {
+            return false;
         }
     }
 

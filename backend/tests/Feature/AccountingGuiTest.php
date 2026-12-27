@@ -418,6 +418,7 @@ class AccountingGuiTest extends TestCase
         );
 
         // Verify original entry is balanced
+        app(TenantContext::class)->setTenantId(1);
         $originalEntries = LedgerEntry::where('journal_entry_id', $journalId)->get();
         $this->assertEquals($amount, $originalEntries->sum('debit_bdt'));
         $this->assertEquals($amount, $originalEntries->sum('credit_bdt'));
@@ -665,6 +666,7 @@ class AccountingGuiTest extends TestCase
             desc: 'Fixed precision test'
         );
 
+        app(TenantContext::class)->setTenantId($t1);
         $entries = LedgerEntry::where('journal_entry_id', $journalId)->get();
         foreach ($entries as $entry) {
             $debitStr = number_format((float) $entry->debit_bdt, 2, '.', '');

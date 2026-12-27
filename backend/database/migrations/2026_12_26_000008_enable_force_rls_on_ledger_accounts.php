@@ -22,6 +22,19 @@ return new class extends Migration
             return;
         }
 
+        $meta = DB::selectOne(
+            'SELECT relrowsecurity, relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND c.relname = ?',
+            ['public', self::TABLE]
+        );
+        $policyExists = (bool) DB::scalar(
+            'SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = ? AND tablename = ? AND policyname = ?)',
+            ['public', self::TABLE, 'tenant_rls']
+        );
+
+        if ($meta && $meta->relrowsecurity && $meta->relforcerowsecurity && $policyExists) {
+            return;
+        }
+
         $table = '"'.self::TABLE.'"';
 
         // ledger_accounts is a Citus reference table (partmethod = 'n').

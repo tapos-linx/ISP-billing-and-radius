@@ -373,10 +373,10 @@ class CommunicationsAndCardPaymentsTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $result['processed']);
         $this->assertGreaterThanOrEqual(1, $result['succeeded']);
 
+        PostgresTenantGuc::set(1);
         $invoice->refresh();
         $this->assertEquals('paid', $invoice->status);
 
-        PostgresTenantGuc::set(1);
         $token->refresh();
         $this->assertEquals(0, $token->retry_count);
     }

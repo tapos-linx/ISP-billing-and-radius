@@ -442,16 +442,21 @@ class NetworkMappingSchemaAndRlsTest extends TestCase
         $this->createdIds['fiber_paths'][] = $fpA;
         $this->createdIds['fiber_paths'][] = $fpB;
 
-        // Ensure real non-superuser role exists with NOSUPERUSER NOBYPASSRLS NOINHERIT
-        $roleExists = DB::selectOne('SELECT 1 AS ok FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
-        if ($roleExists === null) {
-            DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT');
-        }
-        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
+        $currentRole = DB::selectOne('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
+        $useProbeRole = (bool) (($currentRole->rolsuper ?? false) || ($currentRole->rolbypassrls ?? false));
 
-        foreach (self::RLS_TABLES as $table) {
-            DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE \"{$table}\" TO ".self::RLS_ROLE);
-            DB::statement("GRANT USAGE, SELECT ON SEQUENCE \"{$table}_id_seq\" TO ".self::RLS_ROLE);
+        if ($useProbeRole) {
+            // Ensure real non-superuser role exists with NOSUPERUSER NOBYPASSRLS NOINHERIT
+            $roleExists = DB::selectOne('SELECT 1 AS ok FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
+            if ($roleExists === null) {
+                DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT');
+            }
+            DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
+
+            foreach (self::RLS_TABLES as $table) {
+                DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE \"{$table}\" TO ".self::RLS_ROLE);
+                DB::statement("GRANT USAGE, SELECT ON SEQUENCE \"{$table}_id_seq\" TO ".self::RLS_ROLE);
+            }
         }
 
         $cases = [
@@ -483,7 +488,9 @@ class NetworkMappingSchemaAndRlsTest extends TestCase
 
         DB::beginTransaction();
         try {
-            DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            if ($useProbeRole) {
+                DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            }
             DB::statement("SELECT set_config('app.is_super_admin', 'false', true)");
 
             foreach ($cases as $table => $case) {

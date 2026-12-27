@@ -417,14 +417,19 @@ class MonthlyPayrollRunTest extends TestCase
         $this->assertTrue($blockedNoc, 'Unauthorized role payroll generation must be rejected');
 
         // Live non-superuser PostgreSQL RLS verification
-        $exists = DB::selectOne('SELECT 1 FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
-        if ($exists === null) {
-            DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
-        }
-        DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
-        foreach (self::TABLES as $table) {
-            DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$table} TO ".self::RLS_ROLE);
-            DB::statement("GRANT USAGE, SELECT ON SEQUENCE {$table}_id_seq TO ".self::RLS_ROLE);
+        $currentRole = DB::selectOne('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
+        $useProbeRole = (bool) (($currentRole->rolsuper ?? false) || ($currentRole->rolbypassrls ?? false));
+
+        if ($useProbeRole) {
+            $exists = DB::selectOne('SELECT 1 FROM pg_roles WHERE rolname = ?', [self::RLS_ROLE]);
+            if ($exists === null) {
+                DB::statement('CREATE ROLE '.self::RLS_ROLE.' NOSUPERUSER NOBYPASSRLS NOINHERIT');
+            }
+            DB::statement('GRANT '.self::RLS_ROLE.' TO current_user');
+            foreach (self::TABLES as $table) {
+                DB::statement("GRANT SELECT, INSERT, UPDATE, DELETE ON {$table} TO ".self::RLS_ROLE);
+                DB::statement("GRANT USAGE, SELECT ON SEQUENCE {$table}_id_seq TO ".self::RLS_ROLE);
+            }
         }
 
         DB::statement("SELECT set_config('app.is_super_admin', 'true', false)");
@@ -452,7 +457,9 @@ class MonthlyPayrollRunTest extends TestCase
 
         DB::beginTransaction();
         try {
-            DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            if ($useProbeRole) {
+                DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
+            }
 
             // Fail-closed when GUC is unset
             DB::statement("SELECT set_config('app.is_super_admin', 'false', true)");

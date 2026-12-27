@@ -43,6 +43,22 @@ return new class extends Migration
             return;
         }
 
+        $rls = DB::selectOne(
+            "SELECT c.relrowsecurity, c.relforcerowsecurity
+             FROM pg_class c
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE n.nspname = 'public' AND c.relname = ?",
+            [self::TABLE]
+        );
+        $hasPolicy = DB::selectOne(
+            "SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = ? AND policyname = 'tenant_rls'",
+            [self::TABLE]
+        ) !== null;
+
+        if ($rls && $rls->relrowsecurity && $rls->relforcerowsecurity && $hasPolicy) {
+            return;
+        }
+
         $quoted = '"'.self::TABLE.'"';
         DB::statement("ALTER TABLE {$quoted} ENABLE ROW LEVEL SECURITY");
         DB::statement("ALTER TABLE {$quoted} FORCE ROW LEVEL SECURITY");

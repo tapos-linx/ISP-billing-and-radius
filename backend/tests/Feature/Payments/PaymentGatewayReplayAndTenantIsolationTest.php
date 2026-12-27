@@ -11,6 +11,7 @@ use App\Models\PaymentGatewayConfig;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Payments\WebhookIdempotencyService;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
@@ -28,6 +29,15 @@ use Tests\TestCase;
  */
 class PaymentGatewayReplayAndTenantIsolationTest extends TestCase
 {
+    /**
+     * Concurrent burst test spawns child PHP processes that need to see
+     * committed fixtures on their own PostgreSQL connections.
+     */
+    protected function connectionsToTransact(): array
+    {
+        return [];
+    }
+
     /** @var list<int> */
     private array $createdTenantIds = [];
 
@@ -317,6 +327,8 @@ class PaymentGatewayReplayAndTenantIsolationTest extends TestCase
         ?string $nonce = null,
         ?string $remoteAddr = null
     ): TestResponse {
+        app(TenantContext::class)->reset();
+
         $req = $this->buildSignedRequest($gateway, $trxId, $invoiceId, $subscriberId, $secret, $idempotencyKey, $nonce);
         if ($remoteAddr !== null) {
             $req['headers']['REMOTE_ADDR'] = $remoteAddr;
@@ -393,26 +405,29 @@ class PaymentGatewayReplayAndTenantIsolationTest extends TestCase
         $this->assertSame(1, $accepted, "Expected exactly 1 accepted callback for {$gateway}");
         $this->assertSame(99, $duplicates, "Expected exactly 99 duplicate_ignored callbacks for {$gateway}");
 
-        $this->assertSame('paid', DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status'));
-        $this->assertSame('active', DB::table('subscribers')->where('subscriber_id', $seed['subscriber_id'])->value('status'));
+        DB::transaction(function () use ($seed, $gateway, $trxId): void {
+            PostgresTenantGuc::set($seed['tenant_id']);
+            $this->assertSame('paid', DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status'));
+            $this->assertSame('active', DB::table('subscribers')->where('subscriber_id', $seed['subscriber_id'])->value('status'));
 
-        $payments = DB::table('payments')
-            ->where('tenant_id', $seed['tenant_id'])
-            ->where('gateway', $gateway)
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $payments);
-        $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
+            $payments = DB::table('payments')
+                ->where('tenant_id', $seed['tenant_id'])
+                ->where('gateway', $gateway)
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $payments);
+            $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
 
-        $webhooks = DB::table('payment_webhooks')
-            ->where('tenant_id', $seed['tenant_id'])
-            ->where('gateway', $gateway)
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $webhooks);
-        $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+            $webhooks = DB::table('payment_webhooks')
+                ->where('tenant_id', $seed['tenant_id'])
+                ->where('gateway', $gateway)
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $webhooks);
+            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
 
-        $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+            $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+        });
     }
 
     #[DataProvider('allGatewaysProvider')]
@@ -486,7 +501,7 @@ PHP;
                     2 => ['pipe', 'w'],
                 ];
 
-                $env = array_merge($_ENV, [
+                $env = array_merge(getenv() ?: [], [
                     'APP_ENV' => 'testing',
                     'PATH' => (string) getenv('PATH'),
                 ]);
@@ -575,26 +590,29 @@ PHP;
 
         // Assert zero state mutation across both tenants
         foreach ([$tenantA, $tenantB] as $tenant) {
-            $this->assertSame(
-                0,
-                DB::table('payments')->where('tenant_id', $tenant['tenant_id'])->count()
-            );
-            $this->assertSame(
-                0,
-                DB::table('payment_webhooks')->where('tenant_id', $tenant['tenant_id'])->count()
-            );
-            $this->assertSame(
-                0,
-                DB::table('ledger_entries')->where('tenant_id', $tenant['tenant_id'])->count()
-            );
-            $this->assertSame(
-                'unpaid',
-                DB::table('invoices')->where('invoice_id', $tenant['invoice_id'])->value('status')
-            );
-            $this->assertSame(
-                'expired',
-                DB::table('subscribers')->where('subscriber_id', $tenant['subscriber_id'])->value('status')
-            );
+            DB::transaction(function () use ($tenant): void {
+                PostgresTenantGuc::set($tenant['tenant_id']);
+                $this->assertSame(
+                    0,
+                    DB::table('payments')->where('tenant_id', $tenant['tenant_id'])->count()
+                );
+                $this->assertSame(
+                    0,
+                    DB::table('payment_webhooks')->where('tenant_id', $tenant['tenant_id'])->count()
+                );
+                $this->assertSame(
+                    0,
+                    DB::table('ledger_entries')->where('tenant_id', $tenant['tenant_id'])->count()
+                );
+                $this->assertSame(
+                    'unpaid',
+                    DB::table('invoices')->where('invoice_id', $tenant['invoice_id'])->value('status')
+                );
+                $this->assertSame(
+                    'expired',
+                    DB::table('subscribers')->where('subscriber_id', $tenant['subscriber_id'])->value('status')
+                );
+            });
         }
     }
 
@@ -670,18 +688,21 @@ PHP;
             ->assertStatus(500)
             ->assertJson(['status' => 'failed']);
 
-        $this->assertSame(0, DB::table('payments')->where('trx_id', $trxId)->count());
-        $this->assertSame(0, DB::table('ledger_entries')->where('tenant_id', $seed['tenant_id'])->count());
-        $this->assertSame('unpaid', DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status'));
-        $this->assertSame('expired', DB::table('subscribers')->where('subscriber_id', $seed['subscriber_id'])->value('status'));
-        $this->assertSame(
-            WebhookIdempotencyService::STATE_FAILED,
-            DB::table('payment_webhooks')
-                ->where('tenant_id', $seed['tenant_id'])
-                ->where('gateway', $gateway)
-                ->where('trx_id', $trxId)
-                ->value('state')
-        );
+        DB::transaction(function () use ($seed, $gateway, $trxId): void {
+            PostgresTenantGuc::set($seed['tenant_id']);
+            $this->assertSame(0, DB::table('payments')->where('trx_id', $trxId)->count());
+            $this->assertSame(0, DB::table('ledger_entries')->where('tenant_id', $seed['tenant_id'])->count());
+            $this->assertSame('unpaid', DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status'));
+            $this->assertSame('expired', DB::table('subscribers')->where('subscriber_id', $seed['subscriber_id'])->value('status'));
+            $this->assertSame(
+                WebhookIdempotencyService::STATE_FAILED,
+                DB::table('payment_webhooks')
+                    ->where('tenant_id', $seed['tenant_id'])
+                    ->where('gateway', $gateway)
+                    ->where('trx_id', $trxId)
+                    ->value('state')
+            );
+        });
 
         // Retry with SAME X-Idempotency-Key (fresh nonce) posts exactly once
         $this->sendSigned($gateway, $trxId, $seed['invoice_id'], $seed['subscriber_id'], $seed['secret'], $idemKey)
@@ -692,24 +713,27 @@ PHP;
             ->assertStatus(409)
             ->assertJson(['status' => 'duplicate_ignored']);
 
-        $payments = DB::table('payments')
-            ->where('tenant_id', $seed['tenant_id'])
-            ->where('gateway', $gateway)
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $payments);
-        $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
-
-        $this->assertSame(
-            WebhookIdempotencyService::STATE_PROCESSED,
-            DB::table('payment_webhooks')
+        DB::transaction(function () use ($seed, $gateway, $trxId): void {
+            PostgresTenantGuc::set($seed['tenant_id']);
+            $payments = DB::table('payments')
                 ->where('tenant_id', $seed['tenant_id'])
                 ->where('gateway', $gateway)
                 ->where('trx_id', $trxId)
-                ->value('state')
-        );
+                ->get();
+            $this->assertCount(1, $payments);
+            $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
 
-        $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+            $this->assertSame(
+                WebhookIdempotencyService::STATE_PROCESSED,
+                DB::table('payment_webhooks')
+                    ->where('tenant_id', $seed['tenant_id'])
+                    ->where('gateway', $gateway)
+                    ->where('trx_id', $trxId)
+                    ->value('state')
+            );
+
+            $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+        });
     }
 
     #[DataProvider('allGatewaysProvider')]
@@ -737,21 +761,24 @@ PHP;
             ->assertJson(['status' => 'duplicate_ignored']);
 
         foreach ([$tenantA, $tenantB] as $tenant) {
-            $payments = DB::table('payments')
-                ->where('tenant_id', $tenant['tenant_id'])
-                ->where('gateway', $gateway)
-                ->where('trx_id', $trxId)
-                ->get();
-            $this->assertCount(1, $payments);
-            $this->assertBalancedSettlementLedger($tenant['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
-            $this->assertSame(
-                WebhookIdempotencyService::STATE_PROCESSED,
-                DB::table('payment_webhooks')
+            DB::transaction(function () use ($tenant, $gateway, $trxId): void {
+                PostgresTenantGuc::set($tenant['tenant_id']);
+                $payments = DB::table('payments')
                     ->where('tenant_id', $tenant['tenant_id'])
                     ->where('gateway', $gateway)
                     ->where('trx_id', $trxId)
-                    ->value('state')
-            );
+                    ->get();
+                $this->assertCount(1, $payments);
+                $this->assertBalancedSettlementLedger($tenant['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+                $this->assertSame(
+                    WebhookIdempotencyService::STATE_PROCESSED,
+                    DB::table('payment_webhooks')
+                        ->where('tenant_id', $tenant['tenant_id'])
+                        ->where('gateway', $gateway)
+                        ->where('trx_id', $trxId)
+                        ->value('state')
+                );
+            });
         }
     }
 }

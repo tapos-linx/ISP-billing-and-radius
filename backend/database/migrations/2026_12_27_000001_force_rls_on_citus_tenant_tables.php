@@ -23,6 +23,16 @@ return new class extends Migration
             DB::statement("SET LOCAL citus.multi_shard_modify_mode = 'sequential'");
         }
 
+        // Fresh databases may run migrations before the freeradius_app role is
+        // provisioned. Create the NOLOGIN role if permitted so the AAA
+        // freeradius_aaa_access policy is created deterministically; ignore
+        // insufficient privilege when the migrator role cannot create roles.
+        try {
+            DB::statement("DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'freeradius_app') THEN CREATE ROLE freeradius_app NOLOGIN NOSUPERUSER NOBYPASSRLS; END IF; END \$\$;");
+        } catch (Throwable) {
+            // Role creation may not be permitted; fall back to tenant_rls only.
+        }
+
         $hasRadius = DB::scalar("SELECT to_regrole('freeradius_app') IS NOT NULL");
         $hasApp = DB::scalar("SELECT to_regrole('isp_app') IS NOT NULL");
 

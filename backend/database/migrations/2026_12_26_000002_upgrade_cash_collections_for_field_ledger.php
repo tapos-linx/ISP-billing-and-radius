@@ -15,6 +15,10 @@ return new class extends Migration
 
     public function up(): void
     {
+        if ($this->alreadyUpgraded()) {
+            return;
+        }
+
         if (! Schema::hasTable(self::TABLE)) {
             Schema::create(self::TABLE, function (Blueprint $table): void {
                 $table->id();
@@ -148,6 +152,69 @@ return new class extends Migration
                 $table->dropColumn($columnsToDrop);
             }
         });
+    }
+
+    private function alreadyUpgraded(): bool
+    {
+        try {
+            if (DB::connection()->getDriverName() !== 'pgsql' || ! Schema::hasTable(self::TABLE)) {
+                return false;
+            }
+
+            $shift = DB::selectOne(
+                "SELECT is_nullable FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ? AND column_name = 'shift_id'",
+                [self::TABLE]
+            );
+
+            if ($shift?->is_nullable !== 'YES') {
+                return false;
+            }
+
+            foreach (['collector_id', 'zone_id', 'status', 'collected_at', 'verified_by', 'verified_at', 'deposited_at', 'notes'] as $column) {
+                if (! Schema::hasColumn(self::TABLE, $column)) {
+                    return false;
+                }
+            }
+
+            foreach ([
+                'cash_collections_tenant_receipt_unique',
+                'cash_collections_tenant_collector_status_index',
+                'cash_collections_tenant_zone_status_index',
+                'cash_collections_tenant_collected_at_index',
+            ] as $index) {
+                if (! DB::scalar('SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = ? AND tablename = ? AND indexname = ?)', ['public', self::TABLE, $index])) {
+                    return false;
+                }
+            }
+
+            if (DB::scalar("SELECT EXISTS (SELECT 1 FROM pg_class WHERE relname = 'cash_collections_receipt_number_unique')")) {
+                return false;
+            }
+
+            if (! DB::scalar("SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cash_collections_status_check')")) {
+                return false;
+            }
+
+            if ($this->isCitusTrackedTable(self::TABLE)) {
+                return true;
+            }
+
+            $meta = DB::selectOne(
+                'SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = ?::regclass',
+                ['public.'.self::TABLE]
+            );
+
+            if (! $meta || ! $meta->relrowsecurity || ! $meta->relforcerowsecurity) {
+                return false;
+            }
+
+            return (bool) DB::scalar(
+                'SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = ? AND tablename = ? AND policyname = ?)',
+                ['public', self::TABLE, 'tenant_rls']
+            );
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function isCitusTrackedTable(string $table): bool

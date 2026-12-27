@@ -89,6 +89,10 @@ return new class extends Migration
             return;
         }
 
+        if ($this->alreadyUpgraded()) {
+            return;
+        }
+
         $this->addCheckConstraints();
 
         foreach (self::TABLES as $table) {
@@ -105,6 +109,52 @@ return new class extends Migration
             ) WITH CHECK (
                 current_setting('app.is_super_admin', true) = 'true' OR (NULLIF(current_setting('app.current_tenant_id', true), '') IS NOT NULL AND tenant_id::bigint = NULLIF(current_setting('app.current_tenant_id', true), '')::bigint)
             )");
+        }
+    }
+
+    private function alreadyUpgraded(): bool
+    {
+        try {
+            foreach (self::TABLES as $table) {
+                if (! Schema::hasTable($table)) {
+                    return false;
+                }
+            }
+
+            foreach ([
+                'payroll_runs_period_year_check',
+                'payroll_runs_period_month_check',
+                'payroll_runs_status_check',
+                'payroll_runs_totals_non_negative',
+                'payroll_run_items_amounts_non_negative',
+            ] as $name) {
+                if (! DB::scalar('SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = ?)', [$name])) {
+                    return false;
+                }
+            }
+
+            foreach (self::TABLES as $table) {
+                if ($this->isCitusTrackedTable($table)) {
+                    continue;
+                }
+
+                $meta = DB::selectOne(
+                    'SELECT relrowsecurity, relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND c.relname = ?',
+                    ['public', $table]
+                );
+
+                if (! $meta || ! $meta->relrowsecurity || ! $meta->relforcerowsecurity) {
+                    return false;
+                }
+
+                if (! DB::scalar('SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = ? AND tablename = ? AND policyname = ?)', ['public', $table, 'tenant_rls'])) {
+                    return false;
+                }
+            }
+
+            return true;
+        } catch (Throwable) {
+            return false;
         }
     }
 

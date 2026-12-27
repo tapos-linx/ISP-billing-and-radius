@@ -21,6 +21,10 @@ return new class extends Migration
             return;
         }
 
+        if ($this->alreadyUpgraded()) {
+            return;
+        }
+
         if (DB::connection()->getDriverName() === 'pgsql') {
             // ledger_accounts is a Citus reference table made tenant-scoped by
             // 2026_12_16_000001_add_tenant_to_ledger_accounts. Drop the legacy
@@ -57,6 +61,40 @@ return new class extends Migration
                 // Already exists on idempotent re-run.
             }
         });
+    }
+
+    private function alreadyUpgraded(): bool
+    {
+        try {
+            if (DB::connection()->getDriverName() !== 'pgsql') {
+                return false;
+            }
+
+            $hasTenantUnique = (bool) DB::scalar(
+                'SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = ? AND tablename = ? AND indexname = ?)',
+                ['public', self::TABLE, self::TENANT_UNIQUE]
+            );
+
+            if (! $hasTenantUnique) {
+                return false;
+            }
+
+            $hasGlobal = (bool) DB::scalar(
+                'SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ? AND c.relname = ?)',
+                ['public', self::GLOBAL_UNIQUE]
+            );
+
+            if ($hasGlobal) {
+                return false;
+            }
+
+            return ! DB::scalar(
+                'SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = ?::regclass AND conname = ?)',
+                ['public.'.self::TABLE, self::GLOBAL_UNIQUE]
+            );
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     public function down(): void

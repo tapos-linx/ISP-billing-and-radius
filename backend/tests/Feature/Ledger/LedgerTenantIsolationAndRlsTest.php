@@ -35,6 +35,8 @@ class LedgerTenantIsolationAndRlsTest extends TestCase
 
     private bool $roleCreated = false;
 
+    private bool $useProbeRole = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -78,9 +80,18 @@ class LedgerTenantIsolationAndRlsTest extends TestCase
                     DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::RLS_ROLE);
                     DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::RLS_ROLE);
                     $this->roleCreated = true;
+                    $this->useProbeRole = true;
                 } catch (\Throwable) {
                     $this->roleCreated = false;
+                    $this->useProbeRole = false;
                 }
+            }
+
+            // When already running as a non-superuser NOBYPASSRLS role, RLS is
+            // enforced directly and no probe role switch is required.
+            if (! $this->roleCreated) {
+                $current = DB::selectOne('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
+                $this->roleCreated = ! (($current->rolsuper ?? false) || ($current->rolbypassrls ?? false));
             }
         }
     }
@@ -110,14 +121,14 @@ class LedgerTenantIsolationAndRlsTest extends TestCase
 
     private function enterProbeRole(): void
     {
-        if ($this->roleCreated) {
+        if ($this->useProbeRole) {
             DB::statement('SET LOCAL ROLE '.self::RLS_ROLE);
         }
     }
 
     private function leaveProbeRole(): void
     {
-        if ($this->roleCreated) {
+        if ($this->useProbeRole) {
             DB::statement('SET LOCAL ROLE NONE');
         }
     }

@@ -102,7 +102,7 @@ class BenchmarkReconnectStormCommand extends Command
                 'status' => 'active',
                 'cached_at' => microtime(true),
             ]);
-            $tenantId = $userTenants[$u] ?? 1;
+            $tenantId = (int) $userTenants[$u];
             Redis::setex(RadiusAuthCacheKey::make($tenantId, $u), 86400, $cachePayload);
             $cachedCount++;
         }
@@ -119,7 +119,7 @@ class BenchmarkReconnectStormCommand extends Command
             $t0 = microtime(true);
 
             // Fast-path lookup + verification simulation
-            $targetTenantId = $userTenants[$targetUser] ?? 1;
+            $targetTenantId = (int) $userTenants[$targetUser];
             $cached = Redis::get(RadiusAuthCacheKey::make($targetTenantId, $targetUser));
             if ($cached !== null) {
                 $accepted++;
@@ -159,7 +159,7 @@ class BenchmarkReconnectStormCommand extends Command
             DB::table('radcheck')->whereIn('username', $usernames)->delete();
             DB::table('subscribers')->whereIn('username', $usernames)->delete();
             foreach ($usernames as $u) {
-                Redis::del(RadiusAuthCacheKey::make($userTenants[$u] ?? 1, $u));
+                Redis::del(RadiusAuthCacheKey::make((int) $userTenants[$u], $u));
             }
             $this->line("  <fg=green>[PASS]</> Purged all {$subscribers} benchmark test records. Zero residual state.");
         } else {

@@ -10,6 +10,7 @@ use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Auth;
@@ -284,9 +285,11 @@ class PaymentResourceTest extends TestCase
         $this->assertFalse(PaymentResource::canCreate(), 'TenantAdmin cannot create payments');
         // Cannot edit tenant 1's payment (bypass the tenant scope to target the
         // foreign-tenant record on purpose)
+        PostgresTenantGuc::setSuperAdmin(true);
         $tenant1Payment = Payment::withoutGlobalScopes()
             ->where('trx_id', 'trx_cross_tenant')
             ->first();
+        app(TenantContext::class)->setFromUser($tenantAdmin);
         $this->assertNotNull($tenant1Payment);
         $this->assertFalse(PaymentResource::canEdit($tenant1Payment), 'TenantAdmin cannot edit cross-tenant payments');
         // Cannot delete any payments

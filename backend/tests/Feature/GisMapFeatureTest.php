@@ -81,6 +81,7 @@ class GisMapFeatureTest extends TestCase
             'longitude' => 90.4125,
         ]);
 
+        app(TenantContext::class)->setTenantId(1);
         $method = new ReflectionMethod(NocCommandCenter::class, 'getGisData');
         $method->setAccessible(true);
         /** @var array<string, Collection> $data */
