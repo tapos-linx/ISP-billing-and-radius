@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\ClickHouse\ClickHouseService;
+use App\Services\Radius\RadiusAuthCacheKey;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use Carbon\Carbon;
@@ -94,6 +95,7 @@ class RunContainerlabDrillCommand extends Command
             'password' => $password,
             'rate_limit' => '100M/100M',
             'status' => 'active',
+            'tenant_id' => $tenantId,
         ]);
 
         $this->line(sprintf('  * Subscriber Provisioned: %s (IP: %s)', $username, $subscriber->ip_address));
@@ -103,7 +105,7 @@ class RunContainerlabDrillCommand extends Command
         $this->newLine();
         $this->info('[3/5] Simulating Virtual PPPoE Discovery (PADI/PADO/PADR/PADS) & RADIUS Auth...');
         $authStart = microtime(true);
-        $cachedAuth = Redis::get("radius:auth:{$username}");
+        $cachedAuth = Redis::get(RadiusAuthCacheKey::make($tenantId, $username));
         $authDurationMs = (microtime(true) - $authStart) * 1000;
 
         $this->line('  * PPPoE Discovery Handshake: COMPLETED (Virtual ether1-access)');

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\Metrics\PrometheusMetricsService;
+use App\Services\Radius\RadiusAuthCacheKey;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
@@ -38,16 +39,19 @@ class BenchmarkReconnectStormCommand extends Command
         // 1. Seed Batch Subscribers
         $this->line("<fg=cyan>[1/4] Seeding {$subscribers} Benchmark Subscribers across Citus Shards...</>");
         $usernames = [];
+        $userTenants = [];
         for ($i = 1; $i <= $subscribers; $i++) {
             $user = sprintf('storm_bench_%04d', $i);
             $usernames[] = $user;
+            $tenantId = ($i % 3) + 1;
+            $userTenants[$user] = $tenantId;
             $uuid = sprintf('b0000000-0000-0000-0000-%012d', $i);
 
             DB::table('subscribers')->updateOrInsert(
                 ['username' => $user],
                 [
                     'subscriber_id' => $uuid,
-                    'tenant_id' => ($i % 3) + 1,
+                    'tenant_id' => $tenantId,
                     'tariff_id' => 1,
                     'bandwidth_profile' => '20M/20M',
                     'status' => 'active',
@@ -59,6 +63,7 @@ class BenchmarkReconnectStormCommand extends Command
                 ['username' => $user, 'attribute' => 'Cleartext-Password'],
                 [
                     'subscriber_id' => $uuid,
+                    'tenant_id' => $tenantId,
                     'op' => ':=',
                     'value' => 'StormPass@2026',
                 ]
@@ -68,6 +73,7 @@ class BenchmarkReconnectStormCommand extends Command
                 ['username' => $user, 'attribute' => 'Mikrotik-Rate-Limit'],
                 [
                     'subscriber_id' => $uuid,
+                    'tenant_id' => $tenantId,
                     'op' => ':=',
                     'value' => '20M/20M',
                 ]
@@ -77,6 +83,7 @@ class BenchmarkReconnectStormCommand extends Command
                 ['username' => $user, 'attribute' => 'Framed-Pool'],
                 [
                     'subscriber_id' => $uuid,
+                    'tenant_id' => $tenantId,
                     'op' => ':=',
                     'value' => 'pppoe_active_pool',
                 ]
@@ -95,7 +102,8 @@ class BenchmarkReconnectStormCommand extends Command
                 'status' => 'active',
                 'cached_at' => microtime(true),
             ]);
-            Redis::setex("radius:auth:{$u}", 86400, $cachePayload);
+            $tenantId = $userTenants[$u] ?? 1;
+            Redis::setex(RadiusAuthCacheKey::make($tenantId, $u), 86400, $cachePayload);
             $cachedCount++;
         }
         $this->line("  <fg=green>[PASS]</> Pre-warmed {$cachedCount} user profiles in Redis fast-path store.");
@@ -111,7 +119,8 @@ class BenchmarkReconnectStormCommand extends Command
             $t0 = microtime(true);
 
             // Fast-path lookup + verification simulation
-            $cached = Redis::get("radius:auth:{$targetUser}");
+            $targetTenantId = $userTenants[$targetUser] ?? 1;
+            $cached = Redis::get(RadiusAuthCacheKey::make($targetTenantId, $targetUser));
             if ($cached !== null) {
                 $accepted++;
                 $elapsedMs = (microtime(true) - $t0) * 1000.0;
@@ -150,7 +159,7 @@ class BenchmarkReconnectStormCommand extends Command
             DB::table('radcheck')->whereIn('username', $usernames)->delete();
             DB::table('subscribers')->whereIn('username', $usernames)->delete();
             foreach ($usernames as $u) {
-                Redis::del("radius:auth:{$u}");
+                Redis::del(RadiusAuthCacheKey::make($userTenants[$u] ?? 1, $u));
             }
             $this->line("  <fg=green>[PASS]</> Purged all {$subscribers} benchmark test records. Zero residual state.");
         } else {

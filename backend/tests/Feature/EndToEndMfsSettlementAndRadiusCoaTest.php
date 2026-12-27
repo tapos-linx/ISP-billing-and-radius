@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\PaymentGatewayConfig;
 use App\Models\User;
 use App\Services\Auth\TotpService;
+use App\Services\Radius\RadiusAuthCacheKey;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Tenant\PostgresTenantGuc;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -66,7 +67,7 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
         DB::table('invoices')->where('subscriber_id', $this->subscriberId)->delete();
         DB::table('subscribers')->where('subscriber_id', $this->subscriberId)->delete();
 
-        Redis::del("radius:auth:{$this->username}");
+        Redis::del(RadiusAuthCacheKey::make(1, $this->username));
     }
 
     private function seedExpiredSubscriber(): void
@@ -274,7 +275,7 @@ class EndToEndMfsSettlementAndRadiusCoaTest extends TestCase
         // Production warms the tenant-prefixed key (cross-tenant collision
         // guard in RadiusSyncService::refreshFastPathCache); the settlement
         // payload pins tenant 1.
-        $fastPathCached = Redis::get("radius:auth:1:{$this->username}");
+        $fastPathCached = Redis::get(RadiusAuthCacheKey::make(1, $this->username));
         $this->assertNotNull($fastPathCached);
         $cacheData = json_decode((string) $fastPathCached, true);
         $this->assertSame('pppoe_active_pool', $cacheData['Framed-Pool']);
