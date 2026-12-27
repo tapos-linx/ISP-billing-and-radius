@@ -57,13 +57,21 @@ class RadiusCoaDispatcher
         ?string $version = null,
         int $delaySeconds = 0,
         ?string $reason = 'subscription_expired',
+        ?RadiusSessionTarget $target = null,
     ): bool {
+        if ($target !== null && ($target->tenantId !== (int) $subscriber->tenant_id
+            || $target->subscriberId !== (string) $subscriber->subscriber_id
+            || ($nasId !== null && $target->nasId !== $nasId))) {
+            throw new InvalidArgumentException('Session target does not match subscriber or NAS.');
+        }
+
         $resolvedVersion = $version ?? $this->buildTimeWindowVersion('expiry');
 
         return $this->dispatchValidated(
             subscriber: $subscriber,
             action: SendRadiusCoaJob::ACTION_DISCONNECT,
-            nasId: $nasId,
+            nasId: $target?->nasId ?? $nasId,
+            acctSessionId: $target?->acctSessionId,
             rateLimit: null,
             version: $resolvedVersion,
             delaySeconds: $delaySeconds,
@@ -82,6 +90,7 @@ class RadiusCoaDispatcher
         string $version,
         int $delaySeconds,
         ?string $reason,
+        ?string $acctSessionId = null,
     ): bool {
         $tenantId = (int) $subscriber->tenant_id;
         $subscriberId = (string) $subscriber->subscriber_id;
@@ -110,7 +119,7 @@ class RadiusCoaDispatcher
         }
 
         // Verify NAS belongs to the EXACT SAME tenant_id when specified.
-        $targetNasId = $nasId ?? (isset($subscriber->nas_id) ? (int) $subscriber->nas_id : null);
+        $targetNasId = $nasId;
         if ($targetNasId !== null && $targetNasId > 0) {
             $nasMatchesTenant = Nas::withoutGlobalScopes()
                 ->where('id', $targetNasId)
@@ -161,7 +170,7 @@ class RadiusCoaDispatcher
             action: $action,
             nasId: $targetNasId,
             rateLimit: $rateLimit,
-            acctSessionId: null,
+            acctSessionId: $acctSessionId,
             reason: $reason,
             version: $version,
             idempotencyKey: $idempotencyKey,
