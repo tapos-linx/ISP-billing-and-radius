@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Models\Nas;
 use App\Models\Subscriber;
 use App\Services\Network\NasCircuitBreaker;
+use App\Services\Radius\ActiveSessionNasResolver;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Tenant\PostgresTenantGuc;
 use App\Traits\InteractsWithTenant;
@@ -170,27 +171,38 @@ class SendRadiusCoaJob implements ShouldBeUnique, ShouldQueue
                 );
             }
 
-            // 2. Resolve and verify NAS belongs to the SAME tenant.
-            $nas = $this->resolveTenantNas($subscriber);
-            if ($this->nasId !== null && $nas === null) {
-                Log::warning('SendRadiusCoaJob rejected: NAS tenant mismatch or not found', [
-                    'tenant_id' => $this->tenantId,
-                    'subscriber_id' => $this->subscriberId,
-                    'nas_id' => $this->nasId,
-                    'action' => $this->action,
-                    'idempotency_key' => $this->idempotencyKey,
-                ]);
+            // A delayed settlement must never disconnect a replacement session.
+            // Explicit device-only commands retain their caller-selected NAS.
+            $nasId = $this->nasId;
+            $target = null;
+            if ($nasId === null || $this->acctSessionId !== null || $this->reason === 'mfs_payment_settlement') {
+                $target = app(ActiveSessionNasResolver::class)->resolve($subscriber);
+                if ($target === null || $subscriber->username !== $this->username
+                    || ($nasId !== null && $target->nasId !== $nasId)
+                    || ($this->acctSessionId !== null && $target->acctSessionId !== $this->acctSessionId)) {
+                    $this->recordUnresolvedSession();
 
-                throw new InvalidArgumentException(
-                    "NAS {$this->nasId} does not belong to tenant {$this->tenantId}."
-                );
+                    return;
+                }
+                $nasId = $target->nasId;
             }
 
-            $nasIdentifier = $nas !== null ? (string) $nas->nasname : 'default';
-            $rateKey = "radius-coa:nas:{$this->tenantId}:".($nas !== null ? (int) $nas->id : 'default');
+            /** @var Nas|null $nas */
+            $nas = Nas::withoutGlobalScopes()->where('tenant_id', $this->tenantId)->find($nasId);
+            if ($nas === null || ($target !== null && $nas->nasname !== $target->nasIp)) {
+                $this->recordUnresolvedSession();
+                if ($target === null) {
+                    throw new InvalidArgumentException("NAS {$nasId} does not belong to tenant {$this->tenantId}.");
+                }
+
+                return;
+            }
+
+            $nasIdentifier = (string) $nas->nasname;
+            $rateKey = "radius-coa:nas:{$this->tenantId}:{$nasId}";
 
             // 3. Circuit breaker storm protection.
-            if ($nas !== null && $circuitBreaker->isOpen((string) $nas->nasname)) {
+            if ($circuitBreaker->isOpen((string) $nas->nasname)) {
                 $delay = 30 + random_int(5, 20);
                 Log::warning('SendRadiusCoaJob deferred: NAS circuit breaker open', [
                     'tenant_id' => $this->tenantId,
@@ -225,7 +237,7 @@ class SendRadiusCoaJob implements ShouldBeUnique, ShouldQueue
                     'tenant_id' => $this->tenantId,
                     'subscriber_id' => $this->subscriberId,
                     'username' => $this->username,
-                    'nas_id' => $nas !== null ? (int) $nas->id : null,
+                    'nas_id' => (int) $nas->id,
                     'nas_ip' => $nasIdentifier,
                     'action' => $this->action,
                     'retry_delay_seconds' => $delay,
@@ -239,13 +251,13 @@ class SendRadiusCoaJob implements ShouldBeUnique, ShouldQueue
 
             // 5. Execute CoA / PoD strictly outside any DB transaction.
             try {
-                $success = $this->executeCoa($coaService, $nas);
+                $success = $this->executeCoa($coaService, $nas, $target?->acctSessionId);
 
                 Log::info('SendRadiusCoaJob completed', [
                     'tenant_id' => $this->tenantId,
                     'subscriber_id' => $this->subscriberId,
                     'username' => $this->username,
-                    'nas_id' => $nas !== null ? (int) $nas->id : null,
+                    'nas_id' => (int) $nas->id,
                     'nas_ip' => $nasIdentifier,
                     'action' => $this->action,
                     'reason' => $this->reason,
@@ -264,13 +276,13 @@ class SendRadiusCoaJob implements ShouldBeUnique, ShouldQueue
                 }
             } catch (Throwable $e) {
                 // Never log shared secrets or subscriber passwords; sanitize message.
-                $safeMessage = $this->sanitizeError($e->getMessage(), $nas !== null ? (string) ($nas->secret ?? '') : '');
+                $safeMessage = $this->sanitizeError($e->getMessage(), (string) ($nas->secret ?? ''));
 
                 Log::error('SendRadiusCoaJob failed; subscriber auth state left intact', [
                     'tenant_id' => $this->tenantId,
                     'subscriber_id' => $this->subscriberId,
                     'username' => $this->username,
-                    'nas_id' => $nas !== null ? (int) $nas->id : null,
+                    'nas_id' => (int) $nas->id,
                     'nas_ip' => $nasIdentifier,
                     'action' => $this->action,
                     'error' => $safeMessage,
@@ -291,77 +303,43 @@ class SendRadiusCoaJob implements ShouldBeUnique, ShouldQueue
         });
     }
 
-    private function resolveTenantNas(Subscriber $subscriber): ?Nas
+    private function recordUnresolvedSession(): void
     {
-        $targetNasId = $this->nasId ?? (isset($subscriber->nas_id) ? (int) $subscriber->nas_id : null);
-
-        if ($targetNasId !== null && $targetNasId > 0) {
-            /** @var Nas|null $nas */
-            $nas = Nas::withoutGlobalScopes()
-                ->where('id', $targetNasId)
-                ->where('tenant_id', $this->tenantId)
-                ->first();
-
-            return $nas;
-        }
-
-        if (! empty($subscriber->nas_ip)) {
-            /** @var Nas|null $nas */
-            $nas = Nas::withoutGlobalScopes()
-                ->where('nasname', (string) $subscriber->nas_ip)
-                ->where('tenant_id', $this->tenantId)
-                ->first();
-
-            return $nas;
-        }
-
-        /** @var Nas|null $nas */
-        $nas = Nas::withoutGlobalScopes()
-            ->where('tenant_id', $this->tenantId)
-            ->first();
-
-        return $nas;
+        Log::warning('unresolved_session', [
+            'tenant_id' => $this->tenantId,
+            'subscriber_id' => $this->subscriberId,
+            'idempotency_key' => $this->idempotencyKey,
+            'reconciliation_required' => true,
+        ]);
     }
 
-    private function executeCoa(RadiusCoaService $coaService, ?Nas $nas): bool
+    private function executeCoa(RadiusCoaService $coaService, Nas $nas, ?string $sessionId): bool
     {
-        if ($nas !== null) {
-            $nasIp = (string) $nas->nasname;
-            $coaPort = (int) ($nas->coa_port ?: 3799);
-            $secret = config('mikrotik.mock', true)
-                ? 'mock_mode_no_radius_secret'
-                : (string) ($nas->secret ?? '');
+        $nasIp = (string) $nas->nasname;
+        $coaPort = (int) ($nas->coa_port ?: 3799);
+        $secret = config('mikrotik.mock', true)
+            ? 'mock_mode_no_radius_secret'
+            : (string) ($nas->secret ?? '');
 
-            if ($this->action === self::ACTION_DISCONNECT) {
-                return $coaService->disconnectSession(
-                    username: $this->username,
-                    nasIp: $nasIp,
-                    secret: $secret,
-                    acctSessionId: $this->acctSessionId,
-                    coaPort: $coaPort,
-                    subscriberId: $this->subscriberId,
-                );
-            }
-
-            return $coaService->changeBandwidth(
+        if ($this->action === self::ACTION_DISCONNECT) {
+            return $coaService->disconnectSession(
                 username: $this->username,
                 nasIp: $nasIp,
                 secret: $secret,
-                rateLimit: (string) ($this->rateLimit ?? ''),
-                acctSessionId: $this->acctSessionId,
+                acctSessionId: $sessionId,
                 coaPort: $coaPort,
                 subscriberId: $this->subscriberId,
             );
         }
 
-        if ($this->action === self::ACTION_DISCONNECT) {
-            return $coaService->disconnect($this->username, $this->subscriberId);
-        }
-
-        return $coaService->changeBandwidthForUser(
-            $this->username,
-            (string) ($this->rateLimit ?? ''),
-            $this->subscriberId,
+        return $coaService->changeBandwidth(
+            username: $this->username,
+            nasIp: $nasIp,
+            secret: $secret,
+            rateLimit: (string) ($this->rateLimit ?? ''),
+            acctSessionId: $sessionId,
+            coaPort: $coaPort,
+            subscriberId: $this->subscriberId,
         );
     }
 

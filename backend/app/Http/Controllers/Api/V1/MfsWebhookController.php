@@ -14,6 +14,7 @@ use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Payments\WebhookIdempotencyService;
+use App\Services\Radius\ActiveSessionNasResolver;
 use App\Services\Radius\RadiusCoaDispatcher;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\PostgresTenantGuc;
@@ -431,35 +432,35 @@ final class MfsWebhookController extends Controller
                         'tenant_id' => $tenantId,
                     ]);
 
-                    // Dispatch RFC 5176 CoA/PoD Disconnect asynchronously via RadiusCoaDispatcher
-                    // (afterCommit, ShouldBeUnique, per-NAS rate limit, and circuit breaker).
-                    $nas = DB::transaction(function () use ($tenantId): ?object {
-                        PostgresTenantGuc::set($tenantId);
-
-                        return DB::table('nas')->where('tenant_id', $tenantId)->first();
-                    });
-                    $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
-
+                    $reconciliation = [
+                        'tenant_id' => $tenantId,
+                        'subscriber_id' => $subscriber->subscriber_id,
+                        'invoice_id' => $data['invoice_id'],
+                        'reconciliation_required' => true,
+                    ];
                     try {
-                        $this->coaDispatcher->dispatchExpiryDisconnect(
+                        $target = app(ActiveSessionNasResolver::class)->resolve($subscriber);
+                        if ($target === null) {
+                            Log::warning('unresolved_session', $reconciliation);
+                        } elseif ($this->coaDispatcher->dispatchExpiryDisconnect(
                             subscriber: $subscriber,
-                            nasId: $nas ? (int) $nas->id : null,
                             version: "mfs:{$gateway}:{$data['trx_id']}",
                             reason: 'mfs_payment_settlement',
-                        );
-
-                        $this->auditService->logEvent(
-                            eventType: 'coa_pod_dispatched',
-                            entityType: 'coa_session',
-                            entityId: $subscriber->username,
-                            actorType: 'system',
-                            actorId: 'RadiusCoaDispatcher',
-                            prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
-                            newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
-                            ipAddress: $nasIp
-                        );
+                            target: $target,
+                        )) {
+                            $this->auditService->logEvent(
+                                eventType: 'coa_pod_dispatched',
+                                entityType: 'coa_session',
+                                entityId: $subscriber->username,
+                                actorType: 'system',
+                                actorId: 'RadiusCoaDispatcher',
+                                prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
+                                newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
+                                ipAddress: $target->nasIp,
+                            );
+                        }
                     } catch (\Throwable $e) {
-                        Log::info('CoA dispatch recorded: '.$e->getMessage());
+                        Log::warning('coa_reconciliation_required', $reconciliation + ['exception_type' => $e::class]);
                     }
                 }
             }

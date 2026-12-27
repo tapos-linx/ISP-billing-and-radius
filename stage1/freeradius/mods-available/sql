@@ -49,5 +49,119 @@ sql {
 
     client_table = "nas"
     group_attribute = "SQL-Group"
-    $INCLUDE ${modconfdir}/${.:name}/main/${dialect}/queries.conf
+    read_groups = no
+
+# Tenant AAA queries. Keep identical in the standalone Stage 1 module and
+# infra/freeradius/queries.conf. Requires the migrated tenant-aware AAA schema.
+sql_user_name = "%{User-Name}"
+event_timestamp_epoch = "%{%{integer:Event-Timestamp}:-%l}"
+event_timestamp = "TO_TIMESTAMP(${event_timestamp_epoch})"
+
+# Packet source is server metadata. Never trust a NAS-IP-Address supplied by
+# the peer. A missing or duplicate mapping yields NULL and matches no rows.
+packet_source = "%{%{Packet-Src-IP-Address}:-%{Packet-Src-IPv6-Address}}"
+tenant_lookup = "(SELECT MIN(tenant_id) FROM nas WHERE nasname = '${packet_source}' AND nasname <> '' HAVING COUNT(*) = 1 AND MIN(tenant_id) > 0)"
+
+client_query = "\
+    SELECT id, nasname, shortname, type, secret, server \
+    FROM ${client_table} WHERE tenant_id > 0"
+
+authorize_check_query = "\
+    SELECT id, username, attribute, value, op FROM ${authcheck_table} \
+    WHERE tenant_id = ${tenant_lookup} AND username = '%{SQL-User-Name}' ORDER BY id"
+
+authorize_reply_query = "\
+    SELECT id, username, attribute, value, op FROM ${authreply_table} \
+    WHERE tenant_id = ${tenant_lookup} AND username = '%{SQL-User-Name}' ORDER BY id"
+
+# The legacy group tables have no tenant key. Never inherit global groups.
+group_membership_query = "SELECT NULL::text WHERE false"
+
+simul_count_query = "\
+    SELECT COUNT(*) FROM ${acct_table1} WHERE tenant_id = ${tenant_lookup} \
+    AND username = '%{SQL-User-Name}' AND acctstoptime IS NULL"
+
+simul_verify_query = "\
+    SELECT radacctid, acctsessionid, username, nasipaddress, nasportid, framedipaddress, callingstationid, framedprotocol \
+    FROM ${acct_table1} WHERE tenant_id = ${tenant_lookup} \
+    AND username = '%{SQL-User-Name}' AND acctstoptime IS NULL"
+
+# freeradius_app may read radcheck, never subscribers. Require one subscriber
+# identity even when several check attributes exist. No tenant-1 fallback.
+account_identity = "\
+    SELECT tenant_id, MIN(subscriber_id::text)::uuid AS subscriber_id FROM ${authcheck_table} \
+    WHERE tenant_id = ${tenant_lookup} AND username = '%{SQL-User-Name}' \
+    AND '%{Acct-Session-Id}' <> '' AND '%{Acct-Unique-Session-Id}' <> '' \
+    GROUP BY tenant_id HAVING COUNT(DISTINCT subscriber_id) = 1"
+session_match = "\
+    tenant_id = ${tenant_lookup} AND nasipaddress = '${packet_source}' \
+    AND username = '%{SQL-User-Name}' AND acctsessionid = '%{Acct-Session-Id}' \
+    AND acctuniqueid = '%{Acct-Unique-Session-Id}' AND acctuniqueid <> '' AND acctsessionid <> ''"
+input_bytes = "(('%{%{Acct-Input-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Input-Octets}:-0}'::bigint)"
+output_bytes = "(('%{%{Acct-Output-Gigawords}:-0}'::bigint << 32) + '%{%{Acct-Output-Octets}:-0}'::bigint)"
+elapsed = "'%{%{Acct-Session-Time}:-0}'::bigint"
+insert_session = "\
+    INSERT INTO ${acct_table1} (tenant_id, subscriber_id, username, nasipaddress, acctsessionid, acctuniqueid, \
+        acctstarttime, acctupdatetime, acctsessiontime, acctinputoctets, acctoutputoctets, framedipaddress, \
+        calledstationid, callingstationid, nasportid, nasporttype, realm, acctauthentic, servicetype, framedprotocol, \
+        connectinfo_start, framedipv6prefix, acctstoptime, acctterminatecause) \
+    SELECT identity_row.tenant_id, identity_row.subscriber_id, '%{SQL-User-Name}', '${packet_source}', \
+        '%{Acct-Session-Id}', '%{Acct-Unique-Session-Id}', TO_TIMESTAMP(${event_timestamp_epoch} - ${elapsed}), \
+        ${event_timestamp}, ${elapsed}, ${input_bytes}, ${output_bytes}, NULLIF('%{Framed-IP-Address}', '')::inet, \
+        '%{Called-Station-Id}', '%{Calling-Station-Id}', '%{%{NAS-Port-ID}:-%{NAS-Port}}', '%{NAS-Port-Type}', \
+        NULLIF('%{Realm}', ''), '%{Acct-Authentic}', '%{Service-Type}', '%{Framed-Protocol}', '%{Connect-Info}', \
+        NULLIF('%{Framed-IPv6-Prefix}', '')::inet,"
+session_source = "FROM (${account_identity}) AS identity_row"
+update_usage = "\
+    acctupdatetime = ${event_timestamp}, acctsessiontime = ${elapsed}, \
+    acctinputoctets = ${input_bytes}, acctoutputoctets = ${output_bytes}, \
+    framedipaddress = COALESCE(NULLIF('%{Framed-IP-Address}', '')::inet, framedipaddress), \
+    framedipv6prefix = COALESCE(NULLIF('%{Framed-IPv6-Prefix}', '')::inet, framedipv6prefix)"
+
+accounting {
+    reference = "%{tolower:type.%{%{Acct-Status-Type}:-%{Request-Processing-Stage}}.query}"
+    type {
+        accounting-on {
+            query = "\
+                UPDATE ${....acct_table1} SET acctstoptime = ${....event_timestamp}, \
+                    acctupdatetime = ${....event_timestamp}, acctterminatecause = 'NAS-Reboot', \
+                    acctsessiontime = ${....event_timestamp_epoch} - EXTRACT(EPOCH FROM acctstarttime) \
+                WHERE tenant_id = ${....tenant_lookup} AND nasipaddress = '${....packet_source}' \
+                AND acctstoptime IS NULL AND acctstarttime <= ${....event_timestamp}"
+        }
+        accounting-off {
+            query = "${..accounting-on.query}"
+        }
+        # rlm_sql tries the INSERT only when UPDATE affected no rows.
+        # A replay matching a closed session must never reopen it.
+        start {
+            query = "UPDATE ${....acct_table1} SET acctupdatetime = GREATEST(acctupdatetime, ${....event_timestamp}) WHERE ${....session_match}"
+            query = "${....insert_session} NULL, NULL ${....session_source}"
+        }
+        post-auth {
+            query = "${..start.query}"
+            query = "${....insert_session} NULL, NULL ${....session_source}"
+        }
+        interim-update {
+            query = "UPDATE ${....acct_table1} SET ${....update_usage} WHERE ${....session_match} AND acctstoptime IS NULL"
+            query = "${....insert_session} NULL, NULL ${....session_source} WHERE NOT EXISTS (SELECT 1 FROM ${....acct_table1} WHERE ${....session_match})"
+        }
+        stop {
+            query = "\
+                UPDATE ${....acct_table1} SET ${....update_usage}, acctstoptime = ${....event_timestamp}, \
+                    acctterminatecause = '%{Acct-Terminate-Cause}', connectinfo_stop = '%{Connect-Info}' \
+                WHERE ${....session_match}"
+            query = "${....insert_session} ${....event_timestamp}, '%{Acct-Terminate-Cause}' ${....session_source}"
+        }
+        accounting {
+            query = "SELECT true"
+        }
+    }
+}
+
+post-auth {
+    query = "\
+        INSERT INTO ${..postauth_table} (username, pass, reply, authdate) \
+        VALUES ('%{SQL-User-Name}', '', '%{reply:Packet-Type}', NOW())"
+}
 }
