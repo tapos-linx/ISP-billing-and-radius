@@ -134,7 +134,7 @@ class PaymentGatewayReplayAndTenantIsolationTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::transaction(function () use ($tenantId, $gateway, $secret): void {
+        DB::transaction(function () use ($tenantId, $gateway, $secret, $subscriberId, $invoiceId, $username): void {
             PostgresTenantGuc::set($tenantId);
 
             PaymentGatewayConfig::withoutGlobalScopes()->create([
@@ -157,68 +157,68 @@ class PaymentGatewayReplayAndTenantIsolationTest extends TestCase
                     array_merge($account, ['tenant_id' => $tenantId, 'is_active' => true])
                 );
             }
-        });
 
-        DB::table('subscribers')->insert([
-            'subscriber_id' => $subscriberId,
-            'tenant_id' => $tenantId,
-            'username' => $username,
-            'status' => 'expired',
-            'dunning_state' => 'expired',
-            'bandwidth_profile' => '20M/20M',
-            'expires_at' => now()->subDays(2),
-            'created_at' => now()->subMonth(),
-        ]);
-
-        if (in_array($gateway, ['bkash', 'nagad'], true)) {
-            DB::table('radcheck')->insert([
+            DB::table('subscribers')->insert([
                 'subscriber_id' => $subscriberId,
-                'username' => $username,
-                'attribute' => 'SSHA-Password',
-                'op' => ':=',
-                'value' => '{SSHA}'.base64_encode(sha1('P1t4Pass@2026', true)),
                 'tenant_id' => $tenantId,
+                'username' => $username,
+                'status' => 'expired',
+                'dunning_state' => 'expired',
+                'bandwidth_profile' => '20M/20M',
+                'expires_at' => now()->subDays(2),
+                'created_at' => now()->subMonth(),
             ]);
 
-            DB::table('radreply')->insert([
-                [
+            if (in_array($gateway, ['bkash', 'nagad'], true)) {
+                DB::table('radcheck')->insert([
                     'subscriber_id' => $subscriberId,
                     'username' => $username,
-                    'attribute' => 'Mikrotik-Rate-Limit',
+                    'attribute' => 'SSHA-Password',
                     'op' => ':=',
-                    'value' => '128k/128k',
+                    'value' => '{SSHA}'.base64_encode(sha1('P1t4Pass@2026', true)),
                     'tenant_id' => $tenantId,
-                ],
-                [
-                    'subscriber_id' => $subscriberId,
-                    'username' => $username,
-                    'attribute' => 'Framed-Pool',
-                    'op' => ':=',
-                    'value' => 'walled_garden_pool',
-                    'tenant_id' => $tenantId,
-                ],
+                ]);
+
+                DB::table('radreply')->insert([
+                    [
+                        'subscriber_id' => $subscriberId,
+                        'username' => $username,
+                        'attribute' => 'Mikrotik-Rate-Limit',
+                        'op' => ':=',
+                        'value' => '128k/128k',
+                        'tenant_id' => $tenantId,
+                    ],
+                    [
+                        'subscriber_id' => $subscriberId,
+                        'username' => $username,
+                        'attribute' => 'Framed-Pool',
+                        'op' => ':=',
+                        'value' => 'walled_garden_pool',
+                        'tenant_id' => $tenantId,
+                    ],
+                ]);
+            }
+
+            $bin = 'BIN-P1T4-'.substr(str_replace('-', '', (string) Str::uuid()), 0, 12);
+
+            DB::table('invoices')->insert([
+                'invoice_id' => $invoiceId,
+                'subscriber_id' => $subscriberId,
+                'tenant_id' => $tenantId,
+                'subtotal_bdt' => '1000.00',
+                'vat_rate_percent' => '5.00',
+                'vat_amount_bdt' => '50.00',
+                'total_bdt' => '1050.00',
+                'amount_bdt' => '1050.00',
+                'status' => 'unpaid',
+                'isp_bin_number' => $bin,
+                'mushak_6_3_number' => 'MUSHAK-P1T4-'.substr($bin, -8),
+                'customer_bin_nid' => 'NID-19901234567890',
+                'due_date' => now()->subDays(2),
+                'paid_at' => null,
+                'created_at' => now()->subDays(5),
             ]);
-        }
-
-        $bin = 'BIN-P1T4-'.substr(str_replace('-', '', (string) Str::uuid()), 0, 12);
-
-        DB::table('invoices')->insert([
-            'invoice_id' => $invoiceId,
-            'subscriber_id' => $subscriberId,
-            'tenant_id' => $tenantId,
-            'subtotal_bdt' => '1000.00',
-            'vat_rate_percent' => '5.00',
-            'vat_amount_bdt' => '50.00',
-            'total_bdt' => '1050.00',
-            'amount_bdt' => '1050.00',
-            'status' => 'unpaid',
-            'isp_bin_number' => $bin,
-            'mushak_6_3_number' => 'MUSHAK-P1T4-'.substr($bin, -8),
-            'customer_bin_nid' => 'NID-19901234567890',
-            'due_date' => now()->subDays(2),
-            'paid_at' => null,
-            'created_at' => now()->subDays(5),
-        ]);
+        });
 
         return [
             'tenant_id' => $tenantId,
@@ -410,23 +410,25 @@ class PaymentGatewayReplayAndTenantIsolationTest extends TestCase
             $this->assertSame('paid', DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status'));
             $this->assertSame('active', DB::table('subscribers')->where('subscriber_id', $seed['subscriber_id'])->value('status'));
 
-            $payments = DB::table('payments')
-                ->where('tenant_id', $seed['tenant_id'])
-                ->where('gateway', $gateway)
-                ->where('trx_id', $trxId)
-                ->get();
-            $this->assertCount(1, $payments);
-            $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
+            DB::transaction(function () use ($seed, $gateway, $trxId): void {
+                $payments = DB::table('payments')
+                    ->where('tenant_id', $seed['tenant_id'])
+                    ->where('gateway', $gateway)
+                    ->where('trx_id', $trxId)
+                    ->get();
+                $this->assertCount(1, $payments);
+                $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
 
-            $webhooks = DB::table('payment_webhooks')
-                ->where('tenant_id', $seed['tenant_id'])
-                ->where('gateway', $gateway)
-                ->where('trx_id', $trxId)
-                ->get();
-            $this->assertCount(1, $webhooks);
-            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+                $webhooks = DB::table('payment_webhooks')
+                    ->where('tenant_id', $seed['tenant_id'])
+                    ->where('gateway', $gateway)
+                    ->where('trx_id', $trxId)
+                    ->get();
+                $this->assertCount(1, $webhooks);
+                $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
 
-            $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+                $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+            });
         });
     }
 
@@ -546,23 +548,26 @@ PHP;
             $this->assertSame(1, $accepted, "Expected exactly 1 accepted concurrent callback for {$gateway}");
             $this->assertSame($workers - 1, $duplicates, "Expected remaining concurrent callbacks to return 409 for {$gateway}");
 
-            $payments = DB::table('payments')
-                ->where('tenant_id', $seed['tenant_id'])
-                ->where('gateway', $gateway)
-                ->where('trx_id', $trxId)
-                ->get();
-            $this->assertCount(1, $payments);
-            $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
+            DB::transaction(function () use ($seed, $gateway, $trxId): void {
+                PostgresTenantGuc::set($seed['tenant_id']);
+                $payments = DB::table('payments')
+                    ->where('tenant_id', $seed['tenant_id'])
+                    ->where('gateway', $gateway)
+                    ->where('trx_id', $trxId)
+                    ->get();
+                $this->assertCount(1, $payments);
+                $this->assertSame('1050.00', number_format((float) $payments[0]->amount_bdt, 2, '.', ''));
 
-            $webhooks = DB::table('payment_webhooks')
-                ->where('tenant_id', $seed['tenant_id'])
-                ->where('gateway', $gateway)
-                ->where('trx_id', $trxId)
-                ->get();
-            $this->assertCount(1, $webhooks);
-            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+                $webhooks = DB::table('payment_webhooks')
+                    ->where('tenant_id', $seed['tenant_id'])
+                    ->where('gateway', $gateway)
+                    ->where('trx_id', $trxId)
+                    ->get();
+                $this->assertCount(1, $webhooks);
+                $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
 
-            $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+                $this->assertBalancedSettlementLedger($seed['tenant_id'], (string) $payments[0]->payment_id, '1050.00');
+            });
         } finally {
             @unlink($workerScript);
         }

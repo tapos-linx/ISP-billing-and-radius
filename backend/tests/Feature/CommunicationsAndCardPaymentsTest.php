@@ -21,6 +21,7 @@ use App\Services\Rbac\RbacService;
 use App\Services\Sms\MockSmsDriver;
 use App\Services\Sms\SmsDeliveryService;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -204,11 +205,13 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             'value_b' => $subId,
         ]);
 
+        app(TenantContext::class)->setTenantId(1);
         $ipnResponse = $this->postJson('/api/v1/sslcommerz/ipn', $ipnPayload, $this->webhookReplayHeaders());
         $ipnResponse->assertStatus(200)
             ->assertJsonPath('status', 'success');
 
         // Verify settled in DB
+        PostgresTenantGuc::set(1);
         $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->firstOrFail();
         $this->assertEquals('paid', $invoice->status);
 
@@ -290,15 +293,18 @@ class CommunicationsAndCardPaymentsTest extends TestCase
             ],
         ];
 
+        app(TenantContext::class)->setTenantId(1);
         $webhookResponse = $this->postJson('/api/v1/stripe/webhook', $webhookPayload);
         $webhookResponse->assertStatus(200)
             ->assertJsonPath('status', 'success');
 
         // Verify settled in DB
+        PostgresTenantGuc::set(1);
         $invoice = Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->firstOrFail();
         $this->assertEquals('paid', $invoice->status);
 
         // 3. Test duplicate idempotency
+        app(TenantContext::class)->setTenantId(1);
         $dupResponse = $this->postJson('/api/v1/stripe/webhook', $webhookPayload);
         $dupResponse->assertStatus(409)
             ->assertJsonPath('status', 'duplicate_ignored');

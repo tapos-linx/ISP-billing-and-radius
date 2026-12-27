@@ -28,6 +28,17 @@ use Tests\TestCase;
  */
 class MfsWebhookIdempotencyHardeningTest extends TestCase
 {
+    /**
+     * Pre-auth webhook tests reset TenantContext and invoke SECURITY DEFINER
+     * resolver functions owned by isp_admin. On multi-node Citus 12.1, fixture
+     * writes must be committed before the SECURITY DEFINER read to avoid
+     * SQLSTATE[25001] (placement modified by a different user in same tx).
+     */
+    protected function connectionsToTransact(): array
+    {
+        return [];
+    }
+
     /** @var list<string> */
     private array $createdSubscriberIds = [];
 
@@ -104,14 +115,20 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
             }
         }
 
-        DB::table('payment_webhooks')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
-        DB::table('btrc_audit_logs')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
-        DB::table('failed_coa_jobs')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
-        DB::table('radcheck')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
-        DB::table('radreply')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
-        DB::table('payments')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
-        DB::table('invoices')->whereIn('invoice_id', $this->createdInvoiceIds)->delete();
-        DB::table('subscribers')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+        DB::transaction(function (): void {
+            DB::statement("SET LOCAL citus.multi_shard_modify_mode = 'sequential'");
+            PostgresTenantGuc::setSuperAdmin(true);
+
+            DB::table('payment_webhooks')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+            DB::table('btrc_audit_logs')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+            DB::table('failed_coa_jobs')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+            DB::table('radcheck')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+            DB::table('radreply')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+            DB::table('payments')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+            DB::table('invoices')->whereIn('invoice_id', $this->createdInvoiceIds)->delete();
+            DB::table('subscribers')->whereIn('subscriber_id', $this->createdSubscriberIds)->delete();
+        });
+        PostgresTenantGuc::clear();
 
         foreach ($this->createdSubscriberIds as $subscriberId) {
             try {
@@ -133,65 +150,67 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         $this->createdSubscriberIds[] = $subscriberId;
         $this->createdInvoiceIds[] = $invoiceId;
 
-        PostgresTenantGuc::set($tenantId);
+        DB::transaction(function () use ($tenantId, $subscriberId, $invoiceId, $username): void {
+            PostgresTenantGuc::set($tenantId);
 
-        DB::table('subscribers')->insert([
-            'subscriber_id' => $subscriberId,
-            'tenant_id' => $tenantId,
-            'username' => $username,
-            'status' => 'expired',
-            'bandwidth_profile' => '20M/20M',
-            'expires_at' => now()->subDays(2),
-            'created_at' => now()->subMonths(1),
-        ]);
+            DB::table('subscribers')->insert([
+                'subscriber_id' => $subscriberId,
+                'tenant_id' => $tenantId,
+                'username' => $username,
+                'status' => 'expired',
+                'bandwidth_profile' => '20M/20M',
+                'expires_at' => now()->subDays(2),
+                'created_at' => now()->subMonths(1),
+            ]);
 
-        DB::table('radcheck')->insert([
-            'subscriber_id' => $subscriberId,
-            'username' => $username,
-            'attribute' => 'SSHA-Password',
-            'op' => ':=',
-            'value' => '{SSHA}'.base64_encode(sha1('P01Pass@2026', true)),
-            'tenant_id' => $tenantId,
-        ]);
-
-        DB::table('radreply')->insert([
-            [
+            DB::table('radcheck')->insert([
                 'subscriber_id' => $subscriberId,
                 'username' => $username,
-                'attribute' => 'Mikrotik-Rate-Limit',
+                'attribute' => 'SSHA-Password',
                 'op' => ':=',
-                'value' => '128k/128k',
+                'value' => '{SSHA}'.base64_encode(sha1('P01Pass@2026', true)),
                 'tenant_id' => $tenantId,
-            ],
-            [
+            ]);
+
+            DB::table('radreply')->insert([
+                [
+                    'subscriber_id' => $subscriberId,
+                    'username' => $username,
+                    'attribute' => 'Mikrotik-Rate-Limit',
+                    'op' => ':=',
+                    'value' => '128k/128k',
+                    'tenant_id' => $tenantId,
+                ],
+                [
+                    'subscriber_id' => $subscriberId,
+                    'username' => $username,
+                    'attribute' => 'Framed-Pool',
+                    'op' => ':=',
+                    'value' => 'walled_garden_pool',
+                    'tenant_id' => $tenantId,
+                ],
+            ]);
+
+            $bin = 'BIN-P01-'.substr(str_replace('-', '', (string) Str::uuid()), 0, 16);
+
+            DB::table('invoices')->insert([
+                'invoice_id' => $invoiceId,
                 'subscriber_id' => $subscriberId,
-                'username' => $username,
-                'attribute' => 'Framed-Pool',
-                'op' => ':=',
-                'value' => 'walled_garden_pool',
                 'tenant_id' => $tenantId,
-            ],
-        ]);
-
-        $bin = 'BIN-P01-'.substr(str_replace('-', '', (string) Str::uuid()), 0, 16);
-
-        DB::table('invoices')->insert([
-            'invoice_id' => $invoiceId,
-            'subscriber_id' => $subscriberId,
-            'tenant_id' => $tenantId,
-            'subtotal_bdt' => 1000.00,
-            'vat_rate_percent' => 5.00,
-            'vat_amount_bdt' => 50.00,
-            'total_bdt' => 1050.00,
-            'amount_bdt' => 1050.00,
-            'status' => 'unpaid',
-            'isp_bin_number' => $bin,
-            'mushak_6_3_number' => 'MUSHAK-P01-'.substr($bin, -8),
-            'customer_bin_nid' => 'NID-19901234567890',
-            'due_date' => now()->subDays(2),
-            'paid_at' => null,
-            'created_at' => now()->subDays(5),
-        ]);
+                'subtotal_bdt' => 1000.00,
+                'vat_rate_percent' => 5.00,
+                'vat_amount_bdt' => 50.00,
+                'total_bdt' => 1050.00,
+                'amount_bdt' => 1050.00,
+                'status' => 'unpaid',
+                'isp_bin_number' => $bin,
+                'mushak_6_3_number' => 'MUSHAK-P01-'.substr($bin, -8),
+                'customer_bin_nid' => 'NID-19901234567890',
+                'due_date' => now()->subDays(2),
+                'paid_at' => null,
+                'created_at' => now()->subDays(5),
+            ]);
+        });
 
         return [
             'tenant_id' => $tenantId,
@@ -280,47 +299,53 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         $failed->assertStatus(500);
         $this->assertSame('failed', $failed->json('status'));
 
-        $webhook = DB::table('payment_webhooks')
-            ->where('tenant_id', 1)
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->first();
-        $this->assertNotNull($webhook);
-        $this->assertSame(WebhookIdempotencyService::STATE_FAILED, $webhook->state);
+        DB::transaction(function () use ($trxId, $seed): void {
+            PostgresTenantGuc::set(1);
+            $webhook = DB::table('payment_webhooks')
+                ->where('tenant_id', 1)
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->first();
+            $this->assertNotNull($webhook);
+            $this->assertSame(WebhookIdempotencyService::STATE_FAILED, $webhook->state);
 
-        $this->assertSame(0, DB::table('payments')->where('trx_id', $trxId)->count());
-        $this->assertSame(
-            'unpaid',
-            DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status')
-        );
+            $this->assertSame(0, DB::table('payments')->where('trx_id', $trxId)->count());
+            $this->assertSame(
+                'unpaid',
+                DB::table('invoices')->where('invoice_id', $seed['invoice_id'])->value('status')
+            );
+        });
 
         // Gateway retries the exact same legitimate callback.
         $retried = $this->signedPost($payload);
         $retried->assertStatus(202);
         $this->assertSame('accepted', $retried->json('status'));
 
-        $payments = DB::table('payments')
-            ->where('tenant_id', 1)
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $payments);
+        DB::transaction(function () use ($trxId): void {
+            PostgresTenantGuc::set(1);
+            $payments = DB::table('payments')
+                ->where('tenant_id', 1)
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $payments);
 
-        $paymentId = (string) $payments[0]->payment_id;
-        $entries = DB::table('ledger_entries')->where('payment_id', $paymentId)->get();
-        $this->assertCount(2, $entries);
-        $totalDebit = $entries->sum('debit_bdt');
-        $totalCredit = $entries->sum('credit_bdt');
-        $this->assertEquals(1050.00, (float) $totalDebit);
-        $this->assertEquals(1050.00, (float) $totalCredit);
+            $paymentId = (string) $payments[0]->payment_id;
+            $entries = DB::table('ledger_entries')->where('payment_id', $paymentId)->get();
+            $this->assertCount(2, $entries);
+            $totalDebit = $entries->sum('debit_bdt');
+            $totalCredit = $entries->sum('credit_bdt');
+            $this->assertEquals(1050.00, (float) $totalDebit);
+            $this->assertEquals(1050.00, (float) $totalCredit);
 
-        $webhooks = DB::table('payment_webhooks')
-            ->where('tenant_id', 1)
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $webhooks);
-        $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
-        $this->assertNotNull($webhooks[0]->processed_at);
+            $webhooks = DB::table('payment_webhooks')
+                ->where('tenant_id', 1)
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $webhooks);
+            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+            $this->assertNotNull($webhooks[0]->processed_at);
+        });
     }
 
     public function test_one_hundred_duplicate_callbacks_post_exactly_once(): void
@@ -356,27 +381,30 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         $this->assertSame(1, $accepted);
         $this->assertSame(99, $duplicates);
 
-        $payments = DB::table('payments')
-            ->where('tenant_id', 1)
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $payments);
+        DB::transaction(function () use ($trxId): void {
+            PostgresTenantGuc::set(1);
+            $payments = DB::table('payments')
+                ->where('tenant_id', 1)
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $payments);
 
-        $entries = DB::table('ledger_entries')
-            ->where('payment_id', (string) $payments[0]->payment_id)
-            ->get();
-        $this->assertCount(2, $entries);
-        $this->assertEquals(1050.00, (float) $entries->sum('debit_bdt'));
-        $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
+            $entries = DB::table('ledger_entries')
+                ->where('payment_id', (string) $payments[0]->payment_id)
+                ->get();
+            $this->assertCount(2, $entries);
+            $this->assertEquals(1050.00, (float) $entries->sum('debit_bdt'));
+            $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
 
-        $webhooks = DB::table('payment_webhooks')
-            ->where('tenant_id', 1)
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $webhooks);
-        $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+            $webhooks = DB::table('payment_webhooks')
+                ->where('tenant_id', 1)
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $webhooks);
+            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+        });
     }
 
     public function test_same_gateway_and_trx_id_are_isolated_per_tenant(): void
@@ -426,32 +454,29 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         }
 
         foreach ([1, 2] as $tenantId) {
-            PostgresTenantGuc::set($tenantId);
-            $payments = DB::table('payments')
-                ->where('tenant_id', $tenantId)
-                ->where('trx_id', $trxId)
-                ->get();
-            $this->assertCount(1, $payments);
+            DB::transaction(function () use ($tenantId, $trxId, $tenantOne, $tenantTwo): void {
+                PostgresTenantGuc::set($tenantId);
+                $payments = DB::table('payments')
+                    ->where('tenant_id', $tenantId)
+                    ->where('trx_id', $trxId)
+                    ->get();
+                $this->assertCount(1, $payments);
 
-            $entries = DB::table('ledger_entries')
-                ->where('tenant_id', $tenantId)
-                ->where('payment_id', (string) $payments[0]->payment_id)
-                ->get();
-            $this->assertCount(2, $entries);
-            $this->assertEquals(1050.00, (float) $entries->sum('debit_bdt'));
-            $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
+                $entries = DB::table('ledger_entries')
+                    ->where('tenant_id', $tenantId)
+                    ->where('payment_id', (string) $payments[0]->payment_id)
+                    ->get();
+                $this->assertCount(2, $entries);
+                $this->assertEquals(1050.00, (float) $entries->sum('debit_bdt'));
+                $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
+
+                $invoiceId = $tenantId === 1 ? $tenantOne['invoice_id'] : $tenantTwo['invoice_id'];
+                $this->assertSame(
+                    'paid',
+                    DB::table('invoices')->where('invoice_id', $invoiceId)->value('status')
+                );
+            });
         }
-
-        PostgresTenantGuc::set(1);
-        $this->assertSame(
-            'paid',
-            DB::table('invoices')->where('invoice_id', $tenantOne['invoice_id'])->value('status')
-        );
-        PostgresTenantGuc::set(2);
-        $this->assertSame(
-            'paid',
-            DB::table('invoices')->where('invoice_id', $tenantTwo['invoice_id'])->value('status')
-        );
     }
 
     public function test_redis_outage_falls_back_to_database_idempotency(): void
@@ -478,26 +503,29 @@ class MfsWebhookIdempotencyHardeningTest extends TestCase
         $second->assertStatus(409);
         $this->assertSame('duplicate_ignored', $second->json('status'));
 
-        $payments = DB::table('payments')
-            ->where('tenant_id', 1)
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $payments);
+        DB::transaction(function () use ($trxId): void {
+            PostgresTenantGuc::set(1);
+            $payments = DB::table('payments')
+                ->where('tenant_id', 1)
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $payments);
 
-        $entries = DB::table('ledger_entries')
-            ->where('payment_id', (string) $payments[0]->payment_id)
-            ->get();
-        $this->assertCount(2, $entries);
-        $this->assertEquals(1050.00, (float) $entries->sum('debit_bdt'));
-        $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
+            $entries = DB::table('ledger_entries')
+                ->where('payment_id', (string) $payments[0]->payment_id)
+                ->get();
+            $this->assertCount(2, $entries);
+            $this->assertEquals(1050.00, (float) $entries->sum('debit_bdt'));
+            $this->assertEquals(1050.00, (float) $entries->sum('credit_bdt'));
 
-        $webhooks = DB::table('payment_webhooks')
-            ->where('tenant_id', 1)
-            ->where('gateway', 'bkash')
-            ->where('trx_id', $trxId)
-            ->get();
-        $this->assertCount(1, $webhooks);
-        $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+            $webhooks = DB::table('payment_webhooks')
+                ->where('tenant_id', 1)
+                ->where('gateway', 'bkash')
+                ->where('trx_id', $trxId)
+                ->get();
+            $this->assertCount(1, $webhooks);
+            $this->assertSame(WebhookIdempotencyService::STATE_PROCESSED, $webhooks[0]->state);
+        });
     }
 }

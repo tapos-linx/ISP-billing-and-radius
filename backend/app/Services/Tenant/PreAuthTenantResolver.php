@@ -37,6 +37,12 @@ final class PreAuthTenantResolver
                 ->exists() ? $activeTenantId : null;
         }
 
+        if (self::isSuperAdminActive($conn)) {
+            return self::normalizeTenantId(
+                $conn->table('invoices')->where('invoice_id', $invoiceId)->value('tenant_id')
+            );
+        }
+
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'resolve_invoice_tenant_id')) {
             $row = $conn->selectOne('SELECT public.resolve_invoice_tenant_id(?::uuid) AS tenant_id', [$invoiceId]);
 
@@ -62,6 +68,12 @@ final class PreAuthTenantResolver
                 ->where('tenant_id', $activeTenantId)
                 ->where('subscriber_id', $subscriberId)
                 ->exists() ? $activeTenantId : null;
+        }
+
+        if (self::isSuperAdminActive($conn)) {
+            return self::normalizeTenantId(
+                $conn->table('subscribers')->where('subscriber_id', $subscriberId)->value('tenant_id')
+            );
         }
 
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'resolve_subscriber_tenant_id')) {
@@ -93,6 +105,15 @@ final class PreAuthTenantResolver
                 ->where('invoice_id', $invoiceId)
                 ->where('subscriber_id', $subscriberId)
                 ->exists() ? $activeTenantId : null;
+        }
+
+        if (self::isSuperAdminActive($conn)) {
+            return self::normalizeTenantId(
+                $conn->table('invoices')
+                    ->where('invoice_id', $invoiceId)
+                    ->where('subscriber_id', $subscriberId)
+                    ->value('tenant_id')
+            );
         }
 
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'verify_invoice_subscriber_binding')) {
@@ -129,6 +150,12 @@ final class PreAuthTenantResolver
                 ->exists() ? $activeTenantId : null;
         }
 
+        if (self::isSuperAdminActive($conn)) {
+            return self::normalizeTenantId(
+                $conn->table('hotspot_vouchers')->where('code', $clean)->value('tenant_id')
+            );
+        }
+
         if ($conn->getDriverName() === 'pgsql' && self::hasFunction($conn, 'resolve_voucher_tenant_id')) {
             $row = $conn->selectOne('SELECT public.resolve_voucher_tenant_id(?) AS tenant_id', [$clean]);
 
@@ -154,6 +181,23 @@ final class PreAuthTenantResolver
         $row = $conn->selectOne("SELECT NULLIF(current_setting('app.current_tenant_id', true), '') AS tenant_id");
 
         return self::normalizeTenantId($row->tenant_id ?? null);
+    }
+
+    /**
+     * When app.is_super_admin = 'true' is already active inside a transaction,
+     * query directly as the current role rather than switching to a SECURITY
+     * DEFINER owner (multi-node Citus 12.1 rejects querying a placement modified
+     * in the same transaction by a different user with SQLSTATE[25001]).
+     */
+    private static function isSuperAdminActive(Connection $conn): bool
+    {
+        if ($conn->getDriverName() !== 'pgsql' || $conn->transactionLevel() === 0) {
+            return false;
+        }
+
+        $row = $conn->selectOne("SELECT current_setting('app.is_super_admin', true) = 'true' AS ok");
+
+        return (bool) ($row->ok ?? false);
     }
 
     private static function normalizeTenantId(mixed $value): ?int

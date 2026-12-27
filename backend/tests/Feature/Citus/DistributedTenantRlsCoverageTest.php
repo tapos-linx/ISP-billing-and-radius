@@ -17,17 +17,18 @@ final class DistributedTenantRlsCoverageTest extends TestCase
         }
 
         $rows = DB::select(<<<'SQL'
-            SELECT c.relname, ct.citus_table_type, ct.distribution_column,
+            SELECT c.relname, COALESCE(ct.citus_table_type, 'local') AS citus_table_type, ct.distribution_column,
                    c.relrowsecurity, c.relforcerowsecurity,
                    p.cmd, p.qual, p.with_check, p.permissive
-            FROM pg_dist_partition d
-            JOIN pg_class c ON c.oid = d.logicalrelid
+            FROM pg_class c
             JOIN pg_attribute a ON a.attrelid = c.oid
+            LEFT JOIN pg_dist_partition d ON d.logicalrelid = c.oid
             LEFT JOIN pg_policies p ON p.schemaname = 'public'
                 AND p.tablename = c.relname AND p.policyname = 'tenant_rls'
             LEFT JOIN citus_tables ct ON ct.table_name = c.oid
             WHERE c.relnamespace = 'public'::regnamespace
               AND a.attname = 'tenant_id' AND NOT a.attisdropped
+              AND (d.logicalrelid IS NOT NULL OR c.relname IN ('dunning_events', 'hotspot_vouchers', 'promotions'))
             ORDER BY c.relname
             SQL);
 
