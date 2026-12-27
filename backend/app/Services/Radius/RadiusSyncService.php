@@ -211,10 +211,8 @@ final class RadiusSyncService
                 $payload[$attr['attribute']] = $attr['value'];
             }
 
-            // Use tenant-prefixed cache key to prevent cross-tenant collisions
-            $cacheKey = $tenantId !== null
-                ? "radius:auth:{$tenantId}:{$username}"
-                : "radius:auth:{$username}";
+            // Canonical tenant-prefixed cache key (fail closed if tenantId missing/invalid).
+            $cacheKey = RadiusAuthCacheKey::make($tenantId, $username);
 
             Redis::setex($cacheKey, self::CACHE_TTL_SECONDS, json_encode($payload, JSON_THROW_ON_ERROR));
         } catch (Throwable $e) {
