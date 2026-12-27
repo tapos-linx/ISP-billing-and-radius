@@ -70,7 +70,7 @@ class RadiusCoaDispatcher
         return $this->dispatchValidated(
             subscriber: $subscriber,
             action: SendRadiusCoaJob::ACTION_DISCONNECT,
-            nasId: $target?->nasId ?? $nasId,
+            nasId: $target->nasId ?? $nasId,
             acctSessionId: $target?->acctSessionId,
             rateLimit: null,
             version: $resolvedVersion,

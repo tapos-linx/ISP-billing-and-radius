@@ -39,6 +39,9 @@ final class DistributedTenantRlsCoverageTest extends TestCase
             'radacct' => 'distributed:subscriber_id',
             'radcheck' => 'distributed:subscriber_id',
             'radreply' => 'distributed:subscriber_id',
+            'dunning_events' => 'local',
+            'hotspot_vouchers' => 'local',
+            'promotions' => 'local',
             'subscribers' => 'distributed:subscriber_id',
             'tariffs' => 'reference',
         ];
