@@ -43,12 +43,16 @@ class BdcomGponDriver implements OltDriverInterface
                 'serial_number' => 'BDCOM'.strtoupper(substr(md5($olt->name.'bdcom1'), 0, 8)),
                 'vendor_id' => 'BDCM',
                 'discovered_at' => now()->toIso8601String(),
+                'simulated' => true,
+                'transport' => 'mock',
             ],
             [
                 'pon_port' => 'EPON0/2',
                 'serial_number' => 'BDCOM'.strtoupper(substr(md5($olt->name.'bdcom2'), 0, 8)),
                 'vendor_id' => 'BDCM',
                 'discovered_at' => now()->toIso8601String(),
+                'simulated' => true,
+                'transport' => 'mock',
             ],
         ];
     }
@@ -78,6 +82,8 @@ class BdcomGponDriver implements OltDriverInterface
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => $status,
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -90,6 +96,8 @@ class BdcomGponDriver implements OltDriverInterface
                 'success' => false,
                 'serial_number' => $onu->serial_number,
                 'status' => 'blocked_live_access',
+                'simulated' => true,
+                'transport' => 'mock',
             ];
         }
 
@@ -99,6 +107,8 @@ class BdcomGponDriver implements OltDriverInterface
             'success' => true,
             'serial_number' => $onu->serial_number,
             'status' => 'terminated',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -111,6 +121,8 @@ class BdcomGponDriver implements OltDriverInterface
             'tx_power_dbm' => (float) ($isDryRun ? 2.05 : 2.05),
             'distance_m' => (int) ($isDryRun ? 820 : 0),
             'status' => $isDryRun ? 'normal' : 'normal',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 }

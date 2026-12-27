@@ -25,12 +25,16 @@ class HuaweiGponDriver implements OltDriverInterface
                 'serial_number' => '48575443'.strtoupper(substr(md5($olt->name.'1'), 0, 8)), // HWTC prefix
                 'vendor_id' => 'HWTC',
                 'discovered_at' => now()->toIso8601String(),
+                'simulated' => true,
+                'transport' => 'mock',
             ],
             [
                 'pon_port' => '0/1/2',
                 'serial_number' => '48575443'.strtoupper(substr(md5($olt->name.'2'), 0, 8)),
                 'vendor_id' => 'HWTC',
                 'discovered_at' => now()->toIso8601String(),
+                'simulated' => true,
+                'transport' => 'mock',
             ],
         ];
     }
@@ -54,6 +58,8 @@ class HuaweiGponDriver implements OltDriverInterface
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => 'provisioned',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -65,6 +71,8 @@ class HuaweiGponDriver implements OltDriverInterface
             'success' => true,
             'serial_number' => $onu->serial_number,
             'status' => 'terminated',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -76,6 +84,8 @@ class HuaweiGponDriver implements OltDriverInterface
             'tx_power_dbm' => 2.30,
             'distance_m' => 450,
             'status' => 'normal',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 }

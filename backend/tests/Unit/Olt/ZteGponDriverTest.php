@@ -19,6 +19,8 @@ class ZteGponDriverTest extends OltDriverTestCase
         $this->assertSame('ZTEG', $onus[0]['vendor_id']);
         $this->assertStringContainsString('1/1/', $onus[0]['pon_port']);
         $this->assertArrayHasKey('discovered_at', $onus[0]);
+        $this->assertTrue($onus[0]['simulated']);
+        $this->assertSame('mock', $onus[0]['transport']);
     }
 
     public function test_provision_onu_returns_simulated_result(): void
@@ -30,6 +32,8 @@ class ZteGponDriverTest extends OltDriverTestCase
         $this->assertTrue($result['success']);
         $this->assertSame('provisioned', $result['status']);
         $this->assertSame('1/1/1', $result['pon_port']);
+        $this->assertTrue($result['simulated']);
+        $this->assertSame('mock', $result['transport']);
     }
 
     public function test_deprovision_onu_returns_simulated_result(): void
@@ -40,6 +44,8 @@ class ZteGponDriverTest extends OltDriverTestCase
 
         $this->assertTrue($result['success']);
         $this->assertSame('terminated', $result['status']);
+        $this->assertTrue($result['simulated']);
+        $this->assertSame('mock', $result['transport']);
     }
 
     public function test_read_optical_diagnostics_returns_simulated_values(): void
@@ -51,6 +57,8 @@ class ZteGponDriverTest extends OltDriverTestCase
         $this->assertArrayHasKey('rx_power_dbm', $diag);
         $this->assertArrayHasKey('tx_power_dbm', $diag);
         $this->assertSame('normal', $diag['status']);
+        $this->assertTrue($diag['simulated']);
+        $this->assertSame('mock', $diag['transport']);
     }
 
     public function test_driver_implements_olt_driver_interface(): void

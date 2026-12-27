@@ -27,6 +27,10 @@ class BdcomGponDriverTest extends OltDriverTestCase
         $this->assertSame('BDCM', $onus[0]['vendor_id']);
         $this->assertStringContainsString('EPON0/', $onus[0]['pon_port']);
         $this->assertArrayHasKey('discovered_at', $onus[0]);
+        $this->assertTrue($onus[0]['simulated']);
+        $this->assertSame('mock', $onus[0]['transport']);
+        $this->assertTrue($onus[1]['simulated']);
+        $this->assertSame('mock', $onus[1]['transport']);
     }
 
     public function test_provision_onu_returns_simulated_result(): void
@@ -44,6 +48,8 @@ class BdcomGponDriverTest extends OltDriverTestCase
         $this->assertSame('EPON0/1', $result['pon_port']);
         $this->assertSame(100, $result['vlan_id']);
         $this->assertArrayHasKey('onu_index', $result);
+        $this->assertTrue($result['simulated']);
+        $this->assertSame('mock', $result['transport']);
     }
 
     public function test_deprovision_onu_returns_simulated_result(): void
@@ -54,6 +60,8 @@ class BdcomGponDriverTest extends OltDriverTestCase
 
         $this->assertTrue($result['success']);
         $this->assertSame('terminated', $result['status']);
+        $this->assertTrue($result['simulated']);
+        $this->assertSame('mock', $result['transport']);
     }
 
     public function test_read_optical_diagnostics_returns_simulated_values(): void
@@ -66,6 +74,8 @@ class BdcomGponDriverTest extends OltDriverTestCase
         $this->assertArrayHasKey('tx_power_dbm', $diag);
         $this->assertArrayHasKey('distance_m', $diag);
         $this->assertSame('normal', $diag['status']);
+        $this->assertTrue($diag['simulated']);
+        $this->assertSame('mock', $diag['transport']);
     }
 
     public function test_driver_implements_olt_driver_interface(): void
