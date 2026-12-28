@@ -35,10 +35,8 @@ server default {
         # Returns control:Auth-Type := System for SSHA-Password
         sql
 
-        # If SQL returned Auth-Type := System, invoke rlm_pap for SSHA verification
-        if (control:Auth-Type == System) {
-            pap
-        }
+        # Normalize Password-With-Header / SSHA-Password and set Auth-Type := PAP
+        pap
 
         # Standard checks
         expiration
@@ -81,7 +79,6 @@ server default {
         acct_unique
         suffix
         ntdomain
-        sql
     }
 
     # -------------------------------------------------------------------------
@@ -109,8 +106,10 @@ server default {
         # Log authentication results to radpostauth
         sql
 
-        # Filter attributes in Access-Reject
-        attr_filter.access_reject
+        # Filter reply attributes only on Access-Reject (never strip Access-Accept replies)
+        Post-Auth-Type Reject {
+            attr_filter.access_reject
+        }
     }
 
     # -------------------------------------------------------------------------
