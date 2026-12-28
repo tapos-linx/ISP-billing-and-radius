@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS radcheck (
     value VARCHAR(253) NOT NULL,
     PRIMARY KEY (tenant_id, subscriber_id, id)
 );
-SELECT create_distributed_table('radcheck', 'subscriber_id', colocate_with := 'subscribers', shard_count := 128);
+SELECT create_distributed_table('radcheck', 'subscriber_id', colocate_with := 'subscribers');
 CREATE INDEX IF NOT EXISTS idx_radcheck_username ON radcheck (username);
 CREATE UNIQUE INDEX IF NOT EXISTS radcheck_tenant_id_subscriber_id_id_unique ON radcheck (tenant_id, subscriber_id, id);
 
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS radreply (
     value VARCHAR(253) NOT NULL,
     PRIMARY KEY (tenant_id, subscriber_id, id)
 );
-SELECT create_distributed_table('radreply', 'subscriber_id', colocate_with := 'subscribers', shard_count := 128);
+SELECT create_distributed_table('radreply', 'subscriber_id', colocate_with := 'subscribers');
 CREATE INDEX IF NOT EXISTS idx_radreply_username ON radreply (username);
 CREATE UNIQUE INDEX IF NOT EXISTS radreply_tenant_id_subscriber_id_id_unique ON radreply (tenant_id, subscriber_id, id);
 
@@ -229,6 +229,6 @@ CREATE TABLE IF NOT EXISTS radacct (
     tenant_id INT NOT NULL,
     PRIMARY KEY (tenant_id, radacctid)
 );
-SELECT create_distributed_table('radacct', 'subscriber_id', colocate_with := 'subscribers', shard_count := 128);
+SELECT create_distributed_table('radacct', 'subscriber_id', colocate_with := 'subscribers');
 CREATE INDEX IF NOT EXISTS idx_radacct_user_start ON radacct (username, acctstarttime DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS radacct_tenant_id_acctuniqueid_unique ON radacct (tenant_id, acctsessionid);

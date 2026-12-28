@@ -52,4 +52,17 @@ class RadacctPartitionMaintenanceTest extends TestCase
         // Cleanup
         DB::table('radacct')->where('username', $username)->delete();
     }
+
+    public function test_artisan_command_fails_closed_when_retention_below_btrc_minimum(): void
+    {
+        foreach ([11, 0, -3] as $invalidRetention) {
+            $exitCode = Artisan::call('radacct:maintain-partitions', [
+                '--ahead' => 6,
+                '--retention' => $invalidRetention,
+            ]);
+
+            $this->assertSame(1, $exitCode, "Expected failure for --retention={$invalidRetention}");
+            $this->assertStringContainsString('BTRC retention guard', Artisan::output());
+        }
+    }
 }

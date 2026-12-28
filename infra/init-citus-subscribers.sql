@@ -115,8 +115,9 @@ CREATE INDEX IF NOT EXISTS idx_subscribers_tenant_grace ON subscribers (tenant_i
 CREATE TABLE IF NOT EXISTS radcheck (
     id BIGSERIAL,
     subscriber_id UUID NOT NULL,
+    tenant_id INT NOT NULL DEFAULT 1,
     username VARCHAR(64) NOT NULL,
-    attribute VARCHAR(64) NOT NULL DEFAULT 'Cleartext-Password',
+    attribute VARCHAR(64) NOT NULL DEFAULT 'SSHA-Password',
     op CHAR(2) NOT NULL DEFAULT ':=',
     value VARCHAR(253) NOT NULL,
     PRIMARY KEY (id, subscriber_id)
@@ -127,6 +128,7 @@ CREATE INDEX IF NOT EXISTS idx_radcheck_username ON radcheck (username);
 CREATE TABLE IF NOT EXISTS radreply (
     id BIGSERIAL,
     subscriber_id UUID NOT NULL,
+    tenant_id INT NOT NULL DEFAULT 1,
     username VARCHAR(64) NOT NULL,
     attribute VARCHAR(64) NOT NULL,
     op CHAR(2) NOT NULL DEFAULT ':=',
@@ -152,9 +154,9 @@ CREATE TABLE IF NOT EXISTS invoices (
     due_date TIMESTAMPTZ NOT NULL,
     paid_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (invoice_id, subscriber_id)
+    PRIMARY KEY (tenant_id, invoice_id)
 );
-SELECT create_distributed_table('invoices', 'subscriber_id', colocate_with := 'subscribers');
+SELECT create_distributed_table('invoices', 'tenant_id', shard_count := 128);
 CREATE INDEX IF NOT EXISTS idx_invoices_mushak ON invoices (mushak_6_3_number);
 CREATE INDEX IF NOT EXISTS idx_invoices_status_due ON invoices (status, due_date);
 
@@ -176,15 +178,16 @@ CREATE TABLE IF NOT EXISTS payment_webhooks (
     webhook_id UUID NOT NULL DEFAULT gen_random_uuid(),
     subscriber_id UUID NOT NULL,
     invoice_id UUID NOT NULL,
+    tenant_id INT NOT NULL,
     gateway VARCHAR(32) NOT NULL, -- bkash | nagad | sslcommerz
     trx_id VARCHAR(128) NOT NULL,
     amount_bdt NUMERIC(10, 2) NOT NULL,
     hmac_verified BOOLEAN NOT NULL DEFAULT FALSE,
     processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (webhook_id, subscriber_id)
+    PRIMARY KEY (tenant_id, webhook_id)
 );
-SELECT create_distributed_table('payment_webhooks', 'subscriber_id', colocate_with := 'subscribers');
-CREATE INDEX IF NOT EXISTS idx_payment_webhooks_trx ON payment_webhooks (gateway, trx_id);
+SELECT create_distributed_table('payment_webhooks', 'tenant_id', shard_count := 128);
+CREATE INDEX IF NOT EXISTS idx_payment_webhooks_trx ON payment_webhooks (tenant_id, gateway, trx_id);
 
 CREATE TABLE IF NOT EXISTS failed_coa_jobs (
     id BIGSERIAL PRIMARY KEY,
@@ -210,11 +213,12 @@ CREATE TABLE IF NOT EXISTS ont_devices (
 SELECT create_distributed_table('ont_devices', 'subscriber_id', colocate_with := 'subscribers');
 
 -- -----------------------------------------------------------------------------
--- 3. Distributed RADIUS Accounting Table (256 Shards by tenant_id)
+-- 3. Distributed RADIUS Accounting Table (128 Shards, Co-located with subscribers)
 -- -----------------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS radacct (
     radacctid BIGSERIAL,
+    subscriber_id UUID NOT NULL,
     acctsessionid VARCHAR(64) NOT NULL,
     acctuniqueid VARCHAR(32) NOT NULL,
     username VARCHAR(64) NOT NULL,
@@ -240,9 +244,9 @@ CREATE TABLE IF NOT EXISTS radacct (
     framedipaddress INET,
     framedipv6prefix INET,
     tenant_id INT NOT NULL,
-    PRIMARY KEY (radacctid, tenant_id)
+    PRIMARY KEY (radacctid, subscriber_id)
 );
-SELECT create_distributed_table('radacct', 'tenant_id', shard_count := 256);
+SELECT create_distributed_table('radacct', 'subscriber_id', colocate_with := 'subscribers');
 CREATE INDEX IF NOT EXISTS idx_radacct_user_start ON radacct (username, acctstarttime DESC);
 CREATE INDEX IF NOT EXISTS idx_radacct_active_ip ON radacct (framedipaddress) WHERE acctstoptime IS NULL;
 
@@ -504,7 +508,7 @@ CREATE TABLE IF NOT EXISTS payment_webhook_logs (
     payload JSONB NOT NULL,
     status VARCHAR(32) DEFAULT 'processed',
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (gateway, idempotency_key)
+    UNIQUE (tenant_id, gateway, idempotency_key)
 );
 
 -- -----------------------------------------------------------------------------

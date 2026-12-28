@@ -267,7 +267,7 @@ services:
       - "${DB_BIND_IP:-127.0.0.1}:${DB_PORT:-5435}:5432"
     volumes:
       - citus_master_data:/var/lib/postgresql/data
-      - ./init-citus-shards-complete.sql:/docker-entrypoint-initdb.d/init-citus-shards.sql:ro
+      - ./init-citus-subscribers.sql:/docker-entrypoint-initdb.d/init-citus-subscribers.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-isp_admin} -d ${DB_DATABASE:-isp_bss_oss}"]
       interval: 10s
