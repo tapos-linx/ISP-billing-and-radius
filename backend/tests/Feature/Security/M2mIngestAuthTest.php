@@ -116,25 +116,32 @@ class M2mIngestAuthTest extends TestCase
         $rawBody = json_encode(['call_id' => 'replay-test'], JSON_THROW_ON_ERROR);
         $path = 'api/v1/sip/release-reservation';
 
-        foreach ([time() - 301, time() + 301] as $badTs) {
-            $headers = array_merge(
-                ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
-                $this->m2mHmacHeaders($rawBody, $badTs, null, $path)
-            );
-            $this->call('POST', '/api/v1/sip/release-reservation', [], [], [], array_merge(['REMOTE_ADDR' => '10.250.3.1'], $this->transformHeadersToServerVars($headers)), $rawBody)
-                ->assertStatus(401);
-        }
+        Carbon::setTestNow(Carbon::now());
+        try {
+            $now = Carbon::now()->getTimestamp();
 
-        $nonNumericHeaders = array_merge(['REMOTE_ADDR' => '10.250.3.2'], $this->transformHeadersToServerVars([
-            'Content-Type' => 'application/json',
-            'Accept' => 'application/json',
-            'X-Ingest-Timestamp' => 'not-a-timestamp',
-            'X-Ingest-Signature' => str_repeat('b', 64),
-            'X-Machine-Nonce' => bin2hex(random_bytes(16)),
-            'X-Device-Identifier' => 'test-device-001',
-        ]));
-        $this->call('POST', '/api/v1/sip/release-reservation', [], [], [], $nonNumericHeaders, $rawBody)
-            ->assertStatus(401);
+            foreach ([$now - 301, $now + 301] as $badTs) {
+                $headers = array_merge(
+                    ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
+                    $this->m2mHmacHeaders($rawBody, $badTs, null, $path)
+                );
+                $this->call('POST', '/api/v1/sip/release-reservation', [], [], [], array_merge(['REMOTE_ADDR' => '10.250.3.1'], $this->transformHeadersToServerVars($headers)), $rawBody)
+                    ->assertStatus(401);
+            }
+
+            $nonNumericHeaders = array_merge(['REMOTE_ADDR' => '10.250.3.2'], $this->transformHeadersToServerVars([
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'X-Ingest-Timestamp' => 'not-a-timestamp',
+                'X-Ingest-Signature' => str_repeat('b', 64),
+                'X-Machine-Nonce' => bin2hex(random_bytes(16)),
+                'X-Device-Identifier' => 'test-device-001',
+            ]));
+            $this->call('POST', '/api/v1/sip/release-reservation', [], [], [], $nonNumericHeaders, $rawBody)
+                ->assertStatus(401);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_valid_hmac_authenticates_cleanly(): void

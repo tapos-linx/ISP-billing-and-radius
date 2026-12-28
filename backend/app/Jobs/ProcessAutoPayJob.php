@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Invoice;
+use App\Models\Nas;
 use App\Models\Payment;
 use App\Models\PaymentToken;
 use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
+use App\Services\Radius\MultiVendorVsaService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Sms\SmsDeliveryService;
@@ -140,30 +142,50 @@ class ProcessAutoPayJob implements ShouldQueue
                     $token->last_retry_at = $now;
                     $token->save();
 
-                    // FreeRADIUS sync (fail closed — never fall back to a hardcoded password)
-                    $password = DB::table('radcheck')
+                    // FreeRADIUS sync (fail closed — never fall back to a hardcoded password).
+                    // Preserve an existing SSHA-Password row byte-for-byte without rehashing.
+                    $sshaPassword = DB::table('radcheck')
                         ->where('subscriber_id', (string) $subscriber->subscriber_id)
-                        ->where('attribute', 'Cleartext-Password')
+                        ->where('tenant_id', $tenantId)
+                        ->where('attribute', 'SSHA-Password')
                         ->value('value');
 
-                    if (! is_string($password) || $password === '') {
-                        Log::error('AutoPay aborted for subscriber: missing RADIUS Cleartext-Password.', [
-                            'subscriber_id' => (string) $subscriber->subscriber_id,
-                            'tenant_id' => $tenantId,
-                        ]);
+                    $rateLimit = (string) ($subscriber->bandwidth_profile ?? '20M/20M');
 
-                        throw new \RuntimeException(
-                            "Missing RADIUS Cleartext-Password for subscriber {$subscriber->subscriber_id}; refusing to sync fallback credential."
+                    if (is_string($sshaPassword) && $sshaPassword !== '') {
+                        $this->restoreActiveRadiusReplies(
+                            $subscriber,
+                            $tenantId,
+                            $rateLimit,
+                            $sshaPassword,
+                            $radiusSync
                         );
-                    }
+                    } else {
+                        $cleartextPassword = DB::table('radcheck')
+                            ->where('subscriber_id', (string) $subscriber->subscriber_id)
+                            ->where('tenant_id', $tenantId)
+                            ->where('attribute', 'Cleartext-Password')
+                            ->value('value');
 
-                    $radiusSync->syncSubscriber([
-                        'subscriber_id' => (string) $subscriber->subscriber_id,
-                        'username' => (string) $subscriber->username,
-                        'password' => $password,
-                        'rate_limit' => (string) ($subscriber->bandwidth_profile ?? '20M/20M'),
-                        'status' => 'active',
-                    ]);
+                        if (! is_string($cleartextPassword) || $cleartextPassword === '') {
+                            Log::error('AutoPay aborted for subscriber: missing RADIUS password credential.', [
+                                'subscriber_id' => (string) $subscriber->subscriber_id,
+                                'tenant_id' => $tenantId,
+                            ]);
+
+                            throw new \RuntimeException(
+                                "Missing RADIUS password credential for subscriber {$subscriber->subscriber_id}; refusing to sync fallback credential."
+                            );
+                        }
+
+                        $radiusSync->syncSubscriber([
+                            'subscriber_id' => (string) $subscriber->subscriber_id,
+                            'username' => (string) $subscriber->username,
+                            'password' => $cleartextPassword,
+                            'rate_limit' => $rateLimit,
+                            'status' => 'active',
+                        ]);
+                    }
 
                     $auditService->logEvent(
                         eventType: 'autopay_succeeded',
@@ -228,6 +250,83 @@ class ProcessAutoPayJob implements ShouldQueue
             'succeeded' => $succeeded,
             'failed' => $failed,
         ];
+    }
+
+    /**
+     * Restore active radreply attributes and Redis fast-path cache while
+     * leaving the subscriber's existing SSHA-Password row in radcheck untouched.
+     */
+    private function restoreActiveRadiusReplies(
+        Subscriber $subscriber,
+        int $tenantId,
+        string $rateLimit,
+        string $sshaPassword,
+        RadiusSyncService $radiusSync
+    ): void {
+        $subId = (string) $subscriber->subscriber_id;
+        $username = (string) $subscriber->username;
+        $activePool = 'pppoe_active_pool';
+
+        $vendorType = 'mikrotik';
+        $nasId = $subscriber->nas_id ?? null;
+        if ($nasId) {
+            $nas = Nas::query()
+                ->where('id', $nasId)
+                ->where('tenant_id', $tenantId)
+                ->first();
+            if ($nas) {
+                $vendorType = $nas->getDriverVendorType();
+            }
+        }
+
+        $vsaAttributes = app(MultiVendorVsaService::class)->formatVendorReply($vendorType, $rateLimit, $activePool);
+        $rateAttributes = [
+            'Mikrotik-Rate-Limit',
+            'cisco-avpair',
+            'Huawei-Input-Average-Rate',
+            'Huawei-Output-Average-Rate',
+            'ERX-Ingress-Policy-Name',
+            'ERX-Egress-Policy-Name',
+            'Accel-Rate-Limit',
+        ];
+
+        DB::table('radreply')
+            ->where('subscriber_id', $subId)
+            ->where('username', $username)
+            ->where('tenant_id', $tenantId)
+            ->whereIn('attribute', $rateAttributes)
+            ->delete();
+
+        foreach ($vsaAttributes as $attr) {
+            DB::table('radreply')->insert([
+                'subscriber_id' => $subId,
+                'username' => $username,
+                'tenant_id' => $tenantId,
+                'attribute' => $attr['attribute'],
+                'op' => $attr['op'],
+                'value' => $attr['value'],
+            ]);
+        }
+
+        $updatedPool = DB::table('radreply')
+            ->where('subscriber_id', $subId)
+            ->where('username', $username)
+            ->where('tenant_id', $tenantId)
+            ->where('attribute', 'Framed-Pool')
+            ->update(['op' => ':=', 'value' => $activePool]);
+
+        if ($updatedPool === 0) {
+            DB::table('radreply')->insert([
+                'subscriber_id' => $subId,
+                'username' => $username,
+                'tenant_id' => $tenantId,
+                'attribute' => 'Framed-Pool',
+                'op' => ':=',
+                'value' => $activePool,
+            ]);
+        }
+
+        $radiusSync->refreshFastPathCache($username, $sshaPassword, $rateLimit, $activePool, $vendorType, $tenantId);
     }
 
     /**

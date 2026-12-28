@@ -386,4 +386,176 @@ class CommunicationsAndCardPaymentsTest extends TestCase
         $token->refresh();
         $this->assertEquals(0, $token->retry_count);
     }
+
+    public function test_autopay_preserves_existing_ssha_password_credential_byte_for_byte(): void
+    {
+        $subId = (string) Str::uuid();
+        $invId = (string) Str::uuid();
+        $username = 'autopay_ssha_'.Str::lower(Str::random(8));
+        $salt = random_bytes(8);
+        $existingSsha = '{SSHA}'.base64_encode(sha1('ExistingSshaPass@2026'.$salt, true).$salt);
+
+        Subscriber::withoutGlobalScopes()->create([
+            'subscriber_id' => $subId,
+            'tenant_id' => 1,
+            'username' => $username,
+            'bandwidth_profile' => '50M/50M',
+            'status' => 'suspended',
+            'auto_pay_enabled' => true,
+            'expires_at' => Carbon::now()->subHour(),
+            'created_at' => Carbon::now(),
+        ]);
+
+        PostgresTenantGuc::set(1);
+        DB::table('radcheck')->insert([
+            'subscriber_id' => $subId,
+            'username' => $username,
+            'attribute' => 'SSHA-Password',
+            'op' => ':=',
+            'value' => $existingSsha,
+            'tenant_id' => 1,
+        ]);
+        DB::table('radreply')->insert([
+            'subscriber_id' => $subId,
+            'username' => $username,
+            'attribute' => 'Framed-Pool',
+            'op' => ':=',
+            'value' => 'walled_garden_pool',
+            'tenant_id' => 1,
+        ]);
+
+        $invoice = Invoice::withoutGlobalScopes()->create([
+            'invoice_id' => $invId,
+            'tenant_id' => 1,
+            'subscriber_id' => $subId,
+            'amount_bdt' => 1500.00,
+            'subtotal_bdt' => 1428.57,
+            'vat_rate_percent' => 5.00,
+            'vat_amount_bdt' => 71.43,
+            'total_bdt' => 1500.00,
+            'status' => 'unpaid',
+            'due_date' => Carbon::now()->subMinute(),
+            'mushak_6_3_number' => 'MUSHAK-SSHA-'.strtoupper(Str::random(6)),
+            'created_at' => Carbon::now(),
+        ]);
+
+        PaymentToken::withoutGlobalScopes()->create([
+            'token_id' => (string) Str::uuid(),
+            'tenant_id' => 1,
+            'subscriber_id' => $subId,
+            'gateway' => 'stripe',
+            'customer_token' => 'cus_ssha_'.Str::random(8),
+            'payment_method_token' => 'pm_card_visa',
+            'card_brand' => 'visa',
+            'card_last4' => '4242',
+            'exp_month' => 12,
+            'exp_year' => 2028,
+            'is_default' => true,
+            'status' => 'active',
+            'retry_count' => 0,
+        ]);
+
+        $result = (new ProcessAutoPayJob)->handle(
+            app(DoubleEntryLedgerService::class),
+            app(RadiusSyncService::class),
+            app(RadiusCoaService::class),
+            app(BillingAuditService::class),
+            new SmsDeliveryService(new MockSmsDriver)
+        );
+
+        $this->assertGreaterThanOrEqual(1, $result['processed']);
+        $this->assertGreaterThanOrEqual(1, $result['succeeded']);
+
+        PostgresTenantGuc::set(1);
+        $this->assertSame('paid', $invoice->fresh()?->status);
+        $this->assertSame(
+            'active',
+            Subscriber::withoutGlobalScopes()->where('subscriber_id', $subId)->value('status')
+        );
+        $this->assertSame(
+            $existingSsha,
+            DB::table('radcheck')
+                ->where('subscriber_id', $subId)
+                ->where('attribute', 'SSHA-Password')
+                ->value('value')
+        );
+        $this->assertSame(
+            0,
+            DB::table('radcheck')
+                ->where('subscriber_id', $subId)
+                ->where('attribute', 'Cleartext-Password')
+                ->count()
+        );
+        $this->assertSame(
+            'pppoe_active_pool',
+            DB::table('radreply')
+                ->where('subscriber_id', $subId)
+                ->where('attribute', 'Framed-Pool')
+                ->value('value')
+        );
+    }
+
+    public function test_autopay_fails_closed_when_no_radcheck_password_exists(): void
+    {
+        $subId = (string) Str::uuid();
+        $invId = (string) Str::uuid();
+        $username = 'autopay_nopw_'.Str::lower(Str::random(8));
+
+        Subscriber::withoutGlobalScopes()->create([
+            'subscriber_id' => $subId,
+            'tenant_id' => 1,
+            'username' => $username,
+            'bandwidth_profile' => '20M/20M',
+            'status' => 'suspended',
+            'auto_pay_enabled' => true,
+            'expires_at' => Carbon::now()->subHour(),
+            'created_at' => Carbon::now(),
+        ]);
+
+        Invoice::withoutGlobalScopes()->create([
+            'invoice_id' => $invId,
+            'tenant_id' => 1,
+            'subscriber_id' => $subId,
+            'amount_bdt' => 1000.00,
+            'subtotal_bdt' => 952.38,
+            'vat_rate_percent' => 5.00,
+            'vat_amount_bdt' => 47.62,
+            'total_bdt' => 1000.00,
+            'status' => 'unpaid',
+            'due_date' => Carbon::now()->subMinute(),
+            'mushak_6_3_number' => 'MUSHAK-NOPW-'.strtoupper(Str::random(6)),
+            'created_at' => Carbon::now(),
+        ]);
+
+        PaymentToken::withoutGlobalScopes()->create([
+            'token_id' => (string) Str::uuid(),
+            'tenant_id' => 1,
+            'subscriber_id' => $subId,
+            'gateway' => 'stripe',
+            'customer_token' => 'cus_nopw_'.Str::random(8),
+            'payment_method_token' => 'pm_card_visa',
+            'card_brand' => 'visa',
+            'card_last4' => '4242',
+            'exp_month' => 12,
+            'exp_year' => 2028,
+            'is_default' => true,
+            'status' => 'active',
+            'retry_count' => 0,
+        ]);
+
+        $result = (new ProcessAutoPayJob)->handle(
+            app(DoubleEntryLedgerService::class),
+            app(RadiusSyncService::class),
+            app(RadiusCoaService::class),
+            app(BillingAuditService::class),
+            new SmsDeliveryService(new MockSmsDriver)
+        );
+
+        $this->assertGreaterThanOrEqual(1, $result['failed']);
+
+        PostgresTenantGuc::set(1);
+        $this->assertSame(0, DB::table('radcheck')->where('subscriber_id', $subId)->count());
+        $this->assertSame(0, DB::table('payments')->where('invoice_id', $invId)->count());
+        $this->assertSame('unpaid', Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->value('status'));
+    }
 }
