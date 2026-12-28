@@ -357,6 +357,7 @@ class BankReconciliationTest extends TestCase
         $this->assertGreaterThanOrEqual($data['total_processed'] ?? 0, $data['reconciled'] ?? 0);
 
         // 4. Verify the invoice is now paid
+        PostgresTenantGuc::set(1);
         $invoice->refresh();
         $this->assertEquals('paid', $invoice->status);
         $this->assertNotNull($invoice->paid_at);

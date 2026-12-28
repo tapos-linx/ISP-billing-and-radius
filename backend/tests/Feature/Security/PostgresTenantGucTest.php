@@ -23,6 +23,11 @@ use Tests\TestCase;
  */
 class PostgresTenantGucTest extends TestCase
 {
+    protected function connectionsToTransact(): array
+    {
+        return [];
+    }
+
     protected function tearDown(): void
     {
         while (DB::transactionLevel() > 0) {

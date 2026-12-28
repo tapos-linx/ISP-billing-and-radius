@@ -9,6 +9,7 @@ use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
@@ -93,6 +94,7 @@ class SubscriptionResourceTest extends TestCase
         ]);
 
         $this->assertSame($this->tenant->id, $subscriber->tenant_id);
+        PostgresTenantGuc::set((int) $this->tenant->id);
         $this->assertDatabaseHas('subscribers', [
             'username' => 'testuser',
             'tenant_id' => $this->tenant->id,

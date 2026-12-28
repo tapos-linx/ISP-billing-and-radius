@@ -90,6 +90,19 @@ class VerifyMfsReplayProtection
             }
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        // P0-1: Redis idempotency is only an optimization. If downstream failed
+        // (e.g. rolled-back DB transaction), release the key immediately so a
+        // legitimate gateway retry can reach the authoritative DB claim.
+        if ($idempotencyKey !== '' && $response->getStatusCode() >= 500) {
+            try {
+                Redis::del("mfs:idempotency:{$idempotencyKey}");
+            } catch (\Throwable $e) {
+                Log::warning('Redis idempotency key cleanup skipped after 5xx: '.$e->getMessage());
+            }
+        }
+
+        return $response;
     }
 }

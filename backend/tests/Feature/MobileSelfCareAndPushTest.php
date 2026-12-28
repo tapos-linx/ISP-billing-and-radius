@@ -134,6 +134,7 @@ class MobileSelfCareAndPushTest extends TestCase
         ]);
 
         // Verify subscriber model updated
+        PostgresTenantGuc::set(1);
         $this->subscriber->refresh();
         $this->assertEquals('100M/100M', $this->subscriber->bandwidth_profile);
     }

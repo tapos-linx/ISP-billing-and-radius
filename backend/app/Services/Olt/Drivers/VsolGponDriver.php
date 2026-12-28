@@ -24,6 +24,8 @@ class VsolGponDriver implements OltDriverInterface
                 'serial_number' => 'VSOL'.strtoupper(substr(md5($olt->name.'vsol1'), 0, 8)),
                 'vendor_id' => 'VSOL',
                 'discovered_at' => now()->toIso8601String(),
+                'simulated' => true,
+                'transport' => 'mock',
             ],
         ];
     }
@@ -39,6 +41,8 @@ class VsolGponDriver implements OltDriverInterface
             'serial_number' => $onu->serial_number,
             'vlan_id' => $onu->vlan_id,
             'status' => 'provisioned',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -50,6 +54,8 @@ class VsolGponDriver implements OltDriverInterface
             'success' => true,
             'serial_number' => $onu->serial_number,
             'status' => 'terminated',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 
@@ -60,6 +66,8 @@ class VsolGponDriver implements OltDriverInterface
             'tx_power_dbm' => 2.45,
             'distance_m' => 600,
             'status' => 'normal',
+            'simulated' => true,
+            'transport' => 'mock',
         ];
     }
 }

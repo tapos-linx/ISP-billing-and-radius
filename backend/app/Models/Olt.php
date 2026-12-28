@@ -40,6 +40,7 @@ class Olt extends Model
     protected $fillable = [
         'olt_id',
         'tenant_id',
+        'pop_id',
         'name',
         'vendor',
         'ip_address',
@@ -47,6 +48,9 @@ class Olt extends Model
         'management_port',
         'auth_user',
         'auth_secret',
+        'latitude',
+        'longitude',
+        'total_pon_ports',
         'status',
         'created_at',
         'updated_at',
@@ -66,7 +70,11 @@ class Olt extends Model
     {
         return array_merge(parent::casts(), [
             'tenant_id' => 'integer',
+            'pop_id' => 'integer',
             'management_port' => 'integer',
+            'total_pon_ports' => 'integer',
+            'latitude' => 'decimal:7',
+            'longitude' => 'decimal:7',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
             'snmp_community' => 'encrypted',
@@ -77,6 +85,30 @@ class Olt extends Model
     protected static function booted(): void
     {
         static::addGlobalScope(new TenantScope);
+    }
+
+    /**
+     * @return BelongsTo<Pop, $this>
+     */
+    public function pop(): BelongsTo
+    {
+        return $this->belongsTo(Pop::class, 'pop_id', 'id');
+    }
+
+    /**
+     * @return HasMany<Splitter, $this>
+     */
+    public function splitters(): HasMany
+    {
+        return $this->hasMany(Splitter::class, 'olt_record_id', 'id');
+    }
+
+    /**
+     * @return HasMany<Subscriber, $this>
+     */
+    public function subscribers(): HasMany
+    {
+        return $this->hasMany(Subscriber::class, 'olt_record_id', 'id');
     }
 
     public function onuses(): HasMany

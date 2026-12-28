@@ -72,6 +72,10 @@ class Subscriber extends Model
         'port_number',
         'onu_serial',
         'olt_id',
+        'olt_record_id',
+        'splitter_id',
+        'latitude',
+        'longitude',
         'nas_ip',
     ];
 
@@ -94,6 +98,10 @@ class Subscriber extends Model
             'port_number' => 'integer',
             'onu_serial' => 'string',
             'olt_id' => 'string',
+            'olt_record_id' => 'integer',
+            'splitter_id' => 'integer',
+            'latitude' => 'decimal:7',
+            'longitude' => 'decimal:7',
             'nas_ip' => 'string',
             'phone_number' => 'string',
         ];
@@ -143,6 +151,22 @@ class Subscriber extends Model
     public function distributionBox(): BelongsTo
     {
         return $this->belongsTo(DistributionBox::class, 'box_id', 'box_id');
+    }
+
+    /**
+     * @return BelongsTo<Olt, $this>
+     */
+    public function olt(): BelongsTo
+    {
+        return $this->belongsTo(Olt::class, 'olt_record_id', 'id');
+    }
+
+    /**
+     * @return BelongsTo<Splitter, $this>
+     */
+    public function splitter(): BelongsTo
+    {
+        return $this->belongsTo(Splitter::class, 'splitter_id', 'id');
     }
 
     public function moveHistory(): HasMany

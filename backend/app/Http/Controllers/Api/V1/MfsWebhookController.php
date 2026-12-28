@@ -8,12 +8,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\MfsWebhookRequest;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\PaymentGatewayConfig;
 use App\Models\Subscriber;
 use App\Services\Audit\BillingAuditService;
 use App\Services\Ledger\DoubleEntryLedgerService;
 use App\Services\Metrics\PrometheusMetricsService;
 use App\Services\Payments\WebhookIdempotencyService;
-use App\Services\Radius\RadiusCoaService;
+use App\Services\Radius\ActiveSessionNasResolver;
+use App\Services\Radius\RadiusCoaDispatcher;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\PreAuthTenantResolver;
@@ -38,7 +40,7 @@ final class MfsWebhookController extends Controller
 {
     public function __construct(
         private readonly RadiusSyncService $radiusSync,
-        private readonly RadiusCoaService $radiusCoa,
+        private readonly RadiusCoaDispatcher $coaDispatcher,
         private readonly DoubleEntryLedgerService $ledgerService,
         private readonly BillingAuditService $auditService,
         private readonly PrometheusMetricsService $metricsService,
@@ -48,84 +50,105 @@ final class MfsWebhookController extends Controller
 
     public function handleBkash(Request $request): JsonResponse
     {
-        $secrets = $this->resolveWebhookSecrets('bkash');
-
-        return $this->processWebhook($request, 'bkash', $secrets);
+        return $this->processWebhook($request, 'bkash');
     }
 
     public function handleNagad(Request $request): JsonResponse
     {
-        $secrets = $this->resolveWebhookSecrets('nagad');
-
-        return $this->processWebhook($request, 'nagad', $secrets);
+        return $this->processWebhook($request, 'nagad');
     }
 
     /**
-     * Resolve all valid webhook secrets for a gateway (supports dual-key rotation).
-     * Returns array of secrets to try in order (current first, then previous).
-     * During key rotation, both old and new keys are valid for 24-48 hour overlap.
+     * Resolve tenant-scoped webhook secret(s) from PaymentGatewayConfig.
+     *
+     * Fails closed (returns an empty array) whenever no tenant can be resolved
+     * or no active PaymentGatewayConfig exists for ($tenantId, $gateway).
+     * Global config/secret-file fallbacks are intentionally disallowed.
+     *
+     * @return list<string>
      */
-    private function resolveWebhookSecrets(string $gateway): array
+    private function resolveTenantWebhookSecrets(?int $tenantId, string $gateway): array
     {
-        $configKey = "services.{$gateway}.webhook_secrets";
-        $secrets = config($configKey);
+        if ($tenantId === null || $tenantId <= 0) {
+            Log::warning('MFS webhook rejected: unable to resolve tenant for gateway config', [
+                'gateway' => $gateway,
+            ]);
 
-        if (is_array($secrets) && count($secrets) > 0) {
-            // Filter out empty values
-            return array_values(array_filter($secrets, fn ($s) => ! empty($s)));
+            return [];
         }
 
-        // Fallback to legacy single secret resolution
-        $legacySecret = $this->resolveLegacyWebhookSecret($gateway);
-        if ($legacySecret !== '') {
-            return [$legacySecret];
+        /** @var PaymentGatewayConfig|null $config */
+        $config = DB::transaction(function () use ($tenantId, $gateway): ?PaymentGatewayConfig {
+            PostgresTenantGuc::set($tenantId);
+
+            return PaymentGatewayConfig::withoutGlobalScopes()
+                ->where('tenant_id', $tenantId)
+                ->where('provider', $gateway)
+                ->where('is_active', true)
+                ->first();
+        });
+
+        if ($config === null) {
+            Log::warning('MFS webhook rejected: active tenant PaymentGatewayConfig not found', [
+                'tenant_id' => $tenantId,
+                'gateway' => $gateway,
+            ]);
+
+            return [];
         }
 
-        if (app()->environment('production')) {
-            Log::critical("MFS webhook secret is missing in production environment for gateway: {$gateway}");
-            abort(500, 'Webhook gateway secret not configured');
+        $tenantSecrets = [];
+
+        $primary = trim((string) ($config->webhook_secret_encrypted ?? ''));
+        if ($primary !== '') {
+            $tenantSecrets[] = $primary;
         }
 
-        return ["sandbox_{$gateway}_secret_2026"];
+        $creds = is_array($config->credentials) ? $config->credentials : [];
+        $credSecret = isset($creds['webhook_secret']) && is_string($creds['webhook_secret'])
+            ? trim($creds['webhook_secret'])
+            : '';
+        if ($credSecret !== '' && ! in_array($credSecret, $tenantSecrets, true)) {
+            $tenantSecrets[] = $credSecret;
+        }
+
+        $previous = isset($creds['previous_webhook_secret']) && is_string($creds['previous_webhook_secret'])
+            ? trim($creds['previous_webhook_secret'])
+            : '';
+        if ($previous !== '' && ! in_array($previous, $tenantSecrets, true)) {
+            $tenantSecrets[] = $previous;
+        }
+
+        return $tenantSecrets;
     }
 
-    /**
-     * Legacy single secret resolution for backward compatibility.
-     */
-    private function resolveLegacyWebhookSecret(string $gateway): string
-    {
-        $secretFile = "/run/secrets/{$gateway}_secret";
-        if (file_exists($secretFile) && is_readable($secretFile)) {
-            $secretVal = trim((string) file_get_contents($secretFile));
-            if ($secretVal !== '') {
-                return $secretVal;
-            }
-        }
-
-        $val = match ($gateway) {
-            'bkash' => config('services.bkash.webhook_secret')
-                ?: config('services.bkash.app_secret'),
-            'nagad' => config('services.nagad.webhook_secret')
-                ?: config('services.nagad.merchant_key'),
-            default => null,
-        };
-
-        return $val ?? '';
-    }
-
-    private function processWebhook(Request $request, string $gateway, array $secrets): JsonResponse
+    private function processWebhook(Request $request, string $gateway): JsonResponse
     {
         $startTime = microtime(true);
         $signature = (string) ($request->header('X-Webhook-Signature') ?: $request->header('X-MFS-Signature', ''));
         $rawContent = (string) $request->getContent();
 
+        // Pre-resolve tenant_id solely from explicit UUID fields so HMAC can be
+        // checked against tenant-scoped PaymentGatewayConfig credentials without
+        // leaking whether the invoice/subscriber binding exists on bad signatures.
+        $candidateInvoiceId = $request->input('invoice_id');
+        $candidateSubscriberId = $request->input('subscriber_id');
+        $preResolvedTenantId = (is_string($candidateInvoiceId) && is_string($candidateSubscriberId)
+            && Str::isUuid($candidateInvoiceId) && Str::isUuid($candidateSubscriberId))
+            ? $this->resolveTenantId($candidateInvoiceId, $candidateSubscriberId)
+            : null;
+
+        $secrets = $this->resolveTenantWebhookSecrets($preResolvedTenantId, $gateway);
+
         // Try each secret in order (current first, then previous for rotation overlap)
         $valid = false;
-        foreach ($secrets as $secret) {
-            $expected = hash_hmac('sha256', $rawContent, $secret);
-            if (hash_equals($expected, $signature)) {
-                $valid = true;
-                break;
+        if ($signature !== '') {
+            foreach ($secrets as $secret) {
+                $expected = hash_hmac('sha256', $rawContent, $secret);
+                if (hash_equals($expected, $signature)) {
+                    $valid = true;
+                    break;
+                }
             }
         }
 
@@ -150,11 +173,12 @@ final class MfsWebhookController extends Controller
         $formRequest->validateResolved();
 
         $data = $formRequest->validated();
+        $exactAmountBdt = WebhookIdempotencyService::normalizeDecimalAmount($data['amount_bdt']);
 
         // P0-1: Resolve tenant_id from invoice/subscriber BEFORE acquiring any
         // idempotency record or lock. This validates the invoice→subscriber
         // binding and establishes tenant context.
-        $tenantId = $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
+        $tenantId = $preResolvedTenantId ?? $this->resolveTenantId($data['invoice_id'], $data['subscriber_id']);
         if ($tenantId === null || $tenantId <= 0) {
             $this->metricsService->incrementCounter('bss_payments_processed_total', ['gateway' => $gateway, 'status' => 'rejected']);
             Log::warning('MFS Webhook rejected: unable to resolve tenant from invoice/subscriber', [
@@ -181,7 +205,7 @@ final class MfsWebhookController extends Controller
                 $data['trx_id'],
                 $data['subscriber_id'],
                 $data['invoice_id'],
-                (float) $data['amount_bdt']
+                $exactAmountBdt
             );
 
             if ($claim !== WebhookIdempotencyService::CLAIM_CLAIMED) {
@@ -219,14 +243,19 @@ final class MfsWebhookController extends Controller
 
         try {
             try {
-                $subscriber = DB::transaction(function () use ($data, $gateway, $request, $tenantId) {
+                $subscriber = DB::transaction(function () use ($data, $exactAmountBdt, $gateway, $request, $tenantId) {
                     PostgresTenantGuc::set($tenantId);
 
-                    // 1. Fetch & Settle Invoice (tenant-scoped via global scope)
-                    $invoice = Invoice::where('invoice_id', $data['invoice_id'])->first();
+                    // 1. Fetch & Lock Invoice (tenant-scoped via explicit filters + global scope)
+                    $invoice = Invoice::where('invoice_id', $data['invoice_id'])
+                        ->where('subscriber_id', $data['subscriber_id'])
+                        ->where('tenant_id', $tenantId)
+                        ->lockForUpdate()
+                        ->first();
                     if ($invoice) {
                         // Ensure double-entry invoice issuance is recorded if not already posted
                         $hasArEntry = DB::table('ledger_entries')
+                            ->where('tenant_id', $tenantId)
                             ->where('invoice_id', $invoice->invoice_id)
                             ->where('debit_bdt', '>', 0)
                             ->exists();
@@ -261,13 +290,13 @@ final class MfsWebhookController extends Controller
                         }
                     }
 
-                    // 2. Create Payment Record (tenant_id from resolved context)
+                    // 2. Create Payment Record (tenant_id from resolved context, exact decimal string)
                     $payment = Payment::create([
                         'payment_id' => (string) Str::uuid(),
                         'invoice_id' => $data['invoice_id'],
                         'subscriber_id' => $data['subscriber_id'],
                         'tenant_id' => $tenantId,
-                        'amount_bdt' => $data['amount_bdt'],
+                        'amount_bdt' => $exactAmountBdt,
                         'gateway' => $gateway,
                         'trx_id' => $data['trx_id'],
                         'status' => 'completed',
@@ -306,9 +335,10 @@ final class MfsWebhookController extends Controller
                         ipAddress: $request->ip()
                     );
 
-                    // 5. Extend Subscriber Expiration & Activate Line (tenant-scoped)
+                    // 5. Lock & Extend Subscriber Expiration & Activate Line (tenant-scoped)
                     $existingSub = Subscriber::where('subscriber_id', $data['subscriber_id'])
                         ->where('tenant_id', $tenantId)
+                        ->lockForUpdate()
                         ->first();
 
                     $expiresAt = $existingSub ? ($existingSub->expires_at ?? null) : null;
@@ -402,47 +432,35 @@ final class MfsWebhookController extends Controller
                         'tenant_id' => $tenantId,
                     ]);
 
-                    // Dispatch RFC 5176 UDP 3799 CoA/PoD Disconnect to NAS (tenant-scoped Citus SET LOCAL)
-                    $nas = DB::transaction(function () use ($tenantId): ?object {
-                        PostgresTenantGuc::set($tenantId);
-
-                        return DB::table('nas')->where('tenant_id', $tenantId)->first();
-                    });
-                    $nasIp = $nas ? ($nas->nasname ?? '127.0.0.1') : '127.0.0.1';
-
-                    $radiusSecret = null;
-                    if (file_exists('/run/secrets/radius_secret')) {
-                        $radiusSecret = trim((string) file_get_contents('/run/secrets/radius_secret'));
-                    }
-                    if (empty($radiusSecret)) {
-                        $radiusSecret = $nas
-                            ? ($nas->secret ?? (string) config('services.radius.secret', '${RADIUS_SECRET}'))
-                            : (string) config('services.radius.secret', '${RADIUS_SECRET}');
-                    }
-
-                    $coaPort = $nas ? ((int) ($nas->coa_port ?? 3799)) : 3799;
-
+                    $reconciliation = [
+                        'tenant_id' => $tenantId,
+                        'subscriber_id' => $subscriber->subscriber_id,
+                        'invoice_id' => $data['invoice_id'],
+                        'reconciliation_required' => true,
+                    ];
                     try {
-                        $this->radiusCoa->disconnectSession(
-                            $subscriber->username,
-                            $nasIp,
-                            $radiusSecret,
-                            null,
-                            $coaPort
-                        );
-
-                        $this->auditService->logEvent(
-                            eventType: 'coa_pod_dispatched',
-                            entityType: 'coa_session',
-                            entityId: $subscriber->username,
-                            actorType: 'system',
-                            actorId: 'RadiusCoaService',
-                            prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
-                            newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
-                            ipAddress: $nasIp
-                        );
+                        $target = app(ActiveSessionNasResolver::class)->resolve($subscriber);
+                        if ($target === null) {
+                            Log::warning('unresolved_session', $reconciliation);
+                        } elseif ($this->coaDispatcher->dispatchExpiryDisconnect(
+                            subscriber: $subscriber,
+                            version: "mfs:{$gateway}:{$data['trx_id']}",
+                            reason: 'mfs_payment_settlement',
+                            target: $target,
+                        )) {
+                            $this->auditService->logEvent(
+                                eventType: 'coa_pod_dispatched',
+                                entityType: 'coa_session',
+                                entityId: $subscriber->username,
+                                actorType: 'system',
+                                actorId: 'RadiusCoaDispatcher',
+                                prevState: ['rate_limit' => '128k/128k', 'pool' => 'walled_garden_pool'],
+                                newState: ['rate_limit' => $rateLimit, 'pool' => 'pppoe_active_pool'],
+                                ipAddress: $target->nasIp,
+                            );
+                        }
                     } catch (\Throwable $e) {
-                        Log::info('CoA dispatch recorded: '.$e->getMessage());
+                        Log::warning('coa_reconciliation_required', $reconciliation + ['exception_type' => $e::class]);
                     }
                 }
             }

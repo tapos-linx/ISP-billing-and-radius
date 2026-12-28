@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Security;
 
 use App\Models\Invoice;
+use App\Models\LedgerAccount;
+use App\Models\PaymentGatewayConfig;
 use App\Models\Subscriber;
 use App\Models\Tariff;
 use App\Services\Billing\DunningPipelineService;
@@ -370,11 +372,22 @@ class Wave1BDistributedRlsPrepTest extends TestCase
     #[Test]
     public function mfs_webhook_skips_radius_sync_without_fallback_when_ssha_password_missing(): void
     {
-        [, $subscriber, $invoice] = $this->seedSubscriberAndInvoice('mfs');
+        [$tenantId, $subscriber, $invoice] = $this->seedSubscriberAndInvoice('mfs');
         $trxId = 'MFS_NOPW_'.Str::random(10);
         $nonce = 'nonce_'.bin2hex(random_bytes(8));
         $secret = 'w1b_mfs_secret_'.bin2hex(random_bytes(6));
-        config(['services.bkash.webhook_secrets' => [$secret]]);
+        DB::transaction(function () use ($tenantId, $secret): void {
+            PostgresTenantGuc::set($tenantId);
+            PaymentGatewayConfig::withoutGlobalScopes()->updateOrCreate(
+                ['tenant_id' => $tenantId, 'provider' => 'bkash'],
+                [
+                    'is_active' => true,
+                    'is_sandbox' => true,
+                    'credentials' => ['store_id' => "w1b_bkash_{$tenantId}"],
+                    'webhook_secret_encrypted' => $secret,
+                ],
+            );
+        });
 
         $payload = [
             'trx_id' => $trxId,
@@ -415,6 +428,19 @@ class Wave1BDistributedRlsPrepTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        PostgresTenantGuc::set($tenantId);
+        foreach ([
+            ['code' => LedgerAccount::CODE_CASH_MFS_CLEARING, 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit'],
+            ['code' => LedgerAccount::CODE_ACCOUNTS_RECEIVABLE, 'name' => 'Accounts Receivable', 'type' => 'asset', 'normal_balance' => 'debit'],
+            ['code' => LedgerAccount::CODE_NBR_VAT_OUTPUT_TAX, 'name' => 'NBR VAT Output Tax Payable (5%)', 'type' => 'liability', 'normal_balance' => 'credit'],
+            ['code' => LedgerAccount::CODE_BROADBAND_REVENUE, 'name' => 'Broadband Internet Service Revenue', 'type' => 'revenue', 'normal_balance' => 'credit'],
+        ] as $account) {
+            LedgerAccount::updateOrInsert(
+                ['tenant_id' => $tenantId, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => $tenantId, 'is_active' => true])
+            );
+        }
 
         $subscriber = Subscriber::withoutGlobalScopes()->create([
             'subscriber_id' => $subId,

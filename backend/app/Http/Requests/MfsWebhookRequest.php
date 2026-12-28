@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Services\Tenant\PreAuthTenantResolver;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Validator;
 
 class MfsWebhookRequest extends FormRequest
@@ -36,10 +36,10 @@ class MfsWebhookRequest extends FormRequest
             $subscriberId = $this->input('subscriber_id');
 
             if ($invoiceId && $subscriberId) {
-                $exists = DB::table('invoices')
-                    ->where('invoice_id', $invoiceId)
-                    ->where('subscriber_id', $subscriberId)
-                    ->exists();
+                $exists = PreAuthTenantResolver::resolveByInvoiceAndSubscriber(
+                    (string) $invoiceId,
+                    (string) $subscriberId
+                ) !== null;
 
                 if (! $exists) {
                     $validator->errors()->add(

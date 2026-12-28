@@ -162,6 +162,7 @@ class ApiTokenHashingTest extends TestCase
             'subscriber store should succeed; got '.$response->status().': '.$response->getContent()
         );
 
+        app(TenantContext::class)->setSuperAdmin(true);
         $subscriber = Subscriber::where('username', $username)->first();
         $this->assertNotNull($subscriber);
 

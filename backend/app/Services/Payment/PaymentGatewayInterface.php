@@ -32,7 +32,7 @@ interface PaymentGatewayInterface
      *   verified: bool,
      *   gateway: string,
      *   trx_id: string,
-     *   amount_bdt: float,
+     *   amount_bdt: string,
      *   status: string,
      *   raw_response: mixed
      * }
@@ -47,7 +47,7 @@ interface PaymentGatewayInterface
      * @return array{
      *   status: string,
      *   trx_id: ?string,
-     *   amount_bdt: ?float,
+     *   amount_bdt: ?string,
      *   invoice_id: ?string,
      *   message: string
      * }

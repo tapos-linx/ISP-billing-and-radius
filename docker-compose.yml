@@ -40,8 +40,6 @@
 # - Monitoring configs: infra/monitoring/
 # - Environment templates: .env.example
 
-version: '3.8'
-
 # -----------------------------------------------------------------------------
 # Secrets - Defined at root level for cross-profile access
 # -----------------------------------------------------------------------------

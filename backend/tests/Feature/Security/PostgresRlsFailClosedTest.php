@@ -61,6 +61,7 @@ class PostgresRlsFailClosedTest extends TestCase
             } catch (\Throwable $e) {
                 // Role may already exist.
             }
+            DB::statement('GRANT '.self::ROLE.' TO current_user');
             try {
                 DB::statement('GRANT SELECT, INSERT, UPDATE, DELETE ON '.self::TABLE.' TO '.self::ROLE);
                 DB::statement('GRANT USAGE, SELECT ON SEQUENCE '.self::TABLE.'_id_seq TO '.self::ROLE);

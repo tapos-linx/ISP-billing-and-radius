@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\AamarPayWebhookController;
 use App\Http\Controllers\Api\V1\AgentCommissionController;
 use App\Http\Controllers\Api\V1\AgentController;
 use App\Http\Controllers\Api\V1\AiCopilotController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
 use App\Http\Controllers\Api\V1\BrandingController;
 use App\Http\Controllers\Api\V1\CardPaymentController;
+use App\Http\Controllers\Api\V1\CashCollectionReceiptController;
 use App\Http\Controllers\Api\V1\CommercialAndResellerController;
 use App\Http\Controllers\Api\V1\CreditRiskController;
 use App\Http\Controllers\Api\V1\DesignationController;
@@ -37,8 +39,11 @@ use App\Http\Controllers\Api\V1\IpPoolController;
 use App\Http\Controllers\Api\V1\LeaveController;
 use App\Http\Controllers\Api\V1\MetricsController;
 use App\Http\Controllers\Api\V1\MfsWebhookController;
+use App\Http\Controllers\Api\V1\MikrotikImportPreviewController;
+use App\Http\Controllers\Api\V1\MikrotikRadiusDiffController;
 use App\Http\Controllers\Api\V1\MobileSelfCareController;
 use App\Http\Controllers\Api\V1\NetworkAndFieldIntelligenceController;
+use App\Http\Controllers\Api\V1\NetworkMapController;
 use App\Http\Controllers\Api\V1\NetworkOperationsController;
 use App\Http\Controllers\Api\V1\NetworkSyncController;
 use App\Http\Controllers\Api\V1\NotificationController;
@@ -186,8 +191,10 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     });
     // Public webhooks (payment gateways call these directly — no auth.token)
     Route::post('/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
+    Route::post('/aamarpay/ipn', [AamarPayWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
     Route::post('/stripe/webhook', [CardPaymentController::class, 'handleStripeWebhook'])->middleware('throttle:public-webhook');
     Route::post('/webhooks/sslcommerz/ipn', [SslCommerzWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
+    Route::post('/webhooks/aamarpay/ipn', [AamarPayWebhookController::class, 'ipn'])->middleware([VerifyMfsReplayProtection::class, 'throttle:public-webhook']);
 
     // P0-3: IPAM Endpoints — Tenant-isolated IP address management
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network/ipam')->group(function (): void {
@@ -202,6 +209,14 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
     // P0-9 to P0-12: Network Operations, MikroTik, OLT, Polling & IPAM — Authenticated + RBAC
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('network')->group(function (): void {
         Route::get('/mikrotik/sessions', [NetworkOperationsController::class, 'getMikrotikSessions'])->middleware('permission:radius.view_sessions');
+        Route::get('/mikrotik/{nasId}/import-preview', [MikrotikImportPreviewController::class, 'show'])
+            ->whereNumber('nasId')
+            ->middleware('permission:nas.view');
+        Route::get('/mikrotik/{nasId}/radius-diff', [MikrotikRadiusDiffController::class, 'show'])
+            ->whereNumber('nasId')
+            ->middleware('permission:nas.view');
+        Route::get('/map', [NetworkMapController::class, 'map'])->middleware('permission:nas.view');
+        Route::get('/outage-impact', [NetworkMapController::class, 'outageImpact'])->middleware('permission:nas.view');
         Route::post('/mikrotik/backup', [NetworkOperationsController::class, 'triggerMikrotikBackup'])->middleware('permission:radius.coa');
         Route::get('/olts/{id}/autofind', [NetworkOperationsController::class, 'discoverOlts'])->middleware('role:NocEngineer');
         Route::post('/olts/{id}/provision', [NetworkOperationsController::class, 'provisionOnu'])->middleware('permission:config.push');
@@ -339,6 +354,11 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/shifts/open', [FinOpsAndBiController::class, 'openCashShift'])->middleware('permission:invoices.create');
         Route::post('/shifts/{id}/collect', [FinOpsAndBiController::class, 'collectCashPayment'])->middleware('permission:invoices.create');
         Route::post('/shifts/{id}/close', [FinOpsAndBiController::class, 'closeCashShift'])->middleware('permission:invoices.create');
+    });
+
+    // Phase 2 Task 3: Read-only thermal receipt API payload for field/POS cash collections
+    Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cash-collections')->group(function (): void {
+        Route::get('/{collectionId}/receipt', [CashCollectionReceiptController::class, 'show'])->middleware('permission:cash_collections.view');
     });
 
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('notifications')->group(function (): void {

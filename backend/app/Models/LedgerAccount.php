@@ -74,9 +74,13 @@ class LedgerAccount extends Model
 
     public const CODE_NBR_VAT_OUTPUT_TAX = '2200';
 
+    public const CODE_PAYROLL_PAYABLE = '2100';
+
     public const CODE_BROADBAND_REVENUE = '4000';
 
     public const CODE_GATEWAY_EXPENSE = '5100';
+
+    public const CODE_PAYROLL_EXPENSE = '5200';
 
     public const CODE_SALES_RETURNS = '4100';
 

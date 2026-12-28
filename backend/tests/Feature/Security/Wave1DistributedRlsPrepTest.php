@@ -258,9 +258,11 @@ class Wave1DistributedRlsPrepTest extends TestCase
         );
 
         $this->assertGreaterThanOrEqual(1, $result['failed']);
+        $this->assertNull(app(TenantContext::class)->getTenantId());
+        PostgresTenantGuc::set((int) $tenantId);
         $this->assertSame(0, DB::table('radcheck')->where('username', $username)->count());
         $this->assertSame(0, Payment::withoutGlobalScopes()->where('invoice_id', $invId)->count());
         $this->assertSame('unpaid', Invoice::withoutGlobalScopes()->where('invoice_id', $invId)->value('status'));
-        $this->assertNull(app(TenantContext::class)->getTenantId());
+        PostgresTenantGuc::clear();
     }
 }

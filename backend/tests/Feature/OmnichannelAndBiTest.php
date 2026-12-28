@@ -11,6 +11,7 @@ use App\Models\Tariff;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Http;
@@ -90,6 +91,7 @@ class OmnichannelAndBiTest extends TestCase
         $this->assertEquals(1, $reconResp->json('data.reconciled'));
 
         // 4. Verify invoice is paid and subscriber is unblocked
+        app(TenantContext::class)->setTenantId(1);
         $invoice->refresh();
         $this->assertEquals('paid', $invoice->status);
         $this->assertNotNull($invoice->paid_at);
@@ -98,7 +100,6 @@ class OmnichannelAndBiTest extends TestCase
         $this->assertEquals('active', $sub->status);
 
         // 5. Verify double-entry ledger entry was posted
-        PostgresTenantGuc::set(1);
         $ledgerCount = LedgerEntry::where('invoice_id', $invoice->invoice_id)
             ->where('description', 'like', '%Bank Reconciliation%')
             ->count();
@@ -164,6 +165,7 @@ class OmnichannelAndBiTest extends TestCase
         $this->assertNotNull($collectResp->json('data.receipt_number'));
         $this->assertEquals(1000.00, $collectResp->json('data.amount_bdt'));
 
+        PostgresTenantGuc::set(1);
         $invoice->refresh();
         $this->assertEquals('paid', $invoice->status);
         $sub->refresh();

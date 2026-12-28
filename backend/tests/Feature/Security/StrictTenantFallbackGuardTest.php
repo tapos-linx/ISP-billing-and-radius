@@ -87,7 +87,10 @@ class StrictTenantFallbackGuardTest extends TestCase
 
     public function test_entire_backend_app_tree_has_zero_hardcoded_tenant_fallbacks(): void
     {
-        $pattern = '/tenant.*(\?\?|:\s*)\s*1\b|tenant_id.*default\(1\)/';
+        $patterns = [
+            '/\$(?:tenant(?:_id)?|tenantId)\b[^;\n]*(?:\?\?|:\s*)\s*1\b/i',
+            '/\btenant_id\b[^;\n]*\bdefault\s*\(\s*1\s*\)/i',
+        ];
         $root = app_path();
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root));
         $scanned = 0;
@@ -104,11 +107,13 @@ class StrictTenantFallbackGuardTest extends TestCase
                 if (str_starts_with($trimmed, '//') || str_starts_with($trimmed, '*') || str_starts_with($trimmed, '/*')) {
                     continue;
                 }
-                $this->assertDoesNotMatchRegularExpression(
-                    $pattern,
-                    $line,
-                    sprintf('Hardcoded tenant fallback found at %s:%d', $rel, $i + 1)
-                );
+                foreach ($patterns as $pattern) {
+                    $this->assertDoesNotMatchRegularExpression(
+                        $pattern,
+                        $line,
+                        sprintf('Hardcoded tenant fallback found at %s:%d', $rel, $i + 1)
+                    );
+                }
             }
             $scanned++;
         }

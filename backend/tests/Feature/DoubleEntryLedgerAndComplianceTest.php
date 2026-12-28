@@ -36,7 +36,7 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
         $this->complianceService = app(ComplianceReportingService::class);
     }
 
-    private function seedCoa(): void
+    private function seedCoaForTenant(int $tenantId): void
     {
         $accounts = [
             ['code' => '1010', 'name' => 'Cash & MFS Clearing', 'type' => 'asset', 'normal_balance' => 'debit', 'is_active' => true],
@@ -46,19 +46,33 @@ class DoubleEntryLedgerAndComplianceTest extends TestCase
             ['code' => '5100', 'name' => 'Payment Gateway Processing Expense', 'type' => 'expense', 'normal_balance' => 'debit', 'is_active' => true],
         ];
 
+        PostgresTenantGuc::set($tenantId);
         foreach ($accounts as $account) {
-            LedgerAccount::updateOrInsert(['code' => $account['code']], $account);
+            LedgerAccount::updateOrInsert(
+                ['tenant_id' => $tenantId, 'code' => $account['code']],
+                array_merge($account, ['tenant_id' => $tenantId])
+            );
         }
+    }
+
+    private function seedCoa(): void
+    {
+        $this->seedCoaForTenant(1);
+        $this->seedCoaForTenant(2);
     }
 
     private function createTenant(string $slugPrefix, string $name): Tenant
     {
-        return Tenant::withoutGlobalScopes()->create([
+        $tenant = Tenant::withoutGlobalScopes()->create([
             'slug' => $slugPrefix.'-'.Str::lower(Str::random(6)),
             'name' => $name,
             'type' => 'enterprise',
             'status' => 'active',
         ]);
+
+        $this->seedCoaForTenant((int) $tenant->id);
+
+        return $tenant;
     }
 
     private function createInvoice(string $invId, string $subId, int $tenantId, float $amount): Invoice

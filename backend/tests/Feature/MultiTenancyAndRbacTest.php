@@ -10,6 +10,7 @@ use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Rbac\RbacService;
+use App\Services\Tenant\PostgresTenantGuc;
 use App\Services\Tenant\TenantContext;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -111,6 +112,7 @@ class MultiTenancyAndRbacTest extends TestCase
     public function test_cross_tenant_subscriber_direct_access_is_blocked(): void
     {
         // Dhanmondi subscriber belongs to tenant 3
+        PostgresTenantGuc::set(3);
         $dhanmondiSub = Subscriber::withoutGlobalScopes()
             ->where('tenant_id', 3)
             ->firstOrFail();
@@ -128,6 +130,7 @@ class MultiTenancyAndRbacTest extends TestCase
     public function test_cross_tenant_invoice_direct_access_is_blocked(): void
     {
         // Invoice belongs to tenant 3
+        PostgresTenantGuc::set(3);
         $dhanmondiInv = Invoice::withoutGlobalScopes()
             ->where('tenant_id', 3)
             ->firstOrFail();
@@ -158,6 +161,7 @@ class MultiTenancyAndRbacTest extends TestCase
         $this->assertNotEmpty($subId);
 
         // Verify in DB that it is strictly pinned to tenant_id = 2
+        PostgresTenantGuc::set(2);
         $created = Subscriber::withoutGlobalScopes()->where('subscriber_id', $subId)->first();
         $this->assertNotNull($created);
         $this->assertEquals(2, $created->tenant_id);

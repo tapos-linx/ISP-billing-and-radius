@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
+use App\Jobs\SendCashCollectionSmsJob;
 use App\Models\CashCollection;
 use App\Models\CashShift;
 use App\Models\Invoice;
@@ -63,7 +64,9 @@ class CashdeskService
      */
     public function collectCashPayment(string $shiftId, string $subscriberId, string $invoiceId, float $amountBdt): CashCollection
     {
-        return DB::transaction(function () use ($shiftId, $subscriberId, $invoiceId, $amountBdt): CashCollection {
+        $subscriberPhone = null;
+
+        $collection = DB::transaction(function () use ($shiftId, $subscriberId, $invoiceId, $amountBdt, &$subscriberPhone): CashCollection {
             /** @var CashShift $shift */
             $shift = CashShift::withoutGlobalScopes()->lockForUpdate()->findOrFail($shiftId);
 
@@ -131,26 +134,57 @@ class CashdeskService
                 invoiceId: $invoiceId
             );
 
-            // Unblock subscriber if suspended
             /** @var Subscriber|null $subscriber */
-            $subscriber = Subscriber::withoutGlobalScopes()->find($subscriberId);
-            if ($subscriber !== null && $subscriber->status === 'suspended') {
-                $subscriber->status = 'active';
-                $subscriber->save();
+            $subscriber = Subscriber::withoutGlobalScopes()
+                ->where('tenant_id', $shift->tenant_id)
+                ->find($subscriberId);
+            if ($subscriber !== null) {
+                $phone = trim((string) ($subscriber->phone_number ?? ''));
+                if ($phone !== '') {
+                    $subscriberPhone = $phone;
+                }
 
-                if ($this->radiusService !== null) {
-                    $this->radiusService->syncSubscriber([
-                        'subscriber_id' => (string) $subscriber->subscriber_id,
-                        'username' => (string) $subscriber->username,
-                        'password' => (string) $subscriber->password,
-                        'rate_limit' => '10M/10M',
-                        'status' => 'active',
-                    ]);
+                if ($subscriber->status === 'suspended') {
+                    $subscriber->status = 'active';
+                    $subscriber->save();
+
+                    if ($this->radiusService !== null) {
+                        $this->radiusService->syncSubscriber([
+                            'subscriber_id' => (string) $subscriber->subscriber_id,
+                            'username' => (string) $subscriber->username,
+                            'password' => (string) $subscriber->password,
+                            'rate_limit' => '10M/10M',
+                            'status' => 'active',
+                        ]);
+                    }
                 }
             }
 
             return $collection;
         });
+
+        // Dispatch SMS confirmation asynchronously AFTER the DB transaction commits.
+        if ($subscriberPhone !== null) {
+            $rawAmount = (string) $collection->getRawOriginal('amount_bdt');
+            $exactAmount = preg_match('/^\d+(?:\.\d{1,2})?$/', trim($rawAmount)) === 1
+                ? (function (string $raw): string {
+                    [$whole, $frac] = array_pad(explode('.', trim($raw), 2), 2, '');
+
+                    return $whole.'.'.str_pad($frac, 2, '0');
+                })($rawAmount)
+                : number_format((float) $amountBdt, 2, '.', '');
+
+            SendCashCollectionSmsJob::dispatch(
+                tenantId: (int) $collection->tenant_id,
+                collectionId: (string) $collection->collection_id,
+                receiptNumber: (string) $collection->receipt_number,
+                amountBdt: $exactAmount,
+                recipientMobile: $subscriberPhone,
+                subscriberId: (string) $collection->subscriber_id,
+            )->afterCommit();
+        }
+
+        return $collection;
     }
 
     /**

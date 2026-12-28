@@ -80,11 +80,10 @@ class AuthenticateApiToken
     private function resolveToken(Request $request): ?string
     {
         $authHeader = $request->header('Authorization');
-        if ($authHeader && str_starts_with($authHeader, 'Bearer ')) {
+        if (is_string($authHeader) && str_starts_with($authHeader, 'Bearer ')) {
             return trim(substr($authHeader, 7));
         }
 
-        return $request->header('X-Api-Token')
-            ?: $request->query('api_token');
+        return null;
     }
 }

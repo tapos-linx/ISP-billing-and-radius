@@ -101,6 +101,7 @@ class WorkOrderResourceTest extends TestCase
         $this->assertSame('available', $tech->status);
 
         // Assign -> technician becomes on_job
+        app(TenantContext::class)->setTenantId((int) $tenant->id);
         $assigned = $service->assignWorkOrder((string) $order->order_id, (string) $tech->technician_id);
         $this->assertNotNull($assigned);
         $this->assertSame('assigned', $assigned->status);
