@@ -43,12 +43,27 @@ if [ -f "/tmp/custom_raddb/queries.conf" ]; then
     cp /tmp/custom_raddb/queries.conf "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf"
     chmod 640 "${RADDB_DIR}/mods-config/sql/main/postgresql/queries.conf"
 fi
+if [ -f "/tmp/custom_raddb/sites-available/default" ]; then
+    mkdir -p "${RADDB_DIR}/sites-available" "${RADDB_DIR}/sites-enabled"
+    cp /tmp/custom_raddb/sites-available/default "${RADDB_DIR}/sites-available/default"
+    chmod 640 "${RADDB_DIR}/sites-available/default"
+fi
 [ -f "${RADDB_DIR}/sites-available/default" ] && ln -sf "${RADDB_DIR}/sites-available/default" "${RADDB_DIR}/sites-enabled/default"
+if [ -f "/tmp/custom_raddb/sites-available/coa" ]; then
+    mkdir -p "${RADDB_DIR}/sites-available" "${RADDB_DIR}/sites-enabled"
+    cp /tmp/custom_raddb/sites-available/coa "${RADDB_DIR}/sites-available/coa"
+    chmod 640 "${RADDB_DIR}/sites-available/coa"
+fi
 [ -f "${RADDB_DIR}/sites-available/coa" ] && ln -sf "${RADDB_DIR}/sites-available/coa" "${RADDB_DIR}/sites-enabled/coa"
 if [ -n "${RADIUS_STATUS_SECRET}" ] && [ -f "/tmp/custom_raddb/sites-available/status" ]; then
     sed "s|\${ENV:RADIUS_STATUS_SECRET}|${RADIUS_STATUS_SECRET}|g" /tmp/custom_raddb/sites-available/status > "${RADDB_DIR}/sites-available/status"
     chmod 640 "${RADDB_DIR}/sites-available/status"
     ln -sf "${RADDB_DIR}/sites-available/status" "${RADDB_DIR}/sites-enabled/status"
+fi
+if [ -f "/tmp/custom_raddb/mods-available/pap" ]; then
+    mkdir -p "${RADDB_DIR}/mods-available" "${RADDB_DIR}/mods-enabled"
+    cp /tmp/custom_raddb/mods-available/pap "${RADDB_DIR}/mods-available/pap"
+    chmod 640 "${RADDB_DIR}/mods-available/pap"
 fi
 [ -f "${RADDB_DIR}/mods-available/pap" ] && ln -sf "${RADDB_DIR}/mods-available/pap" "${RADDB_DIR}/mods-enabled/pap"
 

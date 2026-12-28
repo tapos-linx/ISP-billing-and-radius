@@ -24,7 +24,7 @@ server coa {
 
         # Verify the request comes from a known NAS client
         # client:shortname is set by the client matching in clients.conf
-        if (client:shortname) {
+        if ("%{client:shortname}" != "") {
             ok
         } else {
             reject
