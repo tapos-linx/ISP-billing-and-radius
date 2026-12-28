@@ -29,7 +29,7 @@ class MaintainRadacctPartitionsCommand extends Command
             RETURNS TABLE(partition_name TEXT, start_date TIMESTAMPTZ, end_date TIMESTAMPTZ, status TEXT)
             LANGUAGE plpgsql
             SECURITY DEFINER
-            SET search_path = public
+            SET search_path = public, pg_temp
             AS $$
             DECLARE
                 curr_date DATE := date_trunc('month', CURRENT_DATE)::DATE;
@@ -42,6 +42,10 @@ class MaintainRadacctPartitionsCommand extends Command
                 table_exists BOOLEAN;
                 r RECORD;
             BEGIN
+                IF retention_months < 12 THEN
+                    RAISE EXCEPTION 'BTRC retention guard: retention_months must be >= 12 (got %)', retention_months;
+                END IF;
+
                 FOR i IN 0..months_ahead LOOP
                     target_date := (curr_date + (i || ' month')::INTERVAL)::DATE;
                     p_name := 'radacct_y' || to_char(target_date, 'YYYY') || 'm' || to_char(target_date, 'MM');
@@ -88,7 +92,6 @@ class MaintainRadacctPartitionsCommand extends Command
 
                     IF part_date < drop_cutoff THEN
                         EXECUTE format('ALTER TABLE radacct DETACH PARTITION %I;', r.child_table);
-                        EXECUTE format('DROP TABLE IF EXISTS %I;', r.child_table);
                         partition_name := r.child_table;
                         start_date := part_date::TIMESTAMPTZ;
                         end_date := (part_date + INTERVAL '1 month')::TIMESTAMPTZ;
@@ -118,6 +121,12 @@ class MaintainRadacctPartitionsCommand extends Command
     {
         $monthsAhead = (int) $this->option('ahead');
         $retentionMonths = (int) $this->option('retention');
+
+        if ($retentionMonths < 12) {
+            $this->error("BTRC retention guard: --retention must be >= 12 (got {$retentionMonths}).");
+
+            return Command::FAILURE;
+        }
 
         $this->info("Executing radacct partition maintenance (ahead: {$monthsAhead}m, retention: {$retentionMonths}m)...");
 
