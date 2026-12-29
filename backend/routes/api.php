@@ -468,6 +468,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
             Route::post('/', [ImportController::class, 'store'])->middleware('permission:subscribers.create');
             Route::get('/', [ImportController::class, 'index'])->middleware('permission:subscribers.view');
             Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
+            Route::post('/{batchId}/apply', [ImportController::class, 'apply'])->middleware('permission:subscribers.create');
+            Route::post('/{batchId}/rollback', [ImportController::class, 'rollback'])->middleware('permission:subscribers.update');
         });
 
         Route::get('/subscribers', [SubscriberController::class, 'index'])->middleware('permission:subscribers.view');

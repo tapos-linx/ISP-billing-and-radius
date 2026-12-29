@@ -8,10 +8,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ImportSubscribersRequest;
 use App\Jobs\ImportSubscriberJob;
 use App\Models\ImportBatch;
+use App\Services\Subscriber\ImportApplyRollbackService;
 use App\Services\Subscriber\ImportService;
+use App\Services\Tenant\TenantContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
 
 /**
  * Phase 5: Bulk Subscriber Import/Export Controller
@@ -23,9 +28,14 @@ class ImportController extends Controller
 {
     protected ImportService $importService;
 
-    public function __construct(ImportService $importService)
-    {
+    protected ImportApplyRollbackService $applyRollbackService;
+
+    public function __construct(
+        ImportService $importService,
+        ImportApplyRollbackService $applyRollbackService
+    ) {
         $this->importService = $importService;
+        $this->applyRollbackService = $applyRollbackService;
     }
 
     /**
@@ -143,6 +153,69 @@ class ImportController extends Controller
             ],
             'error' => null,
         ], 200);
+    }
+
+    /**
+     * Atomically apply a previewed/validated import batch.
+     */
+    public function apply(Request $request, string $batchId): JsonResponse
+    {
+        $tenantId = $this->resolveTenantId();
+        if ($tenantId === null) {
+            return response()->json(['success' => false, 'data' => null, 'error' => 'Tenant context is required'], 403);
+        }
+
+        try {
+            $result = $this->applyRollbackService->apply($tenantId, $batchId);
+        } catch (ModelNotFoundException) {
+            return response()->json(['success' => false, 'data' => null, 'error' => 'Import batch not found'], 404);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'data' => null, 'error' => $e->getMessage()], 409);
+        }
+
+        return response()->json(['success' => true, 'data' => $result, 'error' => null], 200);
+    }
+
+    /**
+     * Idempotently roll back an applied import batch.
+     */
+    public function rollback(Request $request, string $batchId): JsonResponse
+    {
+        $tenantId = $this->resolveTenantId();
+        if ($tenantId === null) {
+            return response()->json(['success' => false, 'data' => null, 'error' => 'Tenant context is required'], 403);
+        }
+
+        $reason = $request->input('reason');
+
+        try {
+            $result = $this->applyRollbackService->rollback(
+                $tenantId,
+                $batchId,
+                is_string($reason) ? $reason : null
+            );
+        } catch (ModelNotFoundException) {
+            return response()->json(['success' => false, 'data' => null, 'error' => 'Import batch not found'], 404);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'data' => null, 'error' => $e->getMessage()], 409);
+        }
+
+        return response()->json(['success' => true, 'data' => $result, 'error' => null], 200);
+    }
+
+    private function resolveTenantId(): ?int
+    {
+        $ctxTenantId = app(TenantContext::class)->getTenantId();
+        if ($ctxTenantId !== null && $ctxTenantId > 0) {
+            return $ctxTenantId;
+        }
+
+        $user = Auth::user();
+        if ($user !== null && (int) $user->tenant_id > 0) {
+            return (int) $user->tenant_id;
+        }
+
+        return null;
     }
 
     /**
