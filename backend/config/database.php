@@ -174,6 +174,21 @@ return [
             'database' => env('REDIS_CACHE_DB', '1'),
         ],
 
+        // Dedicated ephemeral allkeys-lru Redis connection for radius:auth:* fast-path
+        // cache. Isolated from the noeviction default/queue Redis when REDIS_AAA_CACHE_HOST
+        // is configured; otherwise shares the default connection for local/test parity.
+        'aaa_cache' => [
+            'dedicated' => ltrim((string) env('REDIS_AAA_CACHE_HOST', '')) !== '',
+            'url' => env('REDIS_AAA_CACHE_URL'),
+            'host' => env('REDIS_AAA_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
+            'username' => env('REDIS_AAA_CACHE_USERNAME', env('REDIS_USERNAME')),
+            'password' => ltrim(env('REDIS_AAA_CACHE_PASSWORD', env('REDIS_PASSWORD') ?? '') ?? '') !== ''
+                ? (file_exists('/run/secrets/redis_password') ? trim((string) file_get_contents('/run/secrets/redis_password'), "\r\n") : env('REDIS_AAA_CACHE_PASSWORD', env('REDIS_PASSWORD')))
+                : null,
+            'port' => env('REDIS_AAA_CACHE_PORT', env('REDIS_PORT', '6379')),
+            'database' => env('REDIS_AAA_CACHE_DB', env('REDIS_DB', '0')),
+        ],
+
     ],
 
 ];

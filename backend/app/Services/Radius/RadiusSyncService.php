@@ -95,7 +95,7 @@ final class RadiusSyncService
 
         $vsaAttributes = $this->buildVendorReplyAttributes($vendorType, $subscriber['rate_limit'], $targetPool);
 
-        DB::transaction(function () use ($subscriber, $subId, $username, $tenantId, $vsaAttributes, $targetPool): void {
+        $staleUsernames = DB::transaction(function () use ($subscriber, $subId, $username, $tenantId, $vsaAttributes, $targetPool): array {
             PostgresTenantGuc::set($tenantId);
 
             // 1. Upsert hashed SSHA-Password in username-distributed radcheck
@@ -165,12 +165,25 @@ final class RadiusSyncService
                     'value' => $targetPool,
                 ]);
             }
+
             // 3b. Sync username-distributed aaa_user_directory (tenant-scoped, single-shard lookup)
-            $this->syncSubscriberDirectory($tenantId, $subId, $username, (string) ($subscriber['status'] ?? 'active'));
+            return $this->syncSubscriberDirectory($tenantId, $subId, $username, (string) ($subscriber['status'] ?? 'active'));
         });
 
-        // 4. Refresh Redis 7 Fast-Path cache outside DB lock
-        $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool, $vendorType, $tenantId);
+        // 4. Keep Redis Fast-Path cache consistent outside DB lock:
+        //    - Always evict stale usernames from renames.
+        //    - Evict current key before refreshing (fail-closed on password change/suspend).
+        //    - Only warm Redis for active subscribers; suspended/inactive fall back to SQL.
+        foreach ($staleUsernames as $oldUsername) {
+            $this->invalidateFastPathCache($tenantId, $oldUsername);
+        }
+
+        if ($isActive) {
+            $this->invalidateFastPathCache($tenantId, $username);
+            $this->refreshFastPathCache($username, $subscriber['password'], $subscriber['rate_limit'], $targetPool, $vendorType, $tenantId);
+        } else {
+            $this->invalidateFastPathCache($tenantId, $username);
+        }
     }
 
     /**
@@ -215,11 +228,40 @@ final class RadiusSyncService
 
             // Canonical tenant-prefixed cache key (fail closed if tenantId missing/invalid).
             $cacheKey = RadiusAuthCacheKey::make($tenantId, $username);
+            $encoded = json_encode($payload, JSON_THROW_ON_ERROR);
 
-            Redis::setex($cacheKey, self::CACHE_TTL_SECONDS, json_encode($payload, JSON_THROW_ON_ERROR));
+            if ((bool) config('database.redis.aaa_cache.dedicated', false)) {
+                Redis::connection('aaa_cache')->setex($cacheKey, self::CACHE_TTL_SECONDS, $encoded);
+            } else {
+                Redis::setex($cacheKey, self::CACHE_TTL_SECONDS, $encoded);
+            }
         } catch (Throwable $e) {
-            // Log warning; FreeRADIUS falls back to rlm_sql (<10ms) if Redis is warming
+            // Log warning; FreeRADIUS falls back to rlm_sql (two-step Task Count: 1) if Redis is unavailable
             logger()->warning('Redis Fast-Path cache refresh failed', [
+                'username' => $username,
+                'tenant_id' => $tenantId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Fail-closed eviction of a single tenant-scoped auth cache key.
+     * Throws if tenantId is invalid or username is empty; logs and suppresses
+     * Redis transport errors so DB state changes always succeed.
+     */
+    public function invalidateFastPathCache(int $tenantId, string $username): void
+    {
+        $cacheKey = RadiusAuthCacheKey::make($tenantId, $username);
+
+        try {
+            if ((bool) config('database.redis.aaa_cache.dedicated', false)) {
+                Redis::connection('aaa_cache')->del($cacheKey);
+            } else {
+                Redis::del($cacheKey);
+            }
+        } catch (Throwable $e) {
+            logger()->warning('Redis Fast-Path cache invalidation failed', [
                 'username' => $username,
                 'tenant_id' => $tenantId,
                 'error' => $e->getMessage(),
@@ -249,16 +291,29 @@ final class RadiusSyncService
      * entry and purge any stale username mapping for the same subscriber (handles
      * subscriber renames cleanly). Caller must already be inside a tenant-scoped
      * transaction with PostgresTenantGuc::set($tenantId).
+     *
+     * @return list<string> Stale usernames removed during rename so caller can evict them from Redis.
      */
-    private function syncSubscriberDirectory(int $tenantId, string $subscriberId, string $username, string $status): void
+    private function syncSubscriberDirectory(int $tenantId, string $subscriberId, string $username, string $status): array
     {
         $now = now();
 
-        DB::table('aaa_user_directory')
+        /** @var list<string> $staleUsernames */
+        $staleUsernames = DB::table('aaa_user_directory')
             ->where('tenant_id', $tenantId)
             ->where('subscriber_id', $subscriberId)
             ->where('username', '<>', $username)
-            ->delete();
+            ->pluck('username')
+            ->map(static fn (mixed $value): string => (string) $value)
+            ->all();
+
+        if ($staleUsernames !== []) {
+            DB::table('aaa_user_directory')
+                ->where('tenant_id', $tenantId)
+                ->where('subscriber_id', $subscriberId)
+                ->where('username', '<>', $username)
+                ->delete();
+        }
 
         $updated = DB::table('aaa_user_directory')
             ->where('tenant_id', $tenantId)
@@ -279,6 +334,8 @@ final class RadiusSyncService
                 'updated_at' => $now,
             ]);
         }
+
+        return $staleUsernames;
     }
 
     /**
@@ -290,25 +347,38 @@ final class RadiusSyncService
             throw new InvalidArgumentException('removeSubscriberDirectory requires a valid positive tenant_id.');
         }
 
-        DB::transaction(function () use ($tenantId, $subscriberId, $username): void {
+        $trimmedUsername = $username !== null && trim($username) !== '' ? trim($username) : null;
+
+        /** @var list<string> $deletedUsernames */
+        $deletedUsernames = DB::transaction(function () use ($tenantId, $subscriberId, $trimmedUsername): array {
             PostgresTenantGuc::set($tenantId);
 
             $query = DB::table('aaa_user_directory')
                 ->where('tenant_id', $tenantId)
                 ->where('subscriber_id', $subscriberId);
 
-            if ($username !== null && trim($username) !== '') {
-                $query->where('username', trim($username));
+            if ($trimmedUsername !== null) {
+                $query->where('username', $trimmedUsername);
             }
 
+            $usernames = (clone $query)
+                ->pluck('username')
+                ->map(static fn (mixed $value): string => (string) $value)
+                ->all();
+
             $query->delete();
+
+            return $usernames;
         });
 
-        if ($username !== null && trim($username) !== '') {
-            try {
-                Redis::del(RadiusAuthCacheKey::make($tenantId, trim($username)));
-            } catch (Throwable) {
-                // Best-effort cache eviction.
+        $toEvict = $deletedUsernames;
+        if ($trimmedUsername !== null && ! in_array($trimmedUsername, $toEvict, true)) {
+            $toEvict[] = $trimmedUsername;
+        }
+
+        foreach ($toEvict as $evictUsername) {
+            if (trim($evictUsername) !== '') {
+                $this->invalidateFastPathCache($tenantId, $evictUsername);
             }
         }
     }
