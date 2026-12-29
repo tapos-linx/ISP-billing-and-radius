@@ -34,8 +34,12 @@ class ImportBatch extends Model
         'duplicate_rows',
         'errors',
         'duplicate_preview',
+        'preview_payload',
         'started_at',
         'completed_at',
+        'applied_at',
+        'rolled_back_at',
+        'rollback_reason',
     ];
 
     protected $casts = [
@@ -47,8 +51,11 @@ class ImportBatch extends Model
         'duplicate_rows' => 'integer',
         'errors' => 'array',
         'duplicate_preview' => 'array',
+        'preview_payload' => 'array',
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
+        'applied_at' => 'datetime',
+        'rolled_back_at' => 'datetime',
     ];
 
     /**
@@ -86,6 +93,6 @@ class ImportBatch extends Model
      */
     public static function statuses(): array
     {
-        return ['pending', 'processing', 'completed', 'failed', 'partially_completed'];
+        return ['pending', 'previewed', 'validated', 'processing', 'applied', 'rolled_back', 'completed', 'failed', 'partially_completed'];
     }
 }
