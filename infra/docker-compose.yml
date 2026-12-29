@@ -302,7 +302,20 @@ services:
   citus_master:
     image: citusdata/citus:12.1.3-alpine
     container_name: citus_master
-    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=16", "-c", "max_replication_slots=16"]
+    # Optional WAL archiving for pgBackRest DR (use infra/ha/Dockerfile.citus-pgbackrest
+    # and set PG_ARCHIVE_MODE=on + PG_ARCHIVE_COMMAND="pgbackrest --stanza=isp_bss_oss archive-push %p").
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_wal_senders=16"
+      - "-c"
+      - "max_replication_slots=16"
+      - "-c"
+      - "archive_mode=${PG_ARCHIVE_MODE:-off}"
+      - "-c"
+      - "archive_command=${PG_ARCHIVE_COMMAND:-/bin/true}"
     environment:
       POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
       POSTGRES_USER: ${DB_USERNAME:-isp_admin}
@@ -332,7 +345,20 @@ services:
   citus_worker_1:
     image: citusdata/citus:12.1.3-alpine
     container_name: citus_worker_1
-    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=16", "-c", "max_replication_slots=16"]
+    # Optional WAL archiving for pgBackRest DR (use infra/ha/Dockerfile.citus-pgbackrest
+    # and set PG_ARCHIVE_MODE=on + PG_ARCHIVE_COMMAND="pgbackrest --stanza=isp_bss_oss archive-push %p").
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_wal_senders=16"
+      - "-c"
+      - "max_replication_slots=16"
+      - "-c"
+      - "archive_mode=${PG_ARCHIVE_MODE:-off}"
+      - "-c"
+      - "archive_command=${PG_ARCHIVE_COMMAND:-/bin/true}"
     environment:
       POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
       POSTGRES_USER: ${DB_USERNAME:-isp_admin}
@@ -352,7 +378,20 @@ services:
   citus_worker_2:
     image: citusdata/citus:12.1.3-alpine
     container_name: citus_worker_2
-    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=16", "-c", "max_replication_slots=16"]
+    # Optional WAL archiving for pgBackRest DR (use infra/ha/Dockerfile.citus-pgbackrest
+    # and set PG_ARCHIVE_MODE=on + PG_ARCHIVE_COMMAND="pgbackrest --stanza=isp_bss_oss archive-push %p").
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_wal_senders=16"
+      - "-c"
+      - "max_replication_slots=16"
+      - "-c"
+      - "archive_mode=${PG_ARCHIVE_MODE:-off}"
+      - "-c"
+      - "archive_command=${PG_ARCHIVE_COMMAND:-/bin/true}"
     environment:
       POSTGRES_DB: ${DB_DATABASE:-isp_bss_oss}
       POSTGRES_USER: ${DB_USERNAME:-isp_admin}
