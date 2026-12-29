@@ -59,6 +59,11 @@ class DunningPipelineService
                 continue; // Skip subscribers on active vacation mode
             }
 
+            // SPEC-02: Skip subscribers with an active delinquency exemption
+            if ($this->isDelinquencyExempt($subscriber, $now)) {
+                continue;
+            }
+
             // Find unpaid invoice
             $invoice = Invoice::withoutGlobalScopes()
                 ->where('subscriber_id', (string) $subscriber->subscriber_id)
@@ -183,6 +188,25 @@ class DunningPipelineService
         }
 
         return $results;
+    }
+
+    /**
+     * SPEC-02: Determine whether a subscriber is currently exempt from delinquency
+     * actions (late fees, suspension, and walled-garden transition).
+     */
+    public function isDelinquencyExempt(Subscriber $subscriber, ?Carbon $now = null): bool
+    {
+        if (! (bool) ($subscriber->delinquency_exempt ?? false)) {
+            return false;
+        }
+
+        if ($subscriber->delinquency_exempt_until === null) {
+            return true;
+        }
+
+        $now = $now ?? Carbon::now();
+
+        return Carbon::parse($subscriber->delinquency_exempt_until)->isAfter($now);
     }
 
     /**
