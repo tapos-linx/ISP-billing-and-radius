@@ -25,6 +25,7 @@
   },
   "overrides": {
     "domutils": ">=4.1.0",
+    "node-forge": ">=1.5.0",
     "plist": ">=5.0.1"
   },
   "private": true
