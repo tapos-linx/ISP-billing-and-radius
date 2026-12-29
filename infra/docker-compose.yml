@@ -144,6 +144,52 @@ services:
       - production
 
   # ========================================================================
+  # 3b. Dedicated AAA Fast-Path Cache (allkeys-lru, isolated from noeviction queue/MFS Redis)
+  # ========================================================================
+  redis_aaa_cache:
+    image: redis:7-alpine
+    container_name: isp_redis_aaa_cache
+    restart: always
+    secrets:
+      - redis_password
+    command: >
+      sh -c "
+        if [ -f /run/secrets/redis_password ]; then
+          AUTH_PASS=$(cat /run/secrets/redis_password | tr -d '\r\n')
+        else
+          AUTH_PASS=\"$${REDIS_PASSWORD:-}\"
+        fi
+        if [ -n \"$$AUTH_PASS\" ]; then
+          umask 077 && printf "save \"\"\nappendonly no\nmaxmemory 256mb\nmaxmemory-policy allkeys-lru\nrequirepass %s\n" \"$$AUTH_PASS\" > /tmp/redis-aaa-cache.conf && exec redis-server /tmp/redis-aaa-cache.conf
+        else
+          exec redis-server --save \"\" --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
+        fi
+      "
+    networks:
+      isp_internal_net:
+        aliases:
+          - redis_aaa_cache
+    healthcheck:
+      test: >
+        sh -c "
+          if [ -f /run/secrets/redis_password ]; then
+            redis-cli -a \"$$(cat /run/secrets/redis_password | tr -d '\r\n')\" ping
+          elif [ -n \"$$REDIS_PASSWORD\" ]; then
+            redis-cli -a \"$$REDIS_PASSWORD\" ping
+          else
+            redis-cli ping
+          fi
+        "
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    profiles:
+      - development
+      - demo
+      - staging
+      - production
+
+  # ========================================================================
   # 3. Redis Master: Session Cache & Deduplication (Development/Demo profile)
   # ========================================================================
   redis_master:

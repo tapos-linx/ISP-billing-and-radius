@@ -17,6 +17,7 @@ final class SubscriberRadiusSyncTest extends TestCase
 
     public function test_active_subscriber_syncs_radcheck_radreply_and_redis(): void
     {
+        Redis::shouldReceive('del')->once()->with('radius:auth:1:tapos_test')->andReturn(1);
         Redis::shouldReceive('setex')->once()->andReturnTrue();
 
         $subId = (string) Str::uuid();
@@ -58,7 +59,8 @@ final class SubscriberRadiusSyncTest extends TestCase
 
     public function test_expired_subscriber_switches_to_walled_garden_pool(): void
     {
-        Redis::shouldReceive('setex')->once()->andReturnTrue();
+        Redis::shouldReceive('del')->once()->with('radius:auth:1:expired_user')->andReturn(1);
+        Redis::shouldReceive('setex')->never();
 
         $subId = (string) Str::uuid();
         $service = new RadiusSyncService;
