@@ -165,6 +165,8 @@ final class RadiusSyncService
                     'value' => $targetPool,
                 ]);
             }
+            // 3b. Sync username-distributed aaa_user_directory (tenant-scoped, single-shard lookup)
+            $this->syncSubscriberDirectory($tenantId, $subId, $username, (string) ($subscriber['status'] ?? 'active'));
         });
 
         // 4. Refresh Redis 7 Fast-Path cache outside DB lock
@@ -240,6 +242,75 @@ final class RadiusSyncService
             'nas_id' => $nasId,
             'tenant_id' => (int) $subscriber->tenant_id,
         ]);
+    }
+
+    /**
+     * Upsert the subscriber's (tenant_id, username) -> subscriber_id directory
+     * entry and purge any stale username mapping for the same subscriber (handles
+     * subscriber renames cleanly). Caller must already be inside a tenant-scoped
+     * transaction with PostgresTenantGuc::set($tenantId).
+     */
+    private function syncSubscriberDirectory(int $tenantId, string $subscriberId, string $username, string $status): void
+    {
+        $now = now();
+
+        DB::table('aaa_user_directory')
+            ->where('tenant_id', $tenantId)
+            ->where('subscriber_id', $subscriberId)
+            ->where('username', '<>', $username)
+            ->delete();
+
+        $updated = DB::table('aaa_user_directory')
+            ->where('tenant_id', $tenantId)
+            ->where('username', $username)
+            ->update([
+                'subscriber_id' => $subscriberId,
+                'status' => $status,
+                'updated_at' => $now,
+            ]);
+
+        if ($updated === 0) {
+            DB::table('aaa_user_directory')->insert([
+                'tenant_id' => $tenantId,
+                'username' => $username,
+                'subscriber_id' => $subscriberId,
+                'status' => $status,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+    }
+
+    /**
+     * Remove a subscriber's directory entry (tenant-scoped) and evict its auth cache.
+     */
+    public function removeSubscriberDirectory(int $tenantId, string $subscriberId, ?string $username = null): void
+    {
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('removeSubscriberDirectory requires a valid positive tenant_id.');
+        }
+
+        DB::transaction(function () use ($tenantId, $subscriberId, $username): void {
+            PostgresTenantGuc::set($tenantId);
+
+            $query = DB::table('aaa_user_directory')
+                ->where('tenant_id', $tenantId)
+                ->where('subscriber_id', $subscriberId);
+
+            if ($username !== null && trim($username) !== '') {
+                $query->where('username', trim($username));
+            }
+
+            $query->delete();
+        });
+
+        if ($username !== null && trim($username) !== '') {
+            try {
+                Redis::del(RadiusAuthCacheKey::make($tenantId, trim($username)));
+            } catch (Throwable) {
+                // Best-effort cache eviction.
+            }
+        }
     }
 
     /**

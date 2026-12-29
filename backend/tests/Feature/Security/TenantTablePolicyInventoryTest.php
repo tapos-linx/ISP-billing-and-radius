@@ -11,7 +11,7 @@ final class TenantTablePolicyInventoryTest extends TestCase
 {
     // Keep the migration inventory available in backend-only test containers.
     private const TABLES = <<<'TABLES'
-        anycast_nodes attendances backup_runs bandwidth_samples_95th bank_statement_lines
+        aaa_user_directory anycast_nodes attendances backup_runs bandwidth_samples_95th bank_statement_lines
         bank_statements beftn_batches beftn_transactions bgp_peers bgp_telemetry
         billing_reconciliation_gaps branches branding btrc_audit_logs btrc_regulatory_reports
         capacity_forecasts cash_collections cash_shifts cgnat_bindings cgnat_pba_logs
@@ -58,7 +58,7 @@ final class TenantTablePolicyInventoryTest extends TestCase
               AND a.attname = 'tenant_id' AND NOT a.attisdropped
             SQL);
 
-        $aaa = ['nas', 'radacct', 'radcheck', 'radreply'];
+        $aaa = ['aaa_user_directory', 'nas', 'radacct', 'radcheck', 'radreply'];
         $hasApp = DB::scalar("SELECT to_regrole('isp_app') IS NOT NULL");
         $hasRadius = DB::scalar("SELECT to_regrole('freeradius_app') IS NOT NULL");
         $radiusTables = [];
