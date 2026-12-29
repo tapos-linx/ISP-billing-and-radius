@@ -33,6 +33,7 @@ final class DistributedTenantRlsCoverageTest extends TestCase
             SQL);
 
         $expected = [
+            'aaa_user_directory' => 'distributed:username',
             'cgnat_bindings' => 'distributed:subscriber_id',
             'invoices' => 'distributed:tenant_id',
             'nas' => 'reference',

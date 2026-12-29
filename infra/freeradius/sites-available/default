@@ -31,8 +31,25 @@ server default {
         suffix
         ntdomain
 
-        # SQL module queries radcheck/radreply using tenant-scoped queries
-        # Returns control:Auth-Type := System for SSHA-Password
+        # Two-step Citus Task Count: 1 routing:
+        # 1) Resolve trusted tenant_id from server packet source IP -> nas (never client attrs).
+        update control {
+            &Tmp-Integer-0 := "%{sql:SELECT MIN(tenant_id) FROM nas WHERE nasname = '%{%{Packet-Src-IP-Address}:-%{Packet-Src-IPv6-Address}}' AND nasname <> '' HAVING COUNT(*) = 1 AND MIN(tenant_id) > 0}"
+        }
+        if (!&control:Tmp-Integer-0 || &control:Tmp-Integer-0 == 0) {
+            reject
+        }
+
+        # 2) Resolve subscriber_id from username-distributed aaa_user_directory scoped to tenant_id.
+        update control {
+            &Tmp-String-0 := "%{sql:SELECT d.subscriber_id::text FROM aaa_user_directory d WHERE d.tenant_id = %{control:Tmp-Integer-0} AND d.username = '%{User-Name}' LIMIT 1}"
+        }
+        if (!&control:Tmp-String-0 || &control:Tmp-String-0 == "") {
+            reject
+        }
+
+        # 3) SQL module queries radcheck/radreply with literal tenant_id + subscriber_id
+        #    so Citus executes as single-shard router queries (Task Count: 1).
         sql
 
         # Normalize Password-With-Header / SSHA-Password and set Auth-Type := PAP
