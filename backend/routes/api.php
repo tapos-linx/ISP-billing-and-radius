@@ -60,6 +60,7 @@ use App\Http\Controllers\Api\V1\SupportBotController;
 use App\Http\Controllers\Api\V1\TenantController;
 use App\Http\Controllers\Api\V1\TrafficAndAaaController;
 use App\Http\Controllers\Api\V1\VendorCertCenterController;
+use App\Http\Controllers\Api\V1\WalledGardenPayController;
 use App\Http\Controllers\AuditTrackerController;
 use App\Http\Controllers\Portal\PortalDashboardController;
 use App\Http\Middleware\VerifyMfsReplayProtection;
@@ -183,6 +184,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/payments/{id}/refund', [BillingLifecycleController::class, 'processRefund'])->middleware('permission:payments.refund');
         Route::post('/dunning/process', [BillingLifecycleController::class, 'processDunning'])->middleware('role:SuperAdmin|BillingAuditor');
         Route::post('/subscribers/{id}/vacation-mode', [BillingLifecycleController::class, 'setVacationMode'])->middleware('permission:subscribers.update');
+        Route::get('/walled-garden/summary', [WalledGardenPayController::class, 'summary'])->middleware('permission:invoices.view');
     });
 
     // P0-7: Universal Card Payment Gateway Endpoints
