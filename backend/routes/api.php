@@ -49,6 +49,7 @@ use App\Http\Controllers\Api\V1\NetworkSyncController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PayrollController;
 use App\Http\Controllers\Api\V1\RegionController;
+use App\Http\Controllers\Api\V1\RouterReconciliationController;
 use App\Http\Controllers\Api\V1\SaasSubscriptionController;
 use App\Http\Controllers\Api\V1\SalaryStructureController;
 use App\Http\Controllers\Api\V1\SipSignalingController;
@@ -185,6 +186,11 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/dunning/process', [BillingLifecycleController::class, 'processDunning'])->middleware('role:SuperAdmin|BillingAuditor');
         Route::post('/subscribers/{id}/vacation-mode', [BillingLifecycleController::class, 'setVacationMode'])->middleware('permission:subscribers.update');
         Route::get('/walled-garden/summary', [WalledGardenPayController::class, 'summary'])->middleware('permission:invoices.view');
+        Route::post('/router-reconciliation/run', [RouterReconciliationController::class, 'run'])->middleware('permission:subscribers.view');
+        Route::get('/router-reconciliation/queue', [RouterReconciliationController::class, 'queue'])->middleware('permission:subscribers.view');
+        Route::post('/router-backups', [RouterReconciliationController::class, 'recordBackup'])->middleware('permission:subscribers.create');
+        Route::get('/router-backups', [RouterReconciliationController::class, 'listBackups'])->middleware('permission:subscribers.view');
+        Route::get('/support/subscribers/{username}', [RouterReconciliationController::class, 'supportView'])->middleware('permission:subscribers.view');
     });
 
     // P0-7: Universal Card Payment Gateway Endpoints
