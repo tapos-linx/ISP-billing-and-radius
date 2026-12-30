@@ -6,6 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -18,12 +19,35 @@ return new class extends Migration
             return;
         }
 
-        // 1. Populate payment_id with UUIDs for existing records that have null payment_id
-        DB::statement('
-            UPDATE payments
-            SET payment_id = gen_random_uuid()::uuid
-            WHERE payment_id IS NULL
-        ');
+        // 1. Populate payment_id with UUIDs in PHP (multi-node Citus forbids VOLATILE
+        // SQL UUID functions inside distributed UPDATE statements).
+        if (Schema::hasColumn('payments', 'payment_id')) {
+            $hasId = Schema::hasColumn('payments', 'id');
+            $hasTenantId = Schema::hasColumn('payments', 'tenant_id');
+            $columns = array_values(array_filter([
+                $hasTenantId ? 'tenant_id' : null,
+                $hasId ? 'id' : null,
+            ]));
+
+            if ($columns !== []) {
+                $missingRows = DB::table('payments')
+                    ->whereNull('payment_id')
+                    ->select($columns)
+                    ->get();
+
+                foreach ($missingRows as $row) {
+                    $updateQuery = DB::table('payments')->whereNull('payment_id');
+                    if ($hasTenantId && isset($row->tenant_id)) {
+                        $updateQuery->where('tenant_id', $row->tenant_id);
+                    }
+                    if ($hasId && isset($row->id)) {
+                        $updateQuery->where('id', $row->id);
+                    }
+
+                    $updateQuery->update(['payment_id' => (string) Str::uuid()]);
+                }
+            }
+        }
 
         // 2. Make payment_id not nullable
         Schema::table('payments', function (Blueprint $table): void {
