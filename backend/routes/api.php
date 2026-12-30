@@ -48,6 +48,7 @@ use App\Http\Controllers\Api\V1\NetworkMapController;
 use App\Http\Controllers\Api\V1\NetworkOperationsController;
 use App\Http\Controllers\Api\V1\NetworkSyncController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\OltTelemetryController;
 use App\Http\Controllers\Api\V1\PayrollController;
 use App\Http\Controllers\Api\V1\RegionController;
 use App\Http\Controllers\Api\V1\RouterReconciliationController;
@@ -197,6 +198,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/compliance/reports/verify', [BtrcComplianceController::class, 'verifyReport'])->middleware('permission:subscribers.view');
         Route::get('/compliance/dis-export', [BtrcComplianceController::class, 'disExport'])->middleware('permission:subscribers.view');
         Route::get('/compliance/vat-summary', [BtrcComplianceController::class, 'vatSummary'])->middleware('permission:invoices.view');
+        Route::post('/olt/telemetry/ingest', [OltTelemetryController::class, 'ingest'])->middleware('permission:subscribers.create');
+        Route::get('/olt/faults', [OltTelemetryController::class, 'faults'])->middleware('permission:subscribers.view');
     });
 
     // P0-7: Universal Card Payment Gateway Endpoints

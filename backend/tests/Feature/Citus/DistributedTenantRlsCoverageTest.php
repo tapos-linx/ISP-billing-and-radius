@@ -41,6 +41,8 @@ final class DistributedTenantRlsCoverageTest extends TestCase
             'invoice_payment_allocations' => 'distributed:tenant_id',
             'invoices' => 'distributed:tenant_id',
             'nas' => 'reference',
+            'onu_fault_events' => 'distributed:tenant_id',
+            'onu_optical_telemetry' => 'distributed:tenant_id',
             'payments' => 'distributed:tenant_id',
             'radacct' => 'distributed:subscriber_id',
             'radcheck' => 'distributed:subscriber_id',
