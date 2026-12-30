@@ -32,7 +32,7 @@ final class TenantTablePolicyInventoryTest extends TestCase
         payment_webhook_logs payment_webhooks payments payroll_run_items payroll_runs payrolls pops
         promotions purchase_orders quotes radacct radcheck radreply rbac_audit_logs refunds
         regional_alerts regional_capacity_forecasts regional_health_snapshots reseller_transactions
-        reseller_wallets revenue_leakage_trackers roles saas_invoices saas_subscriptions
+        reseller_wallets revenue_leakage_trackers roles router_config_backups router_reconciliation_queue saas_invoices saas_subscriptions
         saas_usage_records salary_structures sip_trunks sla_breaches sms_deliveries splitters
         staff_advances staff_commission_rules staff_salary_structures subscriber_devices
         subscriber_move_history subscribers subzones supplier_invoices tariffs ticket_canned_replies
