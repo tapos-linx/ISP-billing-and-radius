@@ -191,8 +191,8 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/router-reconciliation/run', [RouterReconciliationController::class, 'run'])->middleware('permission:subscribers.view');
         Route::get('/router-reconciliation/queue', [RouterReconciliationController::class, 'queue'])->middleware('permission:subscribers.view');
         Route::post('/router-backups', [RouterReconciliationController::class, 'recordBackup'])->middleware('permission:subscribers.create');
-        Route::get('/router-backups', [RouterReconciliationController::class, 'listBackups'])->middleware('permission:subscribers.view');
-        Route::get('/support/subscribers/{username}', [RouterReconciliationController::class, 'supportView'])->middleware('permission:subscribers.view');
+        Route::get('/router-backups', [RouterReconciliationController::class, 'listBackups'])->middleware('permission:nas.view');
+        Route::get('/support/subscribers/{username}', [RouterReconciliationController::class, 'supportView'])->middleware(['permission:subscribers.view', 'permission:radius.view_sessions']);
         Route::get('/compliance/cgnat-lookup', [BtrcComplianceController::class, 'cgnatLookup'])->middleware('permission:subscribers.view');
         Route::post('/compliance/reports/sign', [BtrcComplianceController::class, 'signReport'])->middleware('permission:subscribers.view');
         Route::post('/compliance/reports/verify', [BtrcComplianceController::class, 'verifyReport'])->middleware('permission:subscribers.view');
