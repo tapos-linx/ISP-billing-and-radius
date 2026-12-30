@@ -35,6 +35,8 @@ final class DistributedTenantRlsCoverageTest extends TestCase
         $expected = [
             'aaa_user_directory' => 'distributed:username',
             'cgnat_bindings' => 'distributed:subscriber_id',
+            'cgnat_session_logs' => 'distributed:tenant_id',
+            'compliance_report_audits' => 'distributed:tenant_id',
             'import_batch_items' => 'distributed:tenant_id',
             'invoice_payment_allocations' => 'distributed:tenant_id',
             'invoices' => 'distributed:tenant_id',
