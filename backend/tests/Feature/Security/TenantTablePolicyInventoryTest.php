@@ -27,7 +27,7 @@ final class TenantTablePolicyInventoryTest extends TestCase
         ip_assignment_history ip_pools journal_entries l2tp_tunnels leads leaves ledger_accounts
         ledger_entries mobile_push_notifications mobile_sync_events nas netflow_records
         network_alarms network_devices network_sync_events noc_action_audits notification_logs
-        notification_preferences notification_templates olt_devices olts onus otdr_traces
+        notification_preferences notification_templates olt_devices olts onu_fault_events onu_optical_telemetry onus otdr_traces
         package_changes packages payment_behavior_patterns payment_gateway_configs payment_tokens
         payment_webhook_logs payment_webhooks payments payroll_run_items payroll_runs payrolls pops
         promotions purchase_orders quotes radacct radcheck radreply rbac_audit_logs refunds
