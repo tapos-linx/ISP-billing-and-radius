@@ -360,6 +360,9 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
 
     // Phase 2 Task 3: Read-only thermal receipt API payload for field/POS cash collections
     Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('cash-collections')->group(function (): void {
+        Route::post('/submit', [CashCollectionReceiptController::class, 'submit'])->middleware('permission:invoices.create');
+        Route::post('/{collectionId}/approve', [CashCollectionReceiptController::class, 'approve'])->middleware('permission:invoices.settle');
+        Route::post('/{collectionId}/reject', [CashCollectionReceiptController::class, 'reject'])->middleware('permission:invoices.settle');
         Route::get('/{collectionId}/receipt', [CashCollectionReceiptController::class, 'show'])->middleware('permission:cash_collections.view');
     });
 
