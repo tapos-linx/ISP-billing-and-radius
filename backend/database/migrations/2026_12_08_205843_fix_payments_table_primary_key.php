@@ -49,22 +49,36 @@ return new class extends Migration
             }
         }
 
-        // 2. Make payment_id not nullable
-        Schema::table('payments', function (Blueprint $table): void {
-            $table->uuid('payment_id')->nullable(false)->change();
-        });
+        // 2. Make payment_id not nullable without emitting ->change() DROP IDENTITY DDL on Citus.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE payments ALTER COLUMN payment_id SET NOT NULL');
+        } else {
+            Schema::table('payments', function (Blueprint $table): void {
+                $table->uuid('payment_id')->nullable(false)->change();
+            });
+        }
 
-        // 3. Drop the existing primary key (id) and make payment_id the primary key
-        // First drop the primary key constraint on id
-        $rows = DB::select("
-            SELECT constraint_name FROM information_schema.table_constraints
-            WHERE table_schema = current_schema()
-              AND table_name = 'payments'
-              AND constraint_type = 'PRIMARY KEY'
-            LIMIT 1
+        // 3. Check existing primary key columns (idempotent on already-converted schemas).
+        $pkRows = DB::select("
+            SELECT tc.constraint_name, kcu.column_name
+            FROM information_schema.table_constraints tc
+            JOIN information_schema.key_column_usage kcu
+              ON tc.constraint_name = kcu.constraint_name
+             AND tc.table_schema = kcu.table_schema
+             AND tc.table_name = kcu.table_name
+            WHERE tc.table_schema = current_schema()
+              AND tc.table_name = 'payments'
+              AND tc.constraint_type = 'PRIMARY KEY'
+            ORDER BY kcu.ordinal_position
         ");
-        if (count($rows) > 0) {
-            DB::statement('ALTER TABLE payments DROP CONSTRAINT '.$rows[0]->constraint_name);
+        $pkColumns = array_map(
+            static fn (mixed $name): string => (string) $name,
+            array_column($pkRows, 'column_name')
+        );
+        $hasTargetPk = ($pkColumns === ['tenant_id', 'payment_id']);
+
+        if (! $hasTargetPk && count($pkRows) > 0) {
+            DB::statement('ALTER TABLE payments DROP CONSTRAINT '.$pkRows[0]->constraint_name);
         }
 
         // 4. Drop the id column (no longer needed as primary key)
@@ -74,10 +88,12 @@ return new class extends Migration
             });
         }
 
-        // 5. Add composite primary key (tenant_id, payment_id) for Citus
-        Schema::table('payments', function (Blueprint $table): void {
-            $table->primary(['tenant_id', 'payment_id']);
-        });
+        // 5. Add composite primary key (tenant_id, payment_id) for Citus if not already present.
+        if (! $hasTargetPk) {
+            Schema::table('payments', function (Blueprint $table): void {
+                $table->primary(['tenant_id', 'payment_id']);
+            });
+        }
     }
 
     /**
@@ -95,9 +111,13 @@ return new class extends Migration
             $table->id()->first();
         });
 
-        // Make payment_id nullable again
-        Schema::table('payments', function (Blueprint $table): void {
-            $table->uuid('payment_id')->nullable()->change();
-        });
+        // Make payment_id nullable again without emitting ->change() DROP IDENTITY DDL on Citus.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE payments ALTER COLUMN payment_id DROP NOT NULL');
+        } else {
+            Schema::table('payments', function (Blueprint $table): void {
+                $table->uuid('payment_id')->nullable()->change();
+            });
+        }
     }
 };

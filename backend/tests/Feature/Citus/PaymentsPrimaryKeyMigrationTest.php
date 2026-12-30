@@ -18,6 +18,9 @@ final class PaymentsPrimaryKeyMigrationTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/\bgen_random_uuid\s*\(/i', $source);
         $this->assertDoesNotMatchRegularExpression('/\buuid_generate_v\d+\s*\(/i', $source);
         $this->assertStringContainsString('Str::uuid()', $source);
+        $this->assertStringContainsString('ALTER TABLE payments ALTER COLUMN payment_id SET NOT NULL', $source);
+        $this->assertStringContainsString('ALTER TABLE payments ALTER COLUMN payment_id DROP NOT NULL', $source);
+        $this->assertStringContainsString("['tenant_id', 'payment_id']", $source);
     }
 
     public function test_payments_table_has_composite_primary_key_and_not_null_payment_id(): void
