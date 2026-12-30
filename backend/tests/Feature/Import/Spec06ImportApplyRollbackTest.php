@@ -187,4 +187,120 @@ final class Spec06ImportApplyRollbackTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $service->rollback($this->tenantA, $previewedBatch, 'Not yet applied');
     }
+
+    public function test_applied_snapshot_redacts_plaintext_password_and_retry_resyncs_unsynced_items(): void
+    {
+        $username = 'spec06_noleak_'.Str::random(6);
+        $secret = 'TopSecretPlain@2026!';
+        $batchId = $this->seedBatch($this->tenantA, 'previewed', [
+            ['username' => $username, 'bandwidth_profile' => '25M/25M', 'status' => 'active', 'password' => $secret],
+        ]);
+
+        $service = app(ImportApplyRollbackService::class);
+        $service->apply($this->tenantA, $batchId);
+
+        PostgresTenantGuc::set($this->tenantA);
+        $item = DB::table('import_batch_items')
+            ->where('tenant_id', $this->tenantA)
+            ->where('batch_id', $batchId)
+            ->where('username', $username)
+            ->first();
+        $this->assertNotNull($item);
+        $this->assertTrue((bool) $item->radius_synced);
+
+        // [15.5] Plaintext password must NEVER be stored in applied_snapshot.
+        $this->assertStringNotContainsString($secret, (string) $item->applied_snapshot);
+        $decoded = json_decode((string) $item->applied_snapshot, true);
+        $this->assertIsArray($decoded);
+        $this->assertArrayNotHasKey('password', $decoded);
+        $this->assertTrue($decoded['password_provided'] ?? false);
+
+        // [15.6] Simulate post-commit RADIUS sync failure left as radius_synced = false; re-apply re-syncs it.
+        DB::table('import_batch_items')
+            ->where('tenant_id', $this->tenantA)
+            ->where('id', (string) $item->id)
+            ->update(['radius_synced' => false]);
+
+        $replay = $service->apply($this->tenantA, $batchId);
+        $this->assertTrue($replay['idempotent_replay']);
+        $this->assertTrue((bool) DB::table('import_batch_items')
+            ->where('tenant_id', $this->tenantA)
+            ->where('id', (string) $item->id)
+            ->value('radius_synced'));
+    }
+
+    public function test_passwordless_update_syncs_radius_reply_and_preserves_utf8_rollback_reason(): void
+    {
+        $username = 'spec06_pwless_'.Str::random(6);
+        $subId = (string) Str::uuid();
+        $existingHash = '{SSHA}keepmeunchanged==';
+
+        DB::transaction(function () use ($subId, $username, $existingHash): void {
+            PostgresTenantGuc::set($this->tenantA);
+            DB::table('subscribers')->insert([
+                'subscriber_id' => $subId,
+                'tenant_id' => $this->tenantA,
+                'username' => $username,
+                'bandwidth_profile' => '10M/10M',
+                'status' => 'active',
+                'created_at' => now(),
+            ]);
+            DB::table('radcheck')->insert([
+                'tenant_id' => $this->tenantA,
+                'subscriber_id' => $subId,
+                'username' => $username,
+                'attribute' => 'SSHA-Password',
+                'op' => ':=',
+                'value' => $existingHash,
+            ]);
+        });
+
+        // [15.4] Passwordless update changing status to suspended + bandwidth to 5M/5M.
+        $batchId = $this->seedBatch($this->tenantA, 'previewed', [
+            ['username' => $username, 'bandwidth_profile' => '5M/5M', 'status' => 'suspended'],
+        ]);
+
+        $service = app(ImportApplyRollbackService::class);
+        $service->apply($this->tenantA, $batchId);
+
+        PostgresTenantGuc::set($this->tenantA);
+        $this->assertSame('walled_garden_pool', DB::table('radreply')
+            ->where('tenant_id', $this->tenantA)
+            ->where('subscriber_id', $subId)
+            ->where('attribute', 'Framed-Pool')
+            ->value('value'));
+        $this->assertSame('5M/5M', DB::table('radreply')
+            ->where('tenant_id', $this->tenantA)
+            ->where('subscriber_id', $subId)
+            ->where('attribute', 'Mikrotik-Rate-Limit')
+            ->value('value'));
+        $this->assertSame($existingHash, DB::table('radcheck')
+            ->where('tenant_id', $this->tenantA)
+            ->where('subscriber_id', $subId)
+            ->where('attribute', 'SSHA-Password')
+            ->value('value'));
+
+        // [15.8] Multibyte UTF-8 rollback reason must remain valid UTF-8 and preserve characters.
+        $utf8Reason = str_repeat('রোলব্যাক ', 60);
+        $service->rollback($this->tenantA, $batchId, $utf8Reason);
+
+        $storedReason = (string) ImportBatch::withoutGlobalScopes()
+            ->where('tenant_id', $this->tenantA)
+            ->where('batch_id', $batchId)
+            ->value('rollback_reason');
+        $this->assertTrue(mb_check_encoding($storedReason, 'UTF-8'));
+        $this->assertLessThanOrEqual(255, mb_strlen($storedReason, 'UTF-8'));
+        $this->assertStringStartsWith('রোলব্যাক', $storedReason);
+    }
+
+    public function test_rollback_route_requires_subscribers_delete_permission(): void
+    {
+        $routes = app('router')->getRoutes();
+        $route = collect($routes->getRoutes())->first(
+            static fn ($r): bool => $r->uri() === 'api/v1/subscribers/import/{batchId}/rollback'
+        );
+        $this->assertNotNull($route);
+        $this->assertContains('permission:subscribers.delete', $route->gatherMiddleware());
+        $this->assertNotContains('permission:subscribers.update', $route->gatherMiddleware());
+    }
 }
