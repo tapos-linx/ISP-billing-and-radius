@@ -100,8 +100,19 @@ final class OltTelemetryNormalizer
         if ($serial === null || $serial === '') {
             throw new InvalidArgumentException("Telemetry payload for vendor '{$normalizedVendor}' is missing serial_number.");
         }
+        if (mb_strlen($serial, 'UTF-8') > 64) {
+            throw new InvalidArgumentException('serial_number must not exceed 64 characters.');
+        }
+
+        $ponPort = $this->extractFirstString($safe, ['pon_port', 'port', 'interface']);
+        if ($ponPort !== null && mb_strlen($ponPort, 'UTF-8') > 32) {
+            throw new InvalidArgumentException('pon_port must not exceed 32 characters.');
+        }
 
         $rawCause = $this->extractFirstString($safe, ['last_down_cause', 'down_cause', 'dereg_reason', 'alarm_code', 'trap_cause']);
+        if ($rawCause !== null && mb_strlen($rawCause, 'UTF-8') > 64) {
+            throw new InvalidArgumentException('last_down_cause must not exceed 64 characters.');
+        }
         $canonicalCause = $this->normalizeDownCause($normalizedVendor, $rawCause);
 
         $rxPower = $this->normalizeDecimalNullable($safe['rx_power_dbm'] ?? $safe['rx_power'] ?? $safe['optical_rx'] ?? null);
@@ -111,15 +122,18 @@ final class OltTelemetryNormalizer
         $statusRaw = strtolower((string) ($safe['status'] ?? $safe['onu_status'] ?? ($canonicalCause !== null ? 'offline' : 'online')));
         $status = in_array($statusRaw, ['online', 'offline', 'degraded', 'los', 'power_off'], true) ? $statusRaw : 'offline';
 
+        // [19.2] Normalize all timestamps with timezone offsets to UTC instead of stripping the offset.
         $observedRaw = $this->extractFirstString($safe, ['observed_at', 'timestamp']);
-        $observedAt = $observedRaw !== null ? Carbon::parse($observedRaw)->toDateTimeString() : Carbon::now()->toDateTimeString();
+        $observedAt = $observedRaw !== null
+            ? Carbon::parse($observedRaw)->utc()->toDateTimeString()
+            : Carbon::now()->utc()->toDateTimeString();
 
         return [
             'vendor' => $normalizedVendor,
             'olt_id' => isset($safe['olt_id']) && is_numeric($safe['olt_id']) ? (int) $safe['olt_id'] : null,
             'onu_id' => isset($safe['onu_id']) && is_numeric($safe['onu_id']) ? (int) $safe['onu_id'] : null,
             'serial_number' => strtoupper($serial),
-            'pon_port' => $this->extractFirstString($safe, ['pon_port', 'port', 'interface']),
+            'pon_port' => $ponPort,
             'rx_power_dbm' => $rxPower,
             'tx_power_dbm' => $txPower,
             'temperature_c' => $tempC,
@@ -176,7 +190,13 @@ final class OltTelemetryNormalizer
             return null;
         }
 
-        return self::DOWN_CAUSE_MAP[$vendor][$lookup] ?? 'link_down';
+        // [19.3] Recognize canonical cause names across all vendors.
+        if (in_array($lookup, ['dying_gasp', 'power_off', 'los', 'lof', 'link_down'], true)) {
+            return $lookup;
+        }
+
+        // [19.4] Unrecognized causes map to 'unknown' (never default to 'link_down' / fiber_cut).
+        return self::DOWN_CAUSE_MAP[$vendor][$lookup] ?? 'unknown';
     }
 
     private function normalizeDecimalNullable(mixed $value): ?string
@@ -186,8 +206,9 @@ final class OltTelemetryNormalizer
         }
 
         $str = trim((string) $value);
-        if (! is_numeric($str)) {
-            throw new InvalidArgumentException("Invalid numeric telemetry reading '{$str}'.");
+        // [19.5] Reject scientific/exponent notation (e.g. '-2e1') before calling bcadd().
+        if (! is_numeric($str) || preg_match('/^[+-]?\d+(?:\.\d+)?$/', $str) !== 1) {
+            throw new InvalidArgumentException("Invalid decimal telemetry reading '{$str}'.");
         }
 
         return bcadd($str, '0', 2);

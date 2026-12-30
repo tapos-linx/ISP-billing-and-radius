@@ -124,4 +124,79 @@ final class Spec04OltFaultDetectionTest extends TestCase
         $this->assertCount(3, $svc->listFaultEvents($this->tenantA));
         $this->assertCount(0, $svc->listFaultEvents($this->tenantB));
     }
+
+    public function test_hardening_items_cover_utc_canonical_cause_unknown_exponent_replay_status_and_recovery(): void
+    {
+        $normalizer = app(OltTelemetryNormalizer::class);
+        $svc = app(OnuFaultClassifierService::class);
+
+        // [19.2] Timestamp with +06:00 offset converts to UTC.
+        $tzNorm = $normalizer->normalize('huawei', [
+            'ont_sn' => 'HWTC-TZ-01',
+            'last_down_cause' => 'dying_gasp', // [19.3] Canonical dying_gasp recognized
+            'observed_at' => '2026-12-30T18:00:00+06:00',
+        ]);
+        $this->assertSame('2026-12-30 12:00:00', $tzNorm['observed_at']);
+        $this->assertSame('dying_gasp', $tzNorm['last_down_cause']);
+
+        // [19.4] Unrecognized cause maps to 'unknown', never 'link_down' / fiber_cut.
+        $unk = $svc->ingestAndClassify($this->tenantA, 'vsol', [
+            'serial_number' => 'VSOL-UNK-01',
+            'down_cause' => 'vendor-weird-code-99',
+            'status' => 'offline',
+            'observed_at' => '2026-12-30 12:00:00',
+        ], 'IDEMP-UNK-01');
+        $this->assertSame(OnuFaultClassifierService::FAULT_UNKNOWN, $unk['fault_type']);
+        $this->assertSame('unknown', $unk['telemetry']['last_down_cause']);
+
+        // [19.7] Idempotent replay returns stored evidence (not freshly recomputed evidence).
+        $replayUnk = $svc->ingestAndClassify($this->tenantA, 'vsol', [
+            'serial_number' => 'VSOL-UNK-01',
+            'down_cause' => 'dying-gasp',
+            'status' => 'offline',
+            'rx_power_dbm' => '-18.00',
+            'observed_at' => '2026-12-30 12:05:00',
+        ], 'IDEMP-UNK-01');
+        $this->assertTrue($replayUnk['idempotent_replay']);
+        $this->assertSame(OnuFaultClassifierService::FAULT_UNKNOWN, $replayUnk['fault_type']);
+        $this->assertSame('vendor-weird-code-99', $replayUnk['evidence']['raw_down_cause']);
+
+        // [19.8] Status-only 'power_off' -> dying_gasp, status-only 'los' -> fiber_cut.
+        $poStatus = $svc->ingestAndClassify($this->tenantA, 'bdcom', [
+            'serial_number' => 'BDCM-PO-01',
+            'status' => 'power_off',
+            'observed_at' => '2026-12-30 12:10:00',
+        ], 'IDEMP-PO-01');
+        $this->assertSame(OnuFaultClassifierService::FAULT_DYING_GASP, $poStatus['fault_type']);
+
+        $losStatus = $svc->ingestAndClassify($this->tenantA, 'cdata', [
+            'serial_number' => 'CDAT-LOS-01',
+            'status' => 'los',
+            'observed_at' => '2026-12-30 12:11:00',
+        ], 'IDEMP-LOS-01');
+        $this->assertSame(OnuFaultClassifierService::FAULT_FIBER_CUT, $losStatus['fault_type']);
+
+        // [19.9] Recovered 'online' ONU with retained stale last_down_cause emits NO outage fault.
+        $recovered = $svc->ingestAndClassify($this->tenantA, 'zte', [
+            'serial_number' => 'ZTEG-REC-01',
+            'down_cause' => 'los',
+            'status' => 'online',
+            'rx_power_dbm' => '-19.50',
+            'observed_at' => '2026-12-30 12:12:00',
+        ]);
+        $this->assertNull($recovered['fault_event_id']);
+        $this->assertNull($recovered['fault_type']);
+
+        // [19.5] Exponent notation '-2e1' rejected cleanly with InvalidArgumentException (no bcadd ValueError).
+        try {
+            $normalizer->normalize('huawei', ['ont_sn' => 'HWTC-EXP-01', 'rx_power_dbm' => '-2e1']);
+            $this->fail('Expected InvalidArgumentException on exponent notation.');
+        } catch (InvalidArgumentException) {
+            // Expected
+        }
+
+        // [19.1] Oversized serial_number (>64 chars) rejected cleanly with InvalidArgumentException.
+        $this->expectException(InvalidArgumentException::class);
+        $normalizer->normalize('huawei', ['ont_sn' => str_repeat('A', 65)]);
+    }
 }
