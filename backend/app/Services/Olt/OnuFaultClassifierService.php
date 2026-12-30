@@ -105,12 +105,24 @@ final class OnuFaultClassifierService
                 ? trim($idempotencyKey)
                 : hash('sha256', "{$tenantId}:{$telemetry['vendor']}:{$telemetry['serial_number']}:{$classification['fault_type']}:{$telemetry['observed_at']}");
 
+            // [19.6] Serialize concurrent idempotent inserts for the same (tenant_id, idempotency_key).
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                $unpacked = unpack('l', pack('l', crc32("spec04_fault:{$tenantId}:{$key}")));
+                $lockKey = $unpacked !== false ? (int) $unpacked[1] : 0;
+                DB::statement('SELECT pg_advisory_xact_lock(?, ?)', [$tenantId, $lockKey]);
+            }
+
             $existing = DB::table('onu_fault_events')
                 ->where('tenant_id', $tenantId)
                 ->where('idempotency_key', $key)
                 ->first();
 
             if ($existing !== null) {
+                // [19.7] Return stored evidence from existing DB record on idempotent replay.
+                $decodedEvidence = is_string($existing->evidence)
+                    ? json_decode($existing->evidence, true)
+                    : (is_array($existing->evidence) ? $existing->evidence : []);
+
                 return [
                     'telemetry_id' => $telemetryId,
                     'fault_event_id' => (string) $existing->id,
@@ -121,7 +133,7 @@ final class OnuFaultClassifierService
                     'confidence' => (string) $existing->confidence,
                     'idempotent_replay' => true,
                     'telemetry' => $telemetry,
-                    'evidence' => $classification['evidence'],
+                    'evidence' => is_array($decodedEvidence) ? $decodedEvidence : [],
                 ];
             }
 
@@ -189,16 +201,32 @@ final class OnuFaultClassifierService
             'pon_port' => $telemetry['pon_port'],
         ];
 
-        // 1. Dying-gasp (customer-side power loss)
-        if ($cause === 'dying_gasp' || $cause === 'power_off') {
+        // [19.9] Check recovered 'online' status FIRST so a stale retained last_down_cause
+        // does not emit a false outage event. Only emit signal_degraded on poor optical RX.
+        if ($status === 'online') {
+            if ($rx !== null && is_numeric($rx) && bccomp($rx, self::RX_DEGRADED_THRESHOLD, 2) < 0) {
+                $evidence['threshold_dbm'] = self::RX_DEGRADED_THRESHOLD;
+
+                return [
+                    'fault_type' => self::FAULT_SIGNAL_DEGRADED,
+                    'confidence' => '0.80',
+                    'evidence' => $evidence,
+                ];
+            }
+
+            return null;
+        }
+
+        // 1. Dying-gasp (customer-side power loss) — also recognizes status-only 'power_off' [19.8].
+        if ($cause === 'dying_gasp' || $cause === 'power_off' || ($status === 'power_off' && ($cause === null || $cause === 'unknown'))) {
             return [
                 'fault_type' => self::FAULT_DYING_GASP,
-                'confidence' => '0.95',
+                'confidence' => ($cause === 'dying_gasp' || $cause === 'power_off') ? '0.95' : '0.90',
                 'evidence' => $evidence,
             ];
         }
 
-        // 2. Real fiber cut (LOS/LOF or severe RX drop while offline), boosted by sibling LOS correlation.
+        // 2. Real fiber cut (LOS/LOF, status-only 'los' [19.8], or severe RX drop while offline).
         $siblingLosCount = 0;
         foreach ($siblingDownCauses as $sibling) {
             $s = strtolower(trim($sibling));
@@ -208,7 +236,11 @@ final class OnuFaultClassifierService
         }
 
         $isRxLoss = $rx !== null && is_numeric($rx) && bccomp($rx, self::RX_LOS_THRESHOLD, 2) <= 0;
-        if (in_array($cause, ['los', 'lof', 'link_down'], true) || ($status === 'offline' && $isRxLoss)) {
+        if (
+            in_array($cause, ['los', 'lof', 'link_down'], true)
+            || ($status === 'los' && ($cause === null || $cause === 'unknown'))
+            || ($status === 'offline' && $isRxLoss)
+        ) {
             $evidence['sibling_los_count'] = $siblingLosCount;
 
             return [
@@ -230,15 +262,11 @@ final class OnuFaultClassifierService
         }
 
         // 4. Offline with unrecognized cause -> unknown fault event
-        if ($status !== 'online') {
-            return [
-                'fault_type' => self::FAULT_UNKNOWN,
-                'confidence' => '0.30',
-                'evidence' => $evidence,
-            ];
-        }
-
-        return null;
+        return [
+            'fault_type' => self::FAULT_UNKNOWN,
+            'confidence' => '0.30',
+            'evidence' => $evidence,
+        ];
     }
 
     /**
