@@ -14,8 +14,8 @@ final class TenantTablePolicyInventoryTest extends TestCase
         aaa_user_directory anycast_nodes attendances backup_runs bandwidth_samples_95th bank_statement_lines
         bank_statements beftn_batches beftn_transactions bgp_peers bgp_telemetry
         billing_reconciliation_gaps branches branding btrc_audit_logs btrc_regulatory_reports
-        capacity_forecasts cash_collections cash_shifts cgnat_bindings cgnat_pba_logs
-        collection_strategies copilot_diagnostic_logs credit_notes credit_profiles
+        capacity_forecasts cash_collections cash_shifts cgnat_bindings cgnat_pba_logs cgnat_session_logs
+        collection_strategies compliance_report_audits copilot_diagnostic_logs credit_notes credit_profiles
         credit_risk_alerts cross_region_incidents data_topups designations device_health_metrics
         device_metrics dial_plan_rates distribution_boxes dns_sinkhole_hits dns_sinkhole_rules
         dr_failover_drills dunning_events ecaf_submissions employee_advances employee_departments

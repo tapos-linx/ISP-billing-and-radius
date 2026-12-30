@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BankReconciliationController;
 use App\Http\Controllers\Api\V1\BillingLifecycleController;
+use App\Http\Controllers\Api\V1\BtrcComplianceController;
 use App\Http\Controllers\Api\V1\BrandingController;
 use App\Http\Controllers\Api\V1\CardPaymentController;
 use App\Http\Controllers\Api\V1\CashCollectionReceiptController;
@@ -191,6 +192,11 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         Route::post('/router-backups', [RouterReconciliationController::class, 'recordBackup'])->middleware('permission:subscribers.create');
         Route::get('/router-backups', [RouterReconciliationController::class, 'listBackups'])->middleware('permission:subscribers.view');
         Route::get('/support/subscribers/{username}', [RouterReconciliationController::class, 'supportView'])->middleware('permission:subscribers.view');
+        Route::get('/compliance/cgnat-lookup', [BtrcComplianceController::class, 'cgnatLookup'])->middleware('permission:subscribers.view');
+        Route::post('/compliance/reports/sign', [BtrcComplianceController::class, 'signReport'])->middleware('permission:subscribers.view');
+        Route::post('/compliance/reports/verify', [BtrcComplianceController::class, 'verifyReport'])->middleware('permission:subscribers.view');
+        Route::get('/compliance/dis-export', [BtrcComplianceController::class, 'disExport'])->middleware('permission:subscribers.view');
+        Route::get('/compliance/vat-summary', [BtrcComplianceController::class, 'vatSummary'])->middleware('permission:invoices.view');
     });
 
     // P0-7: Universal Card Payment Gateway Endpoints
