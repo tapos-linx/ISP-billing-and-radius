@@ -156,6 +156,44 @@ class ImportController extends Controller
     }
 
     /**
+     * Create a validated/previewed import batch (password-redacted) ready for apply().
+     */
+    public function preview(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolveTenantId();
+        if ($tenantId === null) {
+            return response()->json(['success' => false, 'data' => null, 'error' => 'Tenant context is required'], 403);
+        }
+
+        $validated = $request->validate([
+            'file_name' => ['nullable', 'string', 'max:255'],
+            'rows' => ['required', 'array', 'min:1', 'max:5000'],
+            'rows.*.username' => ['nullable', 'string', 'max:64'],
+            'rows.*.name' => ['nullable', 'string', 'max:64'],
+            'rows.*.password' => ['nullable', 'string', 'max:128'],
+            'rows.*.bandwidth_profile' => ['nullable', 'string', 'max:128'],
+            'rows.*.rate_limit' => ['nullable', 'string', 'max:128'],
+            'rows.*.profile' => ['nullable', 'string', 'max:128'],
+            'rows.*.status' => ['nullable', 'string', 'max:32'],
+            'rows.*.vlan_id' => ['nullable', 'integer', 'min:0', 'max:4095'],
+            'rows.*.mac_address' => ['nullable', 'string', 'max:32'],
+            'rows.*.phone_number' => ['nullable', 'string', 'max:32'],
+        ]);
+
+        try {
+            $summary = $this->applyRollbackService->createPreviewBatch(
+                tenantId: $tenantId,
+                rows: $validated['rows'],
+                fileName: isset($validated['file_name']) ? (string) $validated['file_name'] : 'mikrotik_preview.json',
+            );
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'data' => null, 'error' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['success' => true, 'data' => $summary, 'error' => null], 201);
+    }
+
+    /**
      * Atomically apply a previewed/validated import batch.
      */
     public function apply(Request $request, string $batchId): JsonResponse

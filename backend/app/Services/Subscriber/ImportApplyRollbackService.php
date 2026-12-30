@@ -27,6 +27,150 @@ final class ImportApplyRollbackService
     ) {}
 
     /**
+     * [15.1] Create a persisted, tenant-scoped preview/validated import batch that
+     * apply() can consume end-to-end. NEVER stores plaintext passwords in preview_payload.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{
+     *   tenant_id: int,
+     *   batch_id: string,
+     *   status: string,
+     *   total_rows: int,
+     *   to_create: int,
+     *   to_update: int,
+     *   duplicate_rows: int,
+     *   has_conflicts: bool,
+     *   rows: list<array<string, mixed>>
+     * }
+     */
+    public function createPreviewBatch(int $tenantId, array $rows, string $fileName = 'mikrotik_preview.json'): array
+    {
+        if ($tenantId <= 0) {
+            throw new InvalidArgumentException('Import preview requires a valid positive tenant_id.');
+        }
+
+        if ($rows === []) {
+            throw new InvalidArgumentException('Import preview requires at least one row.');
+        }
+
+        $safeFileName = mb_substr(trim($fileName) !== '' ? trim($fileName) : 'mikrotik_preview.json', 0, 255, 'UTF-8');
+        $batchId = 'BATCH-'.strtoupper(Str::random(12));
+        $now = Carbon::now();
+
+        return DB::transaction(function () use ($tenantId, $rows, $safeFileName, $batchId, $now): array {
+            PostgresTenantGuc::set($tenantId);
+
+            // Prefix keys with 'u:' to prevent PHP int-key coercion on numeric usernames.
+            $existingMap = [];
+            foreach (
+                DB::table('subscribers')
+                    ->where('tenant_id', $tenantId)
+                    ->get(['subscriber_id', 'username']) as $sub
+            ) {
+                $existingMap['u:'.(string) $sub->username] = (string) $sub->subscriber_id;
+            }
+
+            $seenKeys = [];
+            $normalized = [];
+            $duplicatePreview = [];
+            $errors = [];
+            $toCreate = 0;
+            $toUpdate = 0;
+            $duplicateRows = 0;
+            $hasConflicts = false;
+
+            foreach ($rows as $idx => $entry) {
+                if (! is_array($entry)) {
+                    $hasConflicts = true;
+                    $errors[] = ['row' => $idx, 'message' => 'Row must be an object.'];
+
+                    continue;
+                }
+
+                $username = trim((string) ($entry['username'] ?? $entry['name'] ?? ''));
+                if ($username === '') {
+                    $hasConflicts = true;
+                    $errors[] = ['row' => $idx, 'message' => 'Username is required.'];
+
+                    continue;
+                }
+
+                $mapKey = 'u:'.$username;
+                $rowConflicts = [];
+                if (isset($seenKeys[$mapKey])) {
+                    $rowConflicts[] = 'duplicate_in_payload';
+                    $duplicatePreview[] = ['row' => $idx, 'username' => $username, 'code' => 'duplicate_in_payload'];
+                    $duplicateRows++;
+                    $hasConflicts = true;
+                } else {
+                    $seenKeys[$mapKey] = true;
+                }
+
+                $existingSubId = $existingMap[$mapKey] ?? null;
+                if ($existingSubId !== null) {
+                    $actionPreview = 'update';
+                    $toUpdate++;
+                } else {
+                    $actionPreview = 'create';
+                    $toCreate++;
+                }
+
+                $passwordProvided = trim((string) ($entry['password'] ?? '')) !== '';
+
+                // Strip plaintext passwords and secret-bearing fields before persisting preview_payload.
+                $row = [
+                    'username' => $username,
+                    'password_provided' => $passwordProvided,
+                    'bandwidth_profile' => (string) ($entry['bandwidth_profile'] ?? $entry['rate_limit'] ?? $entry['profile'] ?? '20M/20M'),
+                    'status' => (string) ($entry['status'] ?? 'active'),
+                    'vlan_id' => isset($entry['vlan_id']) ? (int) $entry['vlan_id'] : null,
+                    'mac_address' => isset($entry['mac_address']) ? (string) $entry['mac_address'] : null,
+                    'phone_number' => isset($entry['phone_number']) ? (string) $entry['phone_number'] : null,
+                    'action_preview' => $actionPreview,
+                    'existing_subscriber_id' => $existingSubId,
+                ];
+                if ($rowConflicts !== []) {
+                    $row['conflicts'] = $rowConflicts;
+                }
+
+                $normalized[] = $row;
+            }
+
+            $status = $hasConflicts ? 'previewed' : 'validated';
+
+            ImportBatch::withoutGlobalScopes()->create([
+                'tenant_id' => $tenantId,
+                'batch_id' => $batchId,
+                'file_name' => $safeFileName,
+                'file_path' => 'subscriber-imports/'.$safeFileName,
+                'status' => $status,
+                'total_rows' => count($normalized),
+                'processed_rows' => 0,
+                'success_rows' => 0,
+                'failed_rows' => count($errors),
+                'duplicate_rows' => $duplicateRows,
+                'errors' => $errors !== [] ? $errors : null,
+                'duplicate_preview' => $duplicatePreview !== [] ? $duplicatePreview : null,
+                'preview_payload' => $normalized,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            return [
+                'tenant_id' => $tenantId,
+                'batch_id' => $batchId,
+                'status' => $status,
+                'total_rows' => count($normalized),
+                'to_create' => $toCreate,
+                'to_update' => $toUpdate,
+                'duplicate_rows' => $duplicateRows,
+                'has_conflicts' => $hasConflicts,
+                'rows' => $normalized,
+            ];
+        });
+    }
+
+    /**
      * Atomically apply a previewed/validated import batch for a tenant.
      *
      * @param  list<array<string, mixed>>|null  $rowsOverride
