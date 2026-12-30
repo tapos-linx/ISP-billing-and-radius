@@ -217,4 +217,53 @@ final class Spec03ReconcileAndSupportViewTest extends TestCase
         $this->expectException(ModelNotFoundException::class);
         app(UnifiedSupportViewService::class)->getSubscriberView($this->tenantB, $username);
     }
+
+    public function test_hardening_numeric_usernames_empty_snapshot_resolution_and_rbac(): void
+    {
+        // [17.4] Numeric username '10001' must remain a strict string in maps and payloads.
+        DB::transaction(function (): void {
+            PostgresTenantGuc::set($this->tenantA);
+            DB::table('subscribers')->insert([
+                'subscriber_id' => (string) Str::uuid(),
+                'tenant_id' => $this->tenantA,
+                'username' => '10001',
+                'bandwidth_profile' => '20M/20M',
+                'status' => 'active',
+                'created_at' => now(),
+            ]);
+        });
+
+        $svc = app(RouterReconciliationService::class);
+        // [17.1] Empty router_users snapshot [] is valid and detects missing_on_router.
+        $emptyRun = $svc->reconcileSnapshot($this->tenantA, 20, []);
+        $this->assertSame(1, $emptyRun['total_drifts']);
+        $this->assertSame('10001', $emptyRun['items'][0]['username']);
+        $this->assertSame(RouterReconciliationService::DRIFT_MISSING_ON_ROUTER, $emptyRun['items'][0]['drift_type']);
+
+        // [17.5] Follow-up clean snapshot resolves the previously open drift row.
+        $cleanRun = $svc->reconcileSnapshot($this->tenantA, 20, [
+            ['username' => '10001', 'profile' => '20M/20M'],
+        ]);
+        $this->assertSame(0, $cleanRun['total_drifts']);
+        $this->assertSame([], $svc->listQueue($this->tenantA, 'pending'));
+        $resolved = $svc->listQueue($this->tenantA, 'resolved');
+        $this->assertCount(1, $resolved);
+        $this->assertSame('10001', $resolved[0]['username']);
+
+        // [17.7 & 17.8] Verify tightened least-privilege RBAC middleware.
+        $routes = collect(app('router')->getRoutes()->getRoutes());
+        $backupListRoute = $routes->first(
+            static fn ($r): bool => str_ends_with($r->uri(), 'router-backups') && in_array('GET', $r->methods(), true)
+        );
+        $this->assertNotNull($backupListRoute);
+        $this->assertContains('permission:nas.view', $backupListRoute->gatherMiddleware());
+        $this->assertNotContains('permission:subscribers.view', $backupListRoute->gatherMiddleware());
+
+        $supportRoute = $routes->first(
+            static fn ($r): bool => str_ends_with($r->uri(), 'support/subscribers/{username}')
+        );
+        $this->assertNotNull($supportRoute);
+        $this->assertContains('permission:subscribers.view', $supportRoute->gatherMiddleware());
+        $this->assertContains('permission:radius.view_sessions', $supportRoute->gatherMiddleware());
+    }
 }

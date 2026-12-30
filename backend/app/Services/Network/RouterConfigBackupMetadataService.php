@@ -64,6 +64,13 @@ final class RouterConfigBackupMetadataService
         return DB::transaction(function () use ($tenantId, $nasId, $checksum, $byteSize, $path, $key, $capturedAt, $now): array {
             PostgresTenantGuc::set($tenantId);
 
+            // [17.2] Serialize concurrent inserts for the same (tenant_id, idempotency_key).
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                $unpacked = unpack('l', pack('l', crc32("spec03_backup:{$tenantId}:{$key}")));
+                $lockKey = $unpacked !== false ? (int) $unpacked[1] : 0;
+                DB::statement('SELECT pg_advisory_xact_lock(?, ?)', [$tenantId, $lockKey]);
+            }
+
             $existing = DB::table('router_config_backups')
                 ->where('tenant_id', $tenantId)
                 ->where('idempotency_key', $key)

@@ -32,7 +32,7 @@ final class RouterReconciliationController extends Controller
     {
         $validated = $request->validate([
             'nas_id' => ['required', 'integer', 'min:1'],
-            'router_users' => ['required', 'array'],
+            'router_users' => ['present', 'array'],
             'router_users.*.username' => ['required', 'string', 'max:64'],
             'router_users.*.profile' => ['nullable', 'string', 'max:128'],
             'active_sessions' => ['nullable', 'array'],
