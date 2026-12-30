@@ -52,10 +52,11 @@ final class ImportApplyRollbackService
         }
 
         $now = Carbon::now();
-        /** @var list<array{subscriber_id: string, username: string, password: string, rate_limit: string, status: string, tenant_id: int}> $radiusTargets */
+        /** @var list<array{subscriber_id: string, username: string, password: string, rate_limit: string, status: string, tenant_id: int, action: string}> $radiusTargets */
         $radiusTargets = [];
+        $replayed = false;
 
-        $result = DB::transaction(function () use ($tenantId, $batchId, $rowsOverride, $now, &$radiusTargets): array {
+        $result = DB::transaction(function () use ($tenantId, $batchId, $rowsOverride, $now, &$radiusTargets, &$replayed): array {
             PostgresTenantGuc::set($tenantId);
 
             /** @var ImportBatch|null $batch */
@@ -70,10 +71,30 @@ final class ImportApplyRollbackService
             }
 
             if ($batch->status === 'applied') {
+                $replayed = true;
                 $existingItems = DB::table('import_batch_items')
                     ->where('tenant_id', $tenantId)
                     ->where('batch_id', $batchId)
-                    ->get(['action']);
+                    ->get(['entity_id', 'username', 'action', 'applied_snapshot', 'radius_synced', 'rollback_status']);
+
+                // [15.6] Re-queue any items whose post-commit RADIUS sync did not yet succeed.
+                $passwordMap = $this->buildPasswordLookup($rowsOverride ?? (is_array($batch->preview_payload) ? $batch->preview_payload : []));
+                foreach ($existingItems as $item) {
+                    if (! (bool) $item->radius_synced && (string) $item->rollback_status === 'applied') {
+                        /** @var array<string, mixed> $snap */
+                        $snap = is_string($item->applied_snapshot) ? (json_decode($item->applied_snapshot, true) ?: []) : [];
+                        $itemUser = (string) $item->username;
+                        $radiusTargets[] = [
+                            'subscriber_id' => (string) $item->entity_id,
+                            'username' => $itemUser,
+                            'password' => $passwordMap[$itemUser] ?? '',
+                            'rate_limit' => (string) ($snap['bandwidth_profile'] ?? '20M/20M'),
+                            'status' => (string) ($snap['status'] ?? 'active'),
+                            'tenant_id' => $tenantId,
+                            'action' => (string) $item->action,
+                        ];
+                    }
+                }
 
                 return [
                     'tenant_id' => $tenantId,
@@ -140,16 +161,20 @@ final class ImportApplyRollbackService
             $updated = 0;
 
             foreach ($normalizedRows as $row) {
-                // subscribers is distributed by subscriber_id on Citus, so FOR UPDATE
-                // cannot filter solely on (tenant_id, username); the enclosing batch row
-                // is already locked via lockForUpdate().
+                // [15.2] Serialize concurrent cross-batch lookup/insert for the same (tenant_id, username).
+                // Advisory xact locks run on the coordinator and auto-release at transaction end.
+                if (DB::connection()->getDriverName() === 'pgsql') {
+                    $unpacked = unpack('l', pack('l', crc32("spec06_import:{$tenantId}:{$row['username']}")));
+                    $lockKey = $unpacked !== false ? (int) $unpacked[1] : 0;
+                    DB::statement('SELECT pg_advisory_xact_lock(?, ?)', [$tenantId, $lockKey]);
+                }
+
                 $existing = DB::table('subscribers')
                     ->where('tenant_id', $tenantId)
                     ->where('username', $row['username'])
                     ->first();
 
                 $priorSnapshot = null;
-                $radiusSynced = false;
 
                 if ($existing !== null) {
                     $subId = (string) $existing->subscriber_id;
@@ -207,7 +232,9 @@ final class ImportApplyRollbackService
                     $created++;
                 }
 
-                if ($row['password'] !== '') {
+                // [15.4] Sync RADIUS for both passworded rows and passwordless status/bandwidth updates.
+                // [15.6] Persist radius_synced = false inside the tx; flip true only after post-commit sync succeeds.
+                if ($row['password'] !== '' || $action === 'updated') {
                     $radiusTargets[] = [
                         'subscriber_id' => $subId,
                         'username' => $row['username'],
@@ -215,9 +242,20 @@ final class ImportApplyRollbackService
                         'rate_limit' => $row['bandwidth_profile'],
                         'status' => $row['status'],
                         'tenant_id' => $tenantId,
+                        'action' => $action,
                     ];
-                    $radiusSynced = true;
                 }
+
+                // [15.5] Never store plaintext passwords or secrets in audit snapshots.
+                $appliedSnapshot = [
+                    'username' => $row['username'],
+                    'password_provided' => $row['password'] !== '',
+                    'bandwidth_profile' => $row['bandwidth_profile'],
+                    'status' => $row['status'],
+                    'vlan_id' => $row['vlan_id'],
+                    'mac_address' => $row['mac_address'],
+                    'phone_number' => $row['phone_number'],
+                ];
 
                 DB::table('import_batch_items')->insert([
                     'id' => (string) Str::uuid(),
@@ -228,8 +266,8 @@ final class ImportApplyRollbackService
                     'username' => $row['username'],
                     'action' => $action,
                     'prior_snapshot' => $priorSnapshot !== null ? json_encode($priorSnapshot, JSON_THROW_ON_ERROR) : null,
-                    'applied_snapshot' => json_encode($row, JSON_THROW_ON_ERROR),
-                    'radius_synced' => $radiusSynced,
+                    'applied_snapshot' => json_encode($appliedSnapshot, JSON_THROW_ON_ERROR),
+                    'radius_synced' => false,
                     'rollback_status' => 'applied',
                     'created_at' => $now,
                     'updated_at' => $now,
@@ -256,10 +294,36 @@ final class ImportApplyRollbackService
             ];
         });
 
-        // Sync RADIUS outside the main batch DB lock so Redis/cache writes never hold row locks.
+        // [15.4 / 15.6] Sync RADIUS outside the main batch DB lock, flipping radius_synced = true
+        // ONLY after each sync completes successfully so failures are retried on re-apply.
         foreach ($radiusTargets as $target) {
-            $this->radiusSyncService->syncSubscriber($target);
+            if ($target['password'] !== '') {
+                $this->radiusSyncService->syncSubscriber([
+                    'subscriber_id' => $target['subscriber_id'],
+                    'username' => $target['username'],
+                    'password' => $target['password'],
+                    'rate_limit' => $target['rate_limit'],
+                    'status' => $target['status'],
+                    'tenant_id' => $target['tenant_id'],
+                ]);
+            } else {
+                $this->syncPasswordlessAttributes($target['tenant_id'], $target['subscriber_id'], $target['username'], $target['rate_limit'], $target['status']);
+            }
+
+            DB::transaction(function () use ($tenantId, $batchId, $target, $now): void {
+                PostgresTenantGuc::set($tenantId);
+                DB::table('import_batch_items')
+                    ->where('tenant_id', $tenantId)
+                    ->where('batch_id', $batchId)
+                    ->where('username', $target['username'])
+                    ->update([
+                        'radius_synced' => true,
+                        'updated_at' => $now,
+                    ]);
+            });
         }
+
+        unset($replayed);
 
         return $result;
     }
@@ -413,7 +477,7 @@ final class ImportApplyRollbackService
             $batch->update([
                 'status' => 'rolled_back',
                 'rolled_back_at' => $now,
-                'rollback_reason' => $reason !== null ? substr(trim($reason), 0, 255) : null,
+                'rollback_reason' => $reason !== null ? mb_substr(trim($reason), 0, 255, 'UTF-8') : null,
             ]);
 
             return [
@@ -432,5 +496,87 @@ final class ImportApplyRollbackService
         }
 
         return $result;
+    }
+
+    /**
+     * [15.4] Enforce status & bandwidth changes in radreply/aaa_user_directory and evict
+     * Redis auth cache WITHOUT overwriting or clearing the existing SSHA-Password row.
+     */
+    private function syncPasswordlessAttributes(
+        int $tenantId,
+        string $subscriberId,
+        string $username,
+        string $rateLimit,
+        string $status,
+    ): void {
+        $pool = $status === 'active' ? 'pppoe_active_pool' : 'walled_garden_pool';
+
+        DB::transaction(function () use ($tenantId, $subscriberId, $username, $rateLimit, $status, $pool): void {
+            PostgresTenantGuc::set($tenantId);
+
+            $updatedPool = DB::table('radreply')
+                ->where('tenant_id', $tenantId)
+                ->where('subscriber_id', $subscriberId)
+                ->where('username', $username)
+                ->where('attribute', 'Framed-Pool')
+                ->update(['op' => ':=', 'value' => $pool]);
+
+            if ($updatedPool === 0) {
+                DB::table('radreply')->insert([
+                    'tenant_id' => $tenantId,
+                    'subscriber_id' => $subscriberId,
+                    'username' => $username,
+                    'attribute' => 'Framed-Pool',
+                    'op' => ':=',
+                    'value' => $pool,
+                ]);
+            }
+
+            $updatedRate = DB::table('radreply')
+                ->where('tenant_id', $tenantId)
+                ->where('subscriber_id', $subscriberId)
+                ->where('username', $username)
+                ->where('attribute', 'Mikrotik-Rate-Limit')
+                ->update(['op' => ':=', 'value' => $rateLimit]);
+
+            if ($updatedRate === 0) {
+                DB::table('radreply')->insert([
+                    'tenant_id' => $tenantId,
+                    'subscriber_id' => $subscriberId,
+                    'username' => $username,
+                    'attribute' => 'Mikrotik-Rate-Limit',
+                    'op' => ':=',
+                    'value' => $rateLimit,
+                ]);
+            }
+
+            DB::table('aaa_user_directory')
+                ->where('tenant_id', $tenantId)
+                ->where('subscriber_id', $subscriberId)
+                ->where('username', $username)
+                ->update(['status' => $status, 'updated_at' => Carbon::now()]);
+        });
+
+        $this->radiusSyncService->invalidateFastPathCache($tenantId, $username);
+    }
+
+    /**
+     * @param  array<mixed>  $rows
+     * @return array<string, string>
+     */
+    private function buildPasswordLookup(array $rows): array
+    {
+        $map = [];
+        foreach ($rows as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+            $username = trim((string) ($entry['username'] ?? $entry['name'] ?? ''));
+            if ($username !== '') {
+                $map[$username] = (string) ($entry['password'] ?? '');
+            }
+        }
+
+        return $map;
     }
 }
