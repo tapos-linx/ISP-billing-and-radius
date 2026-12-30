@@ -484,6 +484,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function (): void {
         // Phase 5: Bulk Subscriber Import Routes — Authenticated + RBAC
         Route::middleware(['auth.token', 'throttle:api-v1'])->prefix('subscribers/import')->group(function (): void {
             Route::post('/', [ImportController::class, 'store'])->middleware('permission:subscribers.create');
+            Route::post('/preview', [ImportController::class, 'preview'])->middleware('permission:subscribers.create');
             Route::get('/', [ImportController::class, 'index'])->middleware('permission:subscribers.view');
             Route::get('/{batchId}', [ImportController::class, 'show'])->middleware('permission:subscribers.view');
             Route::post('/{batchId}/apply', [ImportController::class, 'apply'])->middleware('permission:subscribers.create');
