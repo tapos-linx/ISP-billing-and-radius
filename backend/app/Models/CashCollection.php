@@ -20,6 +20,10 @@ class CashCollection extends Model
 
     public const STATUS_PENDING = 'pending';
 
+    public const STATUS_APPROVED = 'approved';
+
+    public const STATUS_REJECTED = 'rejected';
+
     public const STATUS_VERIFIED = 'verified';
 
     public const STATUS_DEPOSITED = 'deposited';
@@ -52,6 +56,8 @@ class CashCollection extends Model
         'zone_id',
         'receipt_number',
         'amount_bdt',
+        'idempotency_key',
+        'payment_reference',
         'collected_at',
         'notes',
     ];
@@ -63,10 +69,14 @@ class CashCollection extends Model
             'collector_id' => 'integer',
             'zone_id' => 'integer',
             'verified_by' => 'integer',
+            'approved_by' => 'integer',
+            'rejected_by' => 'integer',
             'deposited_by' => 'integer',
             'amount_bdt' => 'decimal:2',
             'collected_at' => 'datetime',
             'verified_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'rejected_at' => 'datetime',
             'deposited_at' => 'datetime',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
@@ -111,6 +121,16 @@ class CashCollection extends Model
     public function verifiedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function rejectedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
     }
 
     public function depositedBy(): BelongsTo

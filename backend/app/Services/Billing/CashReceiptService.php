@@ -92,6 +92,22 @@ class CashReceiptService
             'name' => $collector !== null ? (string) $collector->name : null,
         ];
 
+        $approverId = $collection->getAttribute('approved_by');
+        /** @var User|null $approver */
+        $approver = $collection->relationLoaded('approvedBy')
+            ? $collection->getRelation('approvedBy')
+            : ($approverId !== null
+                ? User::query()
+                    ->where('tenant_id', $tenantId)
+                    ->whereKey((int) $approverId)
+                    ->first()
+                : null);
+
+        $approverInfo = [
+            'id' => $approverId !== null ? (int) $approverId : null,
+            'name' => $approver !== null ? (string) $approver->name : null,
+        ];
+
         $maskedReference = $this->maskReference($collection->deposit_reference);
 
         return [
@@ -109,6 +125,7 @@ class CashReceiptService
             'invoice_id' => $collection->invoice_id !== null ? (string) $collection->invoice_id : null,
             'subscriber' => $subscriberInfo,
             'collector' => $collectorInfo,
+            'approver' => $approverInfo,
             'reference' => $maskedReference,
             'lines' => $this->buildThermalLines(
                 lineWidth: $lineWidth,
