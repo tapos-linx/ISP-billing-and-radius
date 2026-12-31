@@ -34,6 +34,7 @@ class ImportBatchItem extends Model
         'prior_snapshot',
         'applied_snapshot',
         'applied_fingerprint',
+        'snapshot_schema_version',
         'radius_synced',
         'rollback_status',
         'rolled_back_at',
@@ -43,6 +44,7 @@ class ImportBatchItem extends Model
         'tenant_id' => 'integer',
         'prior_snapshot' => 'array',
         'applied_snapshot' => 'array',
+        'snapshot_schema_version' => 'integer',
         'radius_synced' => 'boolean',
         'rolled_back_at' => 'datetime',
     ];
