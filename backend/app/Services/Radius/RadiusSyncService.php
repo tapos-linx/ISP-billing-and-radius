@@ -274,16 +274,18 @@ final class RadiusSyncService
      */
     public function syncSubscriberModel(Subscriber $subscriber): void
     {
-        $nasId = $subscriber->nas_id ?? null;
-        $this->syncSubscriber([
+        $payload = [
             'subscriber_id' => $subscriber->subscriber_id,
             'username' => $subscriber->username,
             'password' => $subscriber->password ?? '',
             'rate_limit' => $subscriber->rate_limit ?? '20M/20M',
             'status' => $subscriber->status ?? 'active',
-            'nas_id' => $nasId,
             'tenant_id' => (int) $subscriber->tenant_id,
-        ]);
+        ];
+        if ($subscriber->nas_id !== null) {
+            $payload['nas_id'] = $subscriber->nas_id;
+        }
+        $this->syncSubscriber($payload);
     }
 
     /**
