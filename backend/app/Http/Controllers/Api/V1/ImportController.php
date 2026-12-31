@@ -225,12 +225,14 @@ class ImportController extends Controller
         }
 
         $reason = $request->input('reason');
+        $force = (bool) $request->boolean('force', false);
 
         try {
             $result = $this->applyRollbackService->rollback(
                 $tenantId,
                 $batchId,
-                is_string($reason) ? $reason : null
+                is_string($reason) ? $reason : null,
+                $force
             );
         } catch (ModelNotFoundException) {
             return response()->json(['success' => false, 'data' => null, 'error' => 'Import batch not found'], 404);
@@ -238,7 +240,9 @@ class ImportController extends Controller
             return response()->json(['success' => false, 'data' => null, 'error' => $e->getMessage()], 409);
         }
 
-        return response()->json(['success' => true, 'data' => $result, 'error' => null], 200);
+        $httpStatus = ($result['status'] === 'conflict') ? 409 : 200;
+
+        return response()->json(['success' => $result['status'] !== 'conflict', 'data' => $result, 'error' => $result['status'] === 'conflict' ? 'Rollback conflict detected' : null], $httpStatus);
     }
 
     private function resolveTenantId(): ?int

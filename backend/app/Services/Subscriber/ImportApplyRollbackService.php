@@ -401,6 +401,8 @@ final class ImportApplyRollbackService
                     'phone_number' => $row['phone_number'],
                 ];
 
+                $appliedFingerprint = $this->computeStateFingerprint($tenantId, $subId);
+
                 DB::table('import_batch_items')->insert([
                     'id' => (string) Str::uuid(),
                     'tenant_id' => $tenantId,
@@ -411,6 +413,7 @@ final class ImportApplyRollbackService
                     'action' => $action,
                     'prior_snapshot' => $priorSnapshot !== null ? json_encode($priorSnapshot, JSON_THROW_ON_ERROR) : null,
                     'applied_snapshot' => json_encode($appliedSnapshot, JSON_THROW_ON_ERROR),
+                    'applied_fingerprint' => $appliedFingerprint,
                     'radius_synced' => false,
                     'rollback_status' => 'applied',
                     'created_at' => $now,
@@ -462,6 +465,7 @@ final class ImportApplyRollbackService
                     ->where('username', $target['username'])
                     ->update([
                         'radius_synced' => true,
+                        'applied_fingerprint' => $this->computeStateFingerprint($tenantId, $target['subscriber_id']),
                         'updated_at' => $now,
                     ]);
             });
@@ -475,16 +479,22 @@ final class ImportApplyRollbackService
     /**
      * Idempotently roll back an applied import batch for a tenant.
      *
+     * [15.7] When applied_fingerprint is present and $force === false, verifies the
+     * current DB state still matches what apply() wrote. Any drifted item is marked
+     * rollback_status = 'conflict' and left untouched (fail closed).
+     *
      * @return array{
      *   tenant_id: int,
      *   batch_id: string,
      *   status: string,
      *   idempotent_replay: bool,
      *   deleted_created: int,
-     *   restored_updated: int
+     *   restored_updated: int,
+     *   conflicts: int,
+     *   conflict_items: list<array{id: string, username: string, reason: string}>
      * }
      */
-    public function rollback(int $tenantId, string $batchId, ?string $reason = null): array
+    public function rollback(int $tenantId, string $batchId, ?string $reason = null, bool $force = false): array
     {
         if ($tenantId <= 0) {
             throw new InvalidArgumentException('Import rollback requires a valid positive tenant_id.');
@@ -499,7 +509,7 @@ final class ImportApplyRollbackService
         /** @var list<array{subscriber_id: string, username: string, action: string}> $evictTargets */
         $evictTargets = [];
 
-        $result = DB::transaction(function () use ($tenantId, $batchId, $reason, $now, &$evictTargets): array {
+        $result = DB::transaction(function () use ($tenantId, $batchId, $reason, $force, $now, &$evictTargets): array {
             PostgresTenantGuc::set($tenantId);
 
             /** @var ImportBatch|null $batch */
@@ -526,6 +536,8 @@ final class ImportApplyRollbackService
                     'idempotent_replay' => true,
                     'deleted_created' => $existingItems->where('action', 'created')->count(),
                     'restored_updated' => $existingItems->where('action', 'updated')->count(),
+                    'conflicts' => 0,
+                    'conflict_items' => [],
                 ];
             }
 
@@ -538,7 +550,7 @@ final class ImportApplyRollbackService
             $items = DB::table('import_batch_items')
                 ->where('tenant_id', $tenantId)
                 ->where('batch_id', $batchId)
-                ->where('rollback_status', 'applied')
+                ->whereIn('rollback_status', ['applied', 'conflict'])
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->lockForUpdate()
@@ -546,10 +558,38 @@ final class ImportApplyRollbackService
 
             $deletedCreated = 0;
             $restoredUpdated = 0;
+            $conflicts = 0;
+            $conflictItems = [];
 
             foreach ($items as $item) {
                 $subId = (string) $item->entity_id;
                 $username = (string) $item->username;
+                $storedFingerprint = isset($item->applied_fingerprint) && is_string($item->applied_fingerprint) && $item->applied_fingerprint !== ''
+                    ? $item->applied_fingerprint
+                    : null;
+
+                // [15.7] Fail closed on post-apply drift unless explicitly overridden with $force = true.
+                if ($storedFingerprint !== null && ! $force) {
+                    $currentFingerprint = $this->computeStateFingerprint($tenantId, $subId);
+                    if (! hash_equals($storedFingerprint, $currentFingerprint)) {
+                        DB::table('import_batch_items')
+                            ->where('tenant_id', $tenantId)
+                            ->where('id', (string) $item->id)
+                            ->update([
+                                'rollback_status' => 'conflict',
+                                'updated_at' => $now,
+                            ]);
+
+                        $conflicts++;
+                        $conflictItems[] = [
+                            'id' => (string) $item->id,
+                            'username' => $username,
+                            'reason' => 'Subscriber state changed after batch apply; pass force=true to override.',
+                        ];
+
+                        continue;
+                    }
+                }
 
                 if ((string) $item->action === 'created') {
                     DB::table('radcheck')
@@ -618,6 +658,19 @@ final class ImportApplyRollbackService
                     ]);
             }
 
+            if ($conflicts > 0) {
+                return [
+                    'tenant_id' => $tenantId,
+                    'batch_id' => $batchId,
+                    'status' => 'conflict',
+                    'idempotent_replay' => false,
+                    'deleted_created' => $deletedCreated,
+                    'restored_updated' => $restoredUpdated,
+                    'conflicts' => $conflicts,
+                    'conflict_items' => $conflictItems,
+                ];
+            }
+
             $batch->update([
                 'status' => 'rolled_back',
                 'rolled_back_at' => $now,
@@ -631,6 +684,8 @@ final class ImportApplyRollbackService
                 'idempotent_replay' => false,
                 'deleted_created' => $deletedCreated,
                 'restored_updated' => $restoredUpdated,
+                'conflicts' => 0,
+                'conflict_items' => [],
             ];
         });
 
@@ -702,6 +757,36 @@ final class ImportApplyRollbackService
         });
 
         $this->radiusSyncService->invalidateFastPathCache($tenantId, $username);
+    }
+
+    /**
+     * [15.7] Compute a deterministic SHA-256 fingerprint over the exact subscriber
+     * fields and Framed-Pool state managed by apply() / rollback().
+     */
+    public function computeStateFingerprint(int $tenantId, string $subscriberId): string
+    {
+        $sub = DB::table('subscribers')
+            ->where('tenant_id', $tenantId)
+            ->where('subscriber_id', $subscriberId)
+            ->first(['status', 'bandwidth_profile', 'vlan_id', 'mac_address', 'phone_number']);
+
+        $framedPool = DB::table('radreply')
+            ->where('tenant_id', $tenantId)
+            ->where('subscriber_id', $subscriberId)
+            ->where('attribute', 'Framed-Pool')
+            ->value('value');
+
+        $canonical = [
+            'exists' => $sub !== null,
+            'status' => $sub !== null ? (string) $sub->status : null,
+            'bandwidth_profile' => ($sub !== null && $sub->bandwidth_profile !== null) ? (string) $sub->bandwidth_profile : null,
+            'vlan_id' => ($sub !== null && $sub->vlan_id !== null) ? (int) $sub->vlan_id : null,
+            'mac_address' => ($sub !== null && $sub->mac_address !== null) ? (string) $sub->mac_address : null,
+            'phone_number' => ($sub !== null && $sub->phone_number !== null) ? (string) $sub->phone_number : null,
+            'framed_pool' => $framedPool !== null ? (string) $framedPool : null,
+        ];
+
+        return hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR));
     }
 
     /**
