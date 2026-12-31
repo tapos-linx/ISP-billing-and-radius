@@ -38,6 +38,7 @@ final class RouterReconciliationController extends Controller
             'active_sessions' => ['nullable', 'array'],
             'active_sessions.*.username' => ['required', 'string', 'max:64'],
             'active_sessions.*.session_id' => ['nullable', 'string', 'max:128'],
+            'include_unassigned' => ['nullable', 'boolean'],
             'tenant_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
@@ -48,6 +49,7 @@ final class RouterReconciliationController extends Controller
             nasId: (int) $validated['nas_id'],
             routerUsers: $validated['router_users'],
             activeSessions: $validated['active_sessions'] ?? [],
+            includeUnassigned: (bool) ($validated['include_unassigned'] ?? true),
         );
 
         return response()->json(['status' => 'success', 'data' => $result]);

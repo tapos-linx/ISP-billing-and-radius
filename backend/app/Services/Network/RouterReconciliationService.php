@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Network;
 
+use App\Models\Subscriber;
 use App\Services\Tenant\PostgresTenantGuc;
+use App\Services\Tenant\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -51,226 +53,238 @@ final class RouterReconciliationService
         array $routerUsers,
         array $activeSessions = [],
         ?Carbon $now = null,
+        bool $includeUnassigned = true,
     ): array {
         if ($tenantId <= 0 || $nasId <= 0) {
             throw new InvalidArgumentException('Reconciliation requires valid positive tenant_id and nas_id.');
         }
 
         $now = $now ?? Carbon::now();
+        $tenantContext = app(TenantContext::class);
+        $previousTenantId = $tenantContext->getTenantId();
+        $previousSuperAdmin = $tenantContext->isSuperAdmin();
 
-        return DB::transaction(function () use ($tenantId, $nasId, $routerUsers, $activeSessions, $now): array {
-            PostgresTenantGuc::set($tenantId);
+        try {
+            return DB::transaction(function () use ($tenantId, $nasId, $routerUsers, $activeSessions, $now, $includeUnassigned, $tenantContext): array {
+                $tenantContext->setTenantId($tenantId);
+                PostgresTenantGuc::set($tenantId);
 
-            // [17.4] Prefix map keys with 'u:' to prevent PHP integer-key coercion for numeric usernames (e.g. '10001').
-            $dbSubscribers = [];
-            foreach (
-                DB::table('subscribers')
-                    ->where('tenant_id', $tenantId)
-                    ->get(['subscriber_id', 'username', 'status', 'bandwidth_profile']) as $row
-            ) {
-                $uname = (string) $row->username;
-                $dbSubscribers['u:'.$uname] = $row;
-            }
-
-            $routerMap = [];
-            foreach ($routerUsers as $entry) {
-                $username = trim((string) ($entry['username'] ?? ''));
-                if ($username === '') {
-                    continue;
+                // [17.4] Prefix map keys with 'u:' to prevent PHP integer-key coercion for numeric usernames (e.g. '10001').
+                $dbSubscribers = [];
+                foreach (
+                    Subscriber::query()
+                        ->forNas($nasId, includeUnassigned: $includeUnassigned)
+                        ->get(['subscriber_id', 'username', 'status', 'bandwidth_profile']) as $row
+                ) {
+                    $uname = (string) $row->username;
+                    $dbSubscribers['u:'.$uname] = $row;
                 }
-                $routerMap['u:'.$username] = [
-                    'username' => $username,
-                    'profile' => isset($entry['profile']) ? (string) $entry['profile'] : null,
-                ];
-            }
 
-            $drifts = [];
+                $routerMap = [];
+                foreach ($routerUsers as $entry) {
+                    $username = trim((string) ($entry['username'] ?? ''));
+                    if ($username === '') {
+                        continue;
+                    }
+                    $routerMap['u:'.$username] = [
+                        'username' => $username,
+                        'profile' => isset($entry['profile']) ? (string) $entry['profile'] : null,
+                    ];
+                }
 
-            // 1. DB active subscribers missing from router or with profile mismatch.
-            foreach ($dbSubscribers as $mapKey => $sub) {
-                $username = (string) $sub->username;
-                $status = (string) $sub->status;
-                $expectedProfile = $sub->bandwidth_profile !== null ? (string) $sub->bandwidth_profile : null;
+                $drifts = [];
 
-                if ($status === 'active') {
-                    if (! array_key_exists($mapKey, $routerMap)) {
+                // 1. DB active subscribers missing from router or with profile mismatch.
+                foreach ($dbSubscribers as $mapKey => $sub) {
+                    $username = (string) $sub->username;
+                    $status = (string) $sub->status;
+                    $expectedProfile = $sub->bandwidth_profile !== null ? (string) $sub->bandwidth_profile : null;
+
+                    if ($status === 'active') {
+                        if (! array_key_exists($mapKey, $routerMap)) {
+                            $drifts[] = [
+                                'subscriber_id' => (string) $sub->subscriber_id,
+                                'username' => $username,
+                                'drift_type' => self::DRIFT_MISSING_ON_ROUTER,
+                                'expected_value' => $expectedProfile,
+                                'actual_value' => null,
+                            ];
+                        } elseif ($expectedProfile !== null && $routerMap[$mapKey]['profile'] !== null && $routerMap[$mapKey]['profile'] !== $expectedProfile) {
+                            $drifts[] = [
+                                'subscriber_id' => (string) $sub->subscriber_id,
+                                'username' => $username,
+                                'drift_type' => self::DRIFT_PROFILE_MISMATCH,
+                                'expected_value' => $expectedProfile,
+                                'actual_value' => $routerMap[$mapKey]['profile'],
+                            ];
+                        }
+                    }
+                }
+
+                // 2. Router users not known in DB -> unauthorized PPP.
+                foreach ($routerMap as $mapKey => $routerEntry) {
+                    if (! array_key_exists($mapKey, $dbSubscribers)) {
                         $drifts[] = [
-                            'subscriber_id' => (string) $sub->subscriber_id,
-                            'username' => $username,
-                            'drift_type' => self::DRIFT_MISSING_ON_ROUTER,
-                            'expected_value' => $expectedProfile,
-                            'actual_value' => null,
-                        ];
-                    } elseif ($expectedProfile !== null && $routerMap[$mapKey]['profile'] !== null && $routerMap[$mapKey]['profile'] !== $expectedProfile) {
-                        $drifts[] = [
-                            'subscriber_id' => (string) $sub->subscriber_id,
-                            'username' => $username,
-                            'drift_type' => self::DRIFT_PROFILE_MISMATCH,
-                            'expected_value' => $expectedProfile,
-                            'actual_value' => $routerMap[$mapKey]['profile'],
+                            'subscriber_id' => null,
+                            'username' => $routerEntry['username'],
+                            'drift_type' => self::DRIFT_UNAUTHORIZED_PPP,
+                            'expected_value' => null,
+                            'actual_value' => $routerEntry['profile'],
                         ];
                     }
                 }
-            }
 
-            // 2. Router users not known in DB -> unauthorized PPP.
-            foreach ($routerMap as $mapKey => $routerEntry) {
-                if (! array_key_exists($mapKey, $dbSubscribers)) {
-                    $drifts[] = [
-                        'subscriber_id' => null,
-                        'username' => $routerEntry['username'],
-                        'drift_type' => self::DRIFT_UNAUTHORIZED_PPP,
-                        'expected_value' => null,
-                        'actual_value' => $routerEntry['profile'],
-                    ];
-                }
-            }
+                // 3. Active PPP sessions: unauthorized or stale (suspended/expired).
+                foreach ($activeSessions as $session) {
+                    $username = trim((string) ($session['username'] ?? ''));
+                    if ($username === '') {
+                        continue;
+                    }
+                    $mapKey = 'u:'.$username;
 
-            // 3. Active PPP sessions: unauthorized or stale (suspended/expired).
-            foreach ($activeSessions as $session) {
-                $username = trim((string) ($session['username'] ?? ''));
-                if ($username === '') {
-                    continue;
-                }
-                $mapKey = 'u:'.$username;
-
-                if (! array_key_exists($mapKey, $dbSubscribers)) {
-                    $drifts[] = [
-                        'subscriber_id' => null,
-                        'username' => $username,
-                        'drift_type' => self::DRIFT_UNAUTHORIZED_PPP,
-                        'expected_value' => null,
-                        'actual_value' => isset($session['session_id']) ? (string) $session['session_id'] : 'active_session',
-                    ];
-                } else {
-                    $sub = $dbSubscribers[$mapKey];
-                    if (in_array((string) $sub->status, ['expired', 'suspended'], true)) {
+                    if (! array_key_exists($mapKey, $dbSubscribers)) {
                         $drifts[] = [
-                            'subscriber_id' => (string) $sub->subscriber_id,
+                            'subscriber_id' => null,
                             'username' => $username,
-                            'drift_type' => self::DRIFT_STALE_SESSION,
-                            'expected_value' => (string) $sub->status,
+                            'drift_type' => self::DRIFT_UNAUTHORIZED_PPP,
+                            'expected_value' => null,
                             'actual_value' => isset($session['session_id']) ? (string) $session['session_id'] : 'active_session',
                         ];
+                    } else {
+                        $sub = $dbSubscribers[$mapKey];
+                        if (in_array((string) $sub->status, ['expired', 'suspended'], true)) {
+                            $drifts[] = [
+                                'subscriber_id' => (string) $sub->subscriber_id,
+                                'username' => $username,
+                                'drift_type' => self::DRIFT_STALE_SESSION,
+                                'expected_value' => (string) $sub->status,
+                                'actual_value' => isset($session['session_id']) ? (string) $session['session_id'] : 'active_session',
+                            ];
+                        }
                     }
                 }
-            }
 
-            $counts = [
-                self::DRIFT_MISSING_ON_ROUTER => 0,
-                self::DRIFT_UNAUTHORIZED_PPP => 0,
-                self::DRIFT_PROFILE_MISMATCH => 0,
-                self::DRIFT_STALE_SESSION => 0,
-            ];
-            $persisted = [];
-            $seenKeys = [];
+                $counts = [
+                    self::DRIFT_MISSING_ON_ROUTER => 0,
+                    self::DRIFT_UNAUTHORIZED_PPP => 0,
+                    self::DRIFT_PROFILE_MISMATCH => 0,
+                    self::DRIFT_STALE_SESSION => 0,
+                ];
+                $persisted = [];
+                $seenKeys = [];
 
-            foreach ($drifts as $drift) {
-                $idempotencyKey = hash('sha256', "{$tenantId}:{$nasId}:{$drift['username']}:{$drift['drift_type']}");
-                if (isset($seenKeys[$idempotencyKey])) {
-                    continue;
-                }
-                $seenKeys[$idempotencyKey] = true;
-                $counts[$drift['drift_type']]++;
+                foreach ($drifts as $drift) {
+                    $idempotencyKey = hash('sha256', "{$tenantId}:{$nasId}:{$drift['username']}:{$drift['drift_type']}");
+                    if (isset($seenKeys[$idempotencyKey])) {
+                        continue;
+                    }
+                    $seenKeys[$idempotencyKey] = true;
+                    $counts[$drift['drift_type']]++;
 
-                // [17.6] Serialize concurrent first-reconciliation upserts per (tenant_id, nas/username/drift).
-                if (DB::connection()->getDriverName() === 'pgsql') {
-                    $unpacked = unpack('l', pack('l', crc32("spec03_reconcile:{$tenantId}:{$idempotencyKey}")));
-                    $lockKey = $unpacked !== false ? (int) $unpacked[1] : 0;
-                    DB::statement('SELECT pg_advisory_xact_lock(?, ?)', [$tenantId, $lockKey]);
-                }
+                    // [17.6] Serialize concurrent first-reconciliation upserts per (tenant_id, nas/username/drift).
+                    if (DB::connection()->getDriverName() === 'pgsql') {
+                        $unpacked = unpack('l', pack('l', crc32("spec03_reconcile:{$tenantId}:{$idempotencyKey}")));
+                        $lockKey = $unpacked !== false ? (int) $unpacked[1] : 0;
+                        DB::statement('SELECT pg_advisory_xact_lock(?, ?)', [$tenantId, $lockKey]);
+                    }
 
-                $existing = DB::table('router_reconciliation_queue')
-                    ->where('tenant_id', $tenantId)
-                    ->where('idempotency_key', $idempotencyKey)
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($existing !== null) {
-                    $nextAttempt = ((int) $existing->attempt_count) + 1;
-                    $backoffSeconds = self::backoffSeconds($nextAttempt);
-                    $nextRetryAt = $now->copy()->addSeconds($backoffSeconds);
-                    $nextStatus = $nextAttempt >= self::MAX_ATTEMPTS ? 'failed' : 'retrying';
-
-                    DB::table('router_reconciliation_queue')
+                    $existing = DB::table('router_reconciliation_queue')
                         ->where('tenant_id', $tenantId)
-                        ->where('id', (string) $existing->id)
-                        ->update([
+                        ->where('idempotency_key', $idempotencyKey)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existing !== null) {
+                        $nextAttempt = ((int) $existing->attempt_count) + 1;
+                        $backoffSeconds = self::backoffSeconds($nextAttempt);
+                        $nextRetryAt = $now->copy()->addSeconds($backoffSeconds);
+                        $nextStatus = $nextAttempt >= self::MAX_ATTEMPTS ? 'failed' : 'retrying';
+
+                        DB::table('router_reconciliation_queue')
+                            ->where('tenant_id', $tenantId)
+                            ->where('id', (string) $existing->id)
+                            ->update([
+                                'status' => $nextStatus,
+                                'attempt_count' => $nextAttempt,
+                                'next_retry_at' => $nextRetryAt,
+                                'expected_value' => $drift['expected_value'],
+                                'actual_value' => $drift['actual_value'],
+                                'updated_at' => $now,
+                            ]);
+
+                        $persisted[] = [
+                            'id' => (string) $existing->id,
+                            'username' => $drift['username'],
+                            'drift_type' => $drift['drift_type'],
                             'status' => $nextStatus,
                             'attempt_count' => $nextAttempt,
-                            'next_retry_at' => $nextRetryAt,
+                            'next_retry_at' => $nextRetryAt->toIso8601String(),
+                            'idempotency_key' => $idempotencyKey,
+                        ];
+                    } else {
+                        $id = (string) Str::uuid();
+                        $nextRetryAt = $now->copy()->addSeconds(self::backoffSeconds(1));
+
+                        DB::table('router_reconciliation_queue')->insert([
+                            'id' => $id,
+                            'tenant_id' => $tenantId,
+                            'nas_id' => $nasId,
+                            'subscriber_id' => $drift['subscriber_id'],
+                            'username' => $drift['username'],
+                            'drift_type' => $drift['drift_type'],
+                            'status' => 'pending',
                             'expected_value' => $drift['expected_value'],
                             'actual_value' => $drift['actual_value'],
+                            'attempt_count' => 1,
+                            'next_retry_at' => $nextRetryAt,
+                            'last_error' => null,
+                            'idempotency_key' => $idempotencyKey,
+                            'created_at' => $now,
                             'updated_at' => $now,
                         ]);
 
-                    $persisted[] = [
-                        'id' => (string) $existing->id,
-                        'username' => $drift['username'],
-                        'drift_type' => $drift['drift_type'],
-                        'status' => $nextStatus,
-                        'attempt_count' => $nextAttempt,
-                        'next_retry_at' => $nextRetryAt->toIso8601String(),
-                        'idempotency_key' => $idempotencyKey,
-                    ];
-                } else {
-                    $id = (string) Str::uuid();
-                    $nextRetryAt = $now->copy()->addSeconds(self::backoffSeconds(1));
-
-                    DB::table('router_reconciliation_queue')->insert([
-                        'id' => $id,
-                        'tenant_id' => $tenantId,
-                        'nas_id' => $nasId,
-                        'subscriber_id' => $drift['subscriber_id'],
-                        'username' => $drift['username'],
-                        'drift_type' => $drift['drift_type'],
-                        'status' => 'pending',
-                        'expected_value' => $drift['expected_value'],
-                        'actual_value' => $drift['actual_value'],
-                        'attempt_count' => 1,
-                        'next_retry_at' => $nextRetryAt,
-                        'last_error' => null,
-                        'idempotency_key' => $idempotencyKey,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ]);
-
-                    $persisted[] = [
-                        'id' => $id,
-                        'username' => $drift['username'],
-                        'drift_type' => $drift['drift_type'],
-                        'status' => 'pending',
-                        'attempt_count' => 1,
-                        'next_retry_at' => $nextRetryAt->toIso8601String(),
-                        'idempotency_key' => $idempotencyKey,
-                    ];
+                        $persisted[] = [
+                            'id' => $id,
+                            'username' => $drift['username'],
+                            'drift_type' => $drift['drift_type'],
+                            'status' => 'pending',
+                            'attempt_count' => 1,
+                            'next_retry_at' => $nextRetryAt->toIso8601String(),
+                            'idempotency_key' => $idempotencyKey,
+                        ];
+                    }
                 }
+
+                // [17.5] Resolve previously open drift rows for this tenant/NAS no longer present in this snapshot.
+                $resolveQuery = DB::table('router_reconciliation_queue')
+                    ->where('tenant_id', $tenantId)
+                    ->where('nas_id', $nasId)
+                    ->whereIn('status', ['pending', 'retrying', 'failed']);
+
+                $activeKeys = array_keys($seenKeys);
+                if ($activeKeys !== []) {
+                    $resolveQuery->whereNotIn('idempotency_key', $activeKeys);
+                }
+
+                $resolveQuery->update([
+                    'status' => 'resolved',
+                    'updated_at' => $now,
+                ]);
+
+                return [
+                    'tenant_id' => $tenantId,
+                    'nas_id' => $nasId,
+                    'total_drifts' => count($persisted),
+                    'counts' => $counts,
+                    'items' => $persisted,
+                ];
+            });
+        } finally {
+            $tenantContext->setTenantId($previousTenantId);
+            if ($previousSuperAdmin !== $tenantContext->isSuperAdmin()) {
+                $tenantContext->setSuperAdmin($previousSuperAdmin);
             }
-
-            // [17.5] Resolve previously open drift rows for this tenant/NAS no longer present in this snapshot.
-            $resolveQuery = DB::table('router_reconciliation_queue')
-                ->where('tenant_id', $tenantId)
-                ->where('nas_id', $nasId)
-                ->whereIn('status', ['pending', 'retrying', 'failed']);
-
-            $activeKeys = array_keys($seenKeys);
-            if ($activeKeys !== []) {
-                $resolveQuery->whereNotIn('idempotency_key', $activeKeys);
-            }
-
-            $resolveQuery->update([
-                'status' => 'resolved',
-                'updated_at' => $now,
-            ]);
-
-            return [
-                'tenant_id' => $tenantId,
-                'nas_id' => $nasId,
-                'total_drifts' => count($persisted),
-                'counts' => $counts,
-                'items' => $persisted,
-            ];
-        });
+        }
     }
 
     /**
