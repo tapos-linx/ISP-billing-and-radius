@@ -45,15 +45,15 @@ class AdminPanelProvider extends PanelProvider
             ->brandLogoHeight('2.75rem')
             ->favicon(asset('images/sb-networks-favicon.svg'))
             ->colors([
-                'primary' => Color::Amber,
-                'info' => Color::Sky,
-                'success' => Color::Emerald,
-                'warning' => Color::Orange,
-                'danger' => Color::Rose,
-                'gray' => Color::Slate,
+                'primary' => Color::hex('#DC2626'),
+                'danger' => Color::hex('#FF667B'),
+                'info' => Color::hex('#60A5FA'),
+                'success' => Color::hex('#34D399'),
+                'warning' => Color::hex('#FBBF24'),
+                'gray' => Color::Zinc,
             ])
-            ->font('Plus Jakarta Sans')
-            ->darkMode(true, isForced: true)
+            ->font('Inter')
+            ->darkMode(true)
             ->sidebarCollapsibleOnDesktop()
             ->maxContentWidth('full')
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
@@ -87,6 +87,7 @@ class AdminPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn () => '<link rel="stylesheet" href="'.asset('css/sb-noc-theme.css?v=20261205').'">'
+                    .'<link rel="stylesheet" href="'.asset('css/crimson-obsidian-theme.css?v=20261231').'">'
             );
     }
 }

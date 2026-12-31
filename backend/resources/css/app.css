@@ -1,3 +1,79 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Crimson Obsidian shared tokens for Inertia Vue/React pages */
+:root,
+.dark {
+  --co-canvas: #080809;
+  --co-sidebar: #0d0d11;
+  --co-surface: #141419;
+  --co-surface-2: #1b1b22;
+  --co-elevated: #202027;
+  --co-text: #f5f5f7;
+  --co-muted: #a5a5b1;
+  --co-faint: #858593;
+  --co-line: #2b2b34;
+  --co-brand: #dc2626;
+  --co-brand-strong: #ef4444;
+  --co-brand-text: #fca5a5;
+  --co-cyan: #22d3ee;
+  --co-blue: #60a5fa;
+  --co-green: #34d399;
+  --co-warning: #fbbf24;
+  --co-danger: #ff667b;
+  --co-violet: #b79aff;
+  --co-glow: rgba(220, 38, 38, .09);
+}
+
+html:not(.dark),
+html[data-theme="light"] {
+  --co-canvas: #f5f5f7;
+  --co-sidebar: #ffffff;
+  --co-surface: #ffffff;
+  --co-surface-2: #f7f7fa;
+  --co-elevated: #eeeef3;
+  --co-text: #17171f;
+  --co-muted: #5d5d6a;
+  --co-faint: #6a6a78;
+  --co-line: #e2e2e9;
+  --co-brand: #b91c1c;
+  --co-brand-strong: #dc2626;
+  --co-brand-text: #9f1717;
+  --co-cyan: #08788d;
+  --co-blue: #1d4ed8;
+  --co-green: #047857;
+  --co-warning: #946000;
+  --co-danger: #b42339;
+  --co-violet: #6d28d9;
+  --co-glow: rgba(220, 38, 38, .055);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: Inter, "Noto Sans Bengali", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--co-blue);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .co-num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
