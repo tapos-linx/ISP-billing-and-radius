@@ -11,6 +11,8 @@
   --co-muted: #a5a5b1;
   --co-faint: #858593;
   --co-line: #2b2b34;
+  --co-border: #2b2b34;
+  --co-border-strong: #3a3a46;
   --co-brand: #dc2626;
   --co-brand-strong: #ef4444;
   --co-brand-text: #fca5a5;
@@ -34,6 +36,8 @@ html[data-theme="light"] {
   --co-muted: #5d5d6a;
   --co-faint: #6a6a78;
   --co-line: #e2e2e9;
+  --co-border: #e2e2e9;
+  --co-border-strong: #c9c9d4;
   --co-brand: #b91c1c;
   --co-brand-strong: #dc2626;
   --co-brand-text: #9f1717;
@@ -238,4 +242,65 @@ textarea:focus-visible,
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* N-01: remove legacy gold/cyan glow from sb-noc-theme.css */
+:root,
+.dark,
+html.dark {
+  --noc-gold-glow: transparent;
+  --noc-cyan-glow: transparent;
+  --noc-gold: var(--co-brand);
+  --noc-cyan: var(--co-cyan);
+  --noc-glass-border-hover: var(--co-border-strong);
+}
+
+html:not(.dark),
+html[data-theme="light"] {
+  --noc-gold-glow: transparent;
+  --noc-cyan-glow: transparent;
+  --noc-gold: var(--co-brand);
+  --noc-cyan: var(--co-cyan);
+  --noc-glass-border-hover: var(--co-border-strong);
+}
+
+/* Neutralize legacy ambient cyan/gold radial gradients */
+html,
+body,
+body::before,
+.fi-page,
+.fi-page::before,
+.fi-simple-layout {
+  background-image: none !important;
+  background-color: var(--co-canvas) !important;
+}
+
+/* Clean Crimson Obsidian login card, no gold or cyan glow */
+.fi-simple-main,
+.fi-simple-main:hover {
+  background: var(--co-surface) !important;
+  border: 1px solid var(--co-border) !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .24), 0 12px 32px rgba(0, 0, 0, .28) !important;
+}
+
+html:not(.dark) .fi-simple-main,
+html:not(.dark) .fi-simple-main:hover,
+html[data-theme="light"] .fi-simple-main,
+html[data-theme="light"] .fi-simple-main:hover {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 12px 32px rgba(0, 0, 0, .10) !important;
+}
+
+.fi-simple-main .fi-simple-form-logo,
+.fi-simple-main .fi-simple-main__logo {
+  background: var(--co-surface-2) !important;
+  border: 1px solid var(--co-border) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .20), 0 6px 16px rgba(0, 0, 0, .22) !important;
+}
+
+html:not(.dark) .fi-simple-main .fi-simple-form-logo,
+html:not(.dark) .fi-simple-main .fi-simple-main__logo,
+html[data-theme="light"] .fi-simple-main .fi-simple-form-logo,
+html[data-theme="light"] .fi-simple-main .fi-simple-main__logo {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 6px 16px rgba(0, 0, 0, .08) !important;
 }
