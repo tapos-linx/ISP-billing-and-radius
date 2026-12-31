@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $branch_id
  * @property int|null $box_id
  * @property int|null $port_number
+ * @property int|null $nas_id
  */
 class Subscriber extends Model
 {
@@ -80,6 +81,7 @@ class Subscriber extends Model
         'splitter_id',
         'latitude',
         'longitude',
+        'nas_id',
         'nas_ip',
     ];
 
@@ -110,6 +112,7 @@ class Subscriber extends Model
             'splitter_id' => 'integer',
             'latitude' => 'decimal:7',
             'longitude' => 'decimal:7',
+            'nas_id' => 'integer',
             'nas_ip' => 'string',
             'phone_number' => 'string',
         ];
@@ -175,6 +178,14 @@ class Subscriber extends Model
     public function splitter(): BelongsTo
     {
         return $this->belongsTo(Splitter::class, 'splitter_id', 'id');
+    }
+
+    /**
+     * @return BelongsTo<Nas, $this>
+     */
+    public function nas(): BelongsTo
+    {
+        return $this->belongsTo(Nas::class, 'nas_id', 'id');
     }
 
     public function moveHistory(): HasMany
@@ -310,5 +321,26 @@ class Subscriber extends Model
         }
 
         return $query->where($column, $locationId);
+    }
+
+    /**
+     * Scope subscribers to a specific NAS router while preserving TenantScope.
+     *
+     * When $includeUnassigned is true, also includes legacy rows with nas_id IS NULL
+     * within the same tenant boundary.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeForNas(Builder $query, int|string $nasId, bool $includeUnassigned = false): Builder
+    {
+        if ($includeUnassigned) {
+            return $query->where(function (Builder $q) use ($nasId): void {
+                $q->where('nas_id', $nasId)
+                    ->orWhereNull('nas_id');
+            });
+        }
+
+        return $query->where('nas_id', $nasId);
     }
 }
