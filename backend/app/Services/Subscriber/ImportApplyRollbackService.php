@@ -8,11 +8,14 @@ use App\Models\ImportBatch;
 use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * SPEC-06: Transactional import apply & idempotent rollback workflow.
@@ -617,20 +620,41 @@ final class ImportApplyRollbackService
                 if ((string) $item->action === 'created') {
                     DB::table('radcheck')
                         ->where('tenant_id', $tenantId)
-                        ->where('subscriber_id', $subId)
+                        ->where(function ($q) use ($subId, $username): void {
+                            $q->where('subscriber_id', $subId)
+                                ->orWhere('username', $username);
+                        })
                         ->delete();
                     DB::table('radreply')
                         ->where('tenant_id', $tenantId)
-                        ->where('subscriber_id', $subId)
+                        ->where(function ($q) use ($subId, $username): void {
+                            $q->where('subscriber_id', $subId)
+                                ->orWhere('username', $username);
+                        })
                         ->delete();
+                    if (Schema::hasColumn('radusergroup', 'tenant_id')) {
+                        DB::table('radusergroup')
+                            ->where('tenant_id', $tenantId)
+                            ->where('username', $username)
+                            ->delete();
+                    }
                     DB::table('aaa_user_directory')
                         ->where('tenant_id', $tenantId)
-                        ->where('subscriber_id', $subId)
+                        ->where(function ($q) use ($subId, $username): void {
+                            $q->where('subscriber_id', $subId)
+                                ->orWhere('username', $username);
+                        })
                         ->delete();
                     DB::table('subscribers')
                         ->where('tenant_id', $tenantId)
                         ->where('subscriber_id', $subId)
                         ->delete();
+
+                    $evictTargets[] = [
+                        'subscriber_id' => $subId,
+                        'username' => $username,
+                        'action' => (string) $item->action,
+                    ];
 
                     $deletedCreated++;
                 } else {
@@ -652,24 +676,49 @@ final class ImportApplyRollbackService
                                 ->where('subscriber_id', $subId)
                                 ->update($restore);
                         }
+                    }
 
-                        if (isset($prior['framed_pool']) && is_string($prior['framed_pool'])) {
-                            DB::table('radreply')
-                                ->where('tenant_id', $tenantId)
-                                ->where('subscriber_id', $subId)
-                                ->where('attribute', 'Framed-Pool')
-                                ->update(['value' => $prior['framed_pool']]);
-                        }
+                    $itemId = (string) $item->id;
+                    $snapshotVersion = isset($item->snapshot_schema_version) ? (int) $item->snapshot_schema_version : 1;
+                    $snapshotRows = DB::table('import_batch_item_radius_snapshots')
+                        ->where('tenant_id', $tenantId)
+                        ->where('item_id', $itemId)
+                        ->orderBy('table_name')
+                        ->orderBy('row_key')
+                        ->get(['table_name', 'row_key', 'payload_json']);
+
+                    $evictUsernames = [$username];
+
+                    if ($snapshotVersion >= 2 || $snapshotRows->isNotEmpty()) {
+                        // [15.3 PR B] Full v2 RADIUS state restore from encrypted snapshot rows.
+                        $restoredUsernames = $this->restoreRadiusSnapshot(
+                            $tenantId,
+                            $itemId,
+                            $subId,
+                            $username,
+                            array_values($snapshotRows->all()),
+                            $now,
+                        );
+                        $evictUsernames = array_values(array_unique(array_merge($evictUsernames, $restoredUsernames)));
+                    } elseif (is_array($prior) && isset($prior['framed_pool']) && is_string($prior['framed_pool'])) {
+                        // Legacy v1 fallback when no v2 RADIUS snapshot rows were captured.
+                        DB::table('radreply')
+                            ->where('tenant_id', $tenantId)
+                            ->where('subscriber_id', $subId)
+                            ->where('attribute', 'Framed-Pool')
+                            ->update(['value' => $prior['framed_pool']]);
+                    }
+
+                    foreach ($evictUsernames as $evictUser) {
+                        $evictTargets[] = [
+                            'subscriber_id' => $subId,
+                            'username' => $evictUser,
+                            'action' => (string) $item->action,
+                        ];
                     }
 
                     $restoredUpdated++;
                 }
-
-                $evictTargets[] = [
-                    'subscriber_id' => $subId,
-                    'username' => $username,
-                    'action' => (string) $item->action,
-                ];
 
                 DB::table('import_batch_items')
                     ->where('tenant_id', $tenantId)
@@ -937,6 +986,199 @@ final class ImportApplyRollbackService
                 ['payload_json']
             );
         }
+    }
+
+    /**
+     * [15.3 PR B] Restore full prior RADIUS state from import_batch_item_radius_snapshots.
+     *
+     * Validates and decrypts all snapshotted rows BEFORE deleting current rows so any
+     * corrupted/undecryptable payload fails closed and rolls back the transaction cleanly
+     * without leaking secret values.
+     *
+     * @param  list<\stdClass>  $snapshotRows
+     * @return list<string>
+     */
+    private function restoreRadiusSnapshot(
+        int $tenantId,
+        string $itemId,
+        string $subscriberId,
+        string $appliedUsername,
+        array $snapshotRows,
+        Carbon $now,
+    ): array {
+        /** @var list<array<string, mixed>> $radcheckToInsert */
+        $radcheckToInsert = [];
+        /** @var list<array<string, mixed>> $radreplyToInsert */
+        $radreplyToInsert = [];
+        /** @var list<array<string, mixed>> $radusergroupToRestore */
+        $radusergroupToRestore = [];
+        /** @var list<array<string, mixed>> $directoryToInsert */
+        $directoryToInsert = [];
+
+        $targetUsernames = [$appliedUsername];
+
+        foreach ($snapshotRows as $row) {
+            $tableName = (string) $row->table_name;
+            $rowKey = (string) $row->row_key;
+            $rawJson = is_string($row->payload_json) ? $row->payload_json : json_encode($row->payload_json, JSON_THROW_ON_ERROR);
+
+            try {
+                $payload = json_decode($rawJson, true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException $e) {
+                throw new RuntimeException(
+                    "Invalid JSON payload in RADIUS snapshot for item '{$itemId}' table '{$tableName}' row_key '{$rowKey}'.",
+                    0,
+                    $e
+                );
+            }
+
+            if (! is_array($payload)) {
+                throw new RuntimeException(
+                    "Malformed RADIUS snapshot payload for item '{$itemId}' table '{$tableName}' row_key '{$rowKey}'."
+                );
+            }
+
+            if (isset($payload['username']) && is_string($payload['username']) && $payload['username'] !== '') {
+                $targetUsernames[] = $payload['username'];
+            }
+
+            if ($tableName === 'radcheck') {
+                $value = (string) ($payload['value'] ?? '');
+                if (($payload['encrypted'] ?? false) === true) {
+                    try {
+                        $value = Crypt::decryptString($value);
+                    } catch (DecryptException $e) {
+                        throw new RuntimeException(
+                            "Failed to decrypt snapshotted radcheck value for item '{$itemId}' row_key '{$rowKey}'.",
+                            0,
+                            $e
+                        );
+                    }
+                }
+
+                $insertRow = [
+                    'tenant_id' => $tenantId,
+                    'subscriber_id' => (string) ($payload['subscriber_id'] ?? $subscriberId),
+                    'username' => (string) ($payload['username'] ?? $appliedUsername),
+                    'attribute' => (string) ($payload['attribute'] ?? ''),
+                    'op' => (string) ($payload['op'] ?? ':='),
+                    'value' => $value,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                if (isset($payload['id']) && is_numeric($payload['id'])) {
+                    $insertRow['id'] = (int) $payload['id'];
+                }
+                $radcheckToInsert[] = $insertRow;
+            } elseif ($tableName === 'radreply') {
+                $insertRow = [
+                    'tenant_id' => $tenantId,
+                    'subscriber_id' => (string) ($payload['subscriber_id'] ?? $subscriberId),
+                    'username' => (string) ($payload['username'] ?? $appliedUsername),
+                    'attribute' => (string) ($payload['attribute'] ?? ''),
+                    'op' => (string) ($payload['op'] ?? ':='),
+                    'value' => (string) ($payload['value'] ?? ''),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                if (isset($payload['id']) && is_numeric($payload['id'])) {
+                    $insertRow['id'] = (int) $payload['id'];
+                }
+                $radreplyToInsert[] = $insertRow;
+            } elseif ($tableName === 'radusergroup') {
+                $groupRow = [
+                    'username' => (string) ($payload['username'] ?? $appliedUsername),
+                    'groupname' => (string) ($payload['groupname'] ?? ''),
+                    'priority' => (int) ($payload['priority'] ?? 1),
+                ];
+                if (isset($payload['id']) && is_numeric($payload['id'])) {
+                    $groupRow['id'] = (int) $payload['id'];
+                }
+                $radusergroupToRestore[] = $groupRow;
+            } elseif ($tableName === 'aaa_user_directory') {
+                $directoryToInsert[] = [
+                    'tenant_id' => $tenantId,
+                    'username' => (string) ($payload['username'] ?? $appliedUsername),
+                    'subscriber_id' => (string) ($payload['subscriber_id'] ?? $subscriberId),
+                    'status' => (string) ($payload['status'] ?? 'active'),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        $targetUsernames = array_values(array_unique($targetUsernames));
+
+        // Delete current tenant-scoped RADIUS rows for both applied and prior usernames.
+        DB::table('radcheck')
+            ->where('tenant_id', $tenantId)
+            ->where(function ($q) use ($subscriberId, $targetUsernames): void {
+                $q->where('subscriber_id', $subscriberId)
+                    ->orWhereIn('username', $targetUsernames);
+            })
+            ->delete();
+
+        if ($radcheckToInsert !== []) {
+            DB::table('radcheck')->insert($radcheckToInsert);
+        }
+
+        DB::table('radreply')
+            ->where('tenant_id', $tenantId)
+            ->where(function ($q) use ($subscriberId, $targetUsernames): void {
+                $q->where('subscriber_id', $subscriberId)
+                    ->orWhereIn('username', $targetUsernames);
+            })
+            ->delete();
+
+        if ($radreplyToInsert !== []) {
+            DB::table('radreply')->insert($radreplyToInsert);
+        }
+
+        // radusergroup is a reference table without tenant_id in the current schema:
+        // restore snapshotted rows by id (updateOrInsert) so another tenant sharing an
+        // identical username is never mutated. When tenant_id exists, scope deletes strictly.
+        if (Schema::hasColumn('radusergroup', 'tenant_id')) {
+            DB::table('radusergroup')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('username', $targetUsernames)
+                ->delete();
+            if ($radusergroupToRestore !== []) {
+                foreach ($radusergroupToRestore as &$groupRow) {
+                    $groupRow['tenant_id'] = $tenantId;
+                }
+                unset($groupRow);
+                DB::table('radusergroup')->insert($radusergroupToRestore);
+            }
+        } elseif ($radusergroupToRestore !== []) {
+            foreach ($radusergroupToRestore as $groupRow) {
+                if (isset($groupRow['id'])) {
+                    DB::table('radusergroup')->updateOrInsert(
+                        ['id' => (int) $groupRow['id']],
+                        [
+                            'username' => $groupRow['username'],
+                            'groupname' => $groupRow['groupname'],
+                            'priority' => $groupRow['priority'],
+                        ]
+                    );
+                } else {
+                    DB::table('radusergroup')->insert($groupRow);
+                }
+            }
+        }
+
+        DB::table('aaa_user_directory')
+            ->where('tenant_id', $tenantId)
+            ->where(function ($q) use ($subscriberId, $targetUsernames): void {
+                $q->where('subscriber_id', $subscriberId)
+                    ->orWhereIn('username', $targetUsernames);
+            })
+            ->delete();
+
+        if ($directoryToInsert !== []) {
+            DB::table('aaa_user_directory')->insert($directoryToInsert);
+        }
+
+        return $targetUsernames;
     }
 
     /**
