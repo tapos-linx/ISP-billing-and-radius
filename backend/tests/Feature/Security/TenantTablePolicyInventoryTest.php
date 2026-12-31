@@ -22,7 +22,7 @@ final class TenantTablePolicyInventoryTest extends TestCase
         employee_loans employees enterprise_circuits expense_categories expenses export_batches
         failed_coa_jobs fault_correlation_rules fault_correlations feasibility_checks fiber_paths
         field_technicians financial_anomalies financial_anomaly_rules fraud_cases fraud_risk_scores
-        fraud_rules fund_transfers fup_quotas hotspot_profiles hotspot_vouchers import_batch_items import_batches
+        fraud_rules fund_transfers fup_quotas hotspot_profiles hotspot_vouchers import_batch_item_radius_snapshots import_batch_items import_batches
         inventory_items inventory_movements inventory_warehouses invoice_payment_allocations invoices ip_allocations
         ip_assignment_history ip_pools journal_entries l2tp_tunnels leads leaves ledger_accounts
         ledger_entries mobile_push_notifications mobile_sync_events nas netflow_records

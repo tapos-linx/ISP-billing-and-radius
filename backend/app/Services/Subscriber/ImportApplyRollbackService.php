@@ -9,6 +9,7 @@ use App\Services\Radius\RadiusSyncService;
 use App\Services\Tenant\PostgresTenantGuc;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -22,6 +23,21 @@ use InvalidArgumentException;
  */
 final class ImportApplyRollbackService
 {
+    /**
+     * Sensitive radcheck attributes whose values MUST be encrypted at rest in snapshots.
+     *
+     * @var list<string>
+     */
+    private const SENSITIVE_RADCHECK_ATTRIBUTES = [
+        'cleartext-password',
+        'user-password',
+        'nt-password',
+        'crypt-password',
+        'md5-password',
+        'sha-password',
+        'ssha-password',
+    ];
+
     public function __construct(
         private readonly RadiusSyncService $radiusSyncService,
     ) {}
@@ -319,6 +335,8 @@ final class ImportApplyRollbackService
                     ->first();
 
                 $priorSnapshot = null;
+                $itemId = (string) Str::uuid();
+                $snapshotSchemaVersion = 1;
 
                 if ($existing !== null) {
                     $subId = (string) $existing->subscriber_id;
@@ -336,6 +354,10 @@ final class ImportApplyRollbackService
                         'phone_number' => $existing->phone_number !== null ? (string) $existing->phone_number : null,
                         'framed_pool' => $priorRadreply !== null ? (string) $priorRadreply : null,
                     ];
+
+                    // [15.3] Capture full prior RADIUS state before mutating subscriber/RADIUS rows.
+                    $this->captureRadiusSnapshot($tenantId, $itemId, $subId, $row['username'], $now);
+                    $snapshotSchemaVersion = 2;
 
                     $updateData = [
                         'bandwidth_profile' => $row['bandwidth_profile'],
@@ -404,7 +426,7 @@ final class ImportApplyRollbackService
                 $appliedFingerprint = $this->computeStateFingerprint($tenantId, $subId);
 
                 DB::table('import_batch_items')->insert([
-                    'id' => (string) Str::uuid(),
+                    'id' => $itemId,
                     'tenant_id' => $tenantId,
                     'batch_id' => $batchId,
                     'entity_type' => 'subscriber',
@@ -414,6 +436,7 @@ final class ImportApplyRollbackService
                     'prior_snapshot' => $priorSnapshot !== null ? json_encode($priorSnapshot, JSON_THROW_ON_ERROR) : null,
                     'applied_snapshot' => json_encode($appliedSnapshot, JSON_THROW_ON_ERROR),
                     'applied_fingerprint' => $appliedFingerprint,
+                    'snapshot_schema_version' => $snapshotSchemaVersion,
                     'radius_synced' => false,
                     'rollback_status' => 'applied',
                     'created_at' => $now,
@@ -787,6 +810,133 @@ final class ImportApplyRollbackService
         ];
 
         return hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * [15.3] Capture full prior RADIUS state for an existing tenant-owned subscriber
+     * across radcheck, radreply, radusergroup, and aaa_user_directory before mutation.
+     * Sensitive radcheck password attributes are encrypted at rest via Crypt::encryptString().
+     */
+    private function captureRadiusSnapshot(
+        int $tenantId,
+        string $itemId,
+        string $subscriberId,
+        string $username,
+        Carbon $now,
+    ): void {
+        $rows = [];
+
+        $radcheckRows = DB::table('radcheck')
+            ->where('tenant_id', $tenantId)
+            ->where('subscriber_id', $subscriberId)
+            ->where('username', $username)
+            ->get(['id', 'subscriber_id', 'username', 'attribute', 'op', 'value']);
+
+        foreach ($radcheckRows as $rc) {
+            $attribute = (string) $rc->attribute;
+            $isSensitive = in_array(strtolower($attribute), self::SENSITIVE_RADCHECK_ATTRIBUTES, true);
+            $value = (string) $rc->value;
+
+            $payload = [
+                'id' => (int) $rc->id,
+                'subscriber_id' => (string) $rc->subscriber_id,
+                'username' => (string) $rc->username,
+                'attribute' => $attribute,
+                'op' => (string) $rc->op,
+                'value' => $isSensitive ? Crypt::encryptString($value) : $value,
+                'encrypted' => $isSensitive,
+            ];
+
+            $rows[] = [
+                'tenant_id' => $tenantId,
+                'item_id' => $itemId,
+                'table_name' => 'radcheck',
+                'row_key' => (string) $rc->id,
+                'payload_json' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+            ];
+        }
+
+        $radreplyRows = DB::table('radreply')
+            ->where('tenant_id', $tenantId)
+            ->where('subscriber_id', $subscriberId)
+            ->where('username', $username)
+            ->get(['id', 'subscriber_id', 'username', 'attribute', 'op', 'value']);
+
+        foreach ($radreplyRows as $rr) {
+            $payload = [
+                'id' => (int) $rr->id,
+                'subscriber_id' => (string) $rr->subscriber_id,
+                'username' => (string) $rr->username,
+                'attribute' => (string) $rr->attribute,
+                'op' => (string) $rr->op,
+                'value' => (string) $rr->value,
+            ];
+
+            $rows[] = [
+                'tenant_id' => $tenantId,
+                'item_id' => $itemId,
+                'table_name' => 'radreply',
+                'row_key' => (string) $rr->id,
+                'payload_json' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+            ];
+        }
+
+        // radusergroup is a reference table without tenant_id; only read rows for this
+        // already-verified tenant-owned subscriber username.
+        $radusergroupRows = DB::table('radusergroup')
+            ->where('username', $username)
+            ->get(['id', 'username', 'groupname', 'priority']);
+
+        foreach ($radusergroupRows as $rug) {
+            $payload = [
+                'id' => (int) $rug->id,
+                'username' => (string) $rug->username,
+                'groupname' => (string) $rug->groupname,
+                'priority' => (int) $rug->priority,
+            ];
+
+            $rows[] = [
+                'tenant_id' => $tenantId,
+                'item_id' => $itemId,
+                'table_name' => 'radusergroup',
+                'row_key' => (string) $rug->id,
+                'payload_json' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+            ];
+        }
+
+        $directoryRows = DB::table('aaa_user_directory')
+            ->where('tenant_id', $tenantId)
+            ->where('username', $username)
+            ->get(['username', 'tenant_id', 'subscriber_id', 'status']);
+
+        foreach ($directoryRows as $aud) {
+            $payload = [
+                'username' => (string) $aud->username,
+                'tenant_id' => (int) $aud->tenant_id,
+                'subscriber_id' => (string) $aud->subscriber_id,
+                'status' => (string) $aud->status,
+            ];
+
+            $rows[] = [
+                'tenant_id' => $tenantId,
+                'item_id' => $itemId,
+                'table_name' => 'aaa_user_directory',
+                'row_key' => (string) $aud->username,
+                'payload_json' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+            ];
+        }
+
+        if ($rows !== []) {
+            DB::table('import_batch_item_radius_snapshots')->upsert(
+                $rows,
+                ['tenant_id', 'item_id', 'table_name', 'row_key'],
+                ['payload_json']
+            );
+        }
     }
 
     /**
