@@ -304,3 +304,53 @@ html[data-theme="light"] .fi-simple-main .fi-simple-form-logo,
 html[data-theme="light"] .fi-simple-main .fi-simple-main__logo {
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 6px 16px rgba(0, 0, 0, .08) !important;
 }
+
+/* N-01: override legacy cyan/amber hover glows from sb-noc-theme.css */
+
+.fi-body .fi-wi-stats-overview-stat:hover,
+.fi-body .fi-section:hover,
+.fi-body .fi-card:hover {
+  border-color: var(--co-border-strong) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .24), 0 8px 24px rgba(0, 0, 0, .28) !important;
+}
+
+html:not(.dark) .fi-body .fi-wi-stats-overview-stat:hover,
+html:not(.dark) .fi-body .fi-section:hover,
+html:not(.dark) .fi-body .fi-card:hover,
+html[data-theme="light"] .fi-body .fi-wi-stats-overview-stat:hover,
+html[data-theme="light"] .fi-body .fi-section:hover,
+html[data-theme="light"] .fi-body .fi-card:hover {
+  border-color: var(--co-border-strong) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 20px rgba(0, 0, 0, .08) !important;
+}
+
+.fi-body .fi-sidebar:hover,
+.fi-body .fi-topbar:hover,
+html:not(.dark) .fi-body .fi-sidebar:hover,
+html:not(.dark) .fi-body .fi-topbar:hover,
+html[data-theme="light"] .fi-body .fi-sidebar:hover,
+html[data-theme="light"] .fi-body .fi-topbar:hover {
+  border-color: var(--co-border) !important;
+  box-shadow: none !important;
+}
+
+.fi-body a:focus-visible,
+.fi-body button:focus-visible,
+.fi-body input:focus-visible,
+.fi-body select:focus-visible,
+.fi-body textarea:focus-visible,
+.fi-body [tabindex]:focus-visible {
+  outline: 2px solid var(--co-brand) !important;
+  outline-offset: 2px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fi-body *,
+  .fi-body *::before,
+  .fi-body *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
