@@ -1,33 +1,46 @@
 {
-  "schema_version": "1.0.0",
-  "updated_at_dhaka": "2027-01-02T17:03:30+06:00",
+  "schema_version": "1.1.0",
+  "updated_at_dhaka": "2027-01-02T18:12:00+06:00",
   "repository": "tapos-linx/ISP-billing-and-radius",
   "development_first_mode": true,
   "production_authorized": false,
   "merge_to_main_authorized": false,
   "ollama_banned": true,
+  "phase_2b_planning": "GO",
+  "phase_2b_implementation": "HOLD",
+  "phase_2b_plan_dir": "/home/codexdev/audit-runs/crimson-obsidian-phase2b-plan/",
   "primary_checkpoint": {
     "worktree": "/home/codexdev/worktrees/crimson-obsidian-gui",
     "branch": "feat/crimson-obsidian-gui",
     "head_commit": "e4def9b7f335510d053110e3beeaf51dae2cad50",
+    "parent_evidence_baseline": "8495df64bee75fb3dd761fc11bc48f332e933314",
     "clean": true,
     "phase": "crimson-obsidian-phase2a",
-    "audit_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
+    "pre_visual_gate_status": "HOLD",
+    "final_audit_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
     "blocking_findings_open": 0,
     "blocking_findings_closed": ["B-01", "B-02", "B-03", "B-04", "B-05"],
-    "non_blocking_closed": ["N-02"],
-    "non_blocking_open": ["N-01", "N-03", "N-04"],
+    "non_blocking_closed": ["N-02", "N-04"],
+    "non_blocking_open": ["N-01", "N-03"],
+    "exec_dashboard_visual": "PASS_4_OF_4_HTTP_200",
+    "customer_360_tenant_admin_denial": "PASS_4_OF_4_EXPECTED_HTTP_403",
+    "customer_360_superadmin_visual": "PASS_8_OF_8_HTTP_200",
+    "filament_asset_delivery_note": "DIAGNOSTIC_BIND_MOUNT_ONLY_SEPARATE_BUILD_WP_REQUIRED",
     "sealed_archive_path": "/home/codexdev/audit-runs/crimson-obsidian-phase2a-evidence-8495df64.tar.gz",
-    "sealed_archive_sha256": "9429c4981431d236498c616c04caaff622df2ddc0ea79b74cb90827bf7df3698"
+    "sealed_archive_sha256": "9429c4981431d236498c616c04caaff622df2ddc0ea79b74cb90827bf7df3698",
+    "final_archive_path": "/home/codexdev/audit-runs/crimson-obsidian-phase2a-final-e4def9b7.tar.gz"
   },
   "governance_worktree": {
     "worktree": "/home/codexdev/worktrees/gov-docs",
     "branch": "docs/persistent-governance",
     "base_commit": "e4def9b7f335510d053110e3beeaf51dae2cad50",
     "file_count": 17,
-    "committed": false,
-    "pushed": false,
-    "status": "READY_FOR_REVIEW"
+    "committed": true,
+    "pushed": true,
+    "published_branch": "docs/persistent-governance",
+    "published_sha": "5f659e9cd17ba52968ad05ab814066e02a2c86e0",
+    "verified_by": "ChatGPT Independent Audit (PASS)",
+    "gov_findings_closed": ["GOV-01", "GOV-02", "GOV-03"]
   },
   "model_registry": {
     "path": "/home/codexdev/.config/ready-isp/model-registry.json",
@@ -36,8 +49,8 @@
     "secrets_stored": false
   },
   "next_actions": [
-    "Review and approve docs/persistent-governance (17 files) before commit/push",
-    "Execute N-04 authenticated Playwright visual gate for ExecutiveDashboard",
-    "Obtain owner approval for WP-2B-01 addressing Phase 2B pre-flight catches"
+    "Push docs/persistent-governance checkpoint 2 (via /tmp/gov-checkpoint2.bundle if HTTPS auth unavailable)",
+    "Open separate Docker/build WP for permanent Filament asset baking",
+    "Obtain owner approval before starting Phase 2B implementation (WP-2B-01)"
   ]
 }
