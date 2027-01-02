@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class Customer360Resource extends Resource
 {
+    protected static ?string $model = Subscriber::class;
+
     protected static ?string $navigationIcon = 'heroicon-o-user-group';
 
     protected static ?string $navigationGroup = 'Customer';
@@ -125,9 +127,7 @@ class Customer360Resource extends Resource
             ->filters([
                 //
             ])
-            ->actions([
-                //
-            ])
+            ->actions(Pages\ListCustomer360::getQuickActions())
             ->bulkActions([
                 //
             ])

@@ -6,9 +6,12 @@ namespace App\Providers\Filament;
 
 use App\Filament\BankReconciliation\BankReconciliationPage;
 use App\Filament\BankReconciliation\Pages\ImportBankStatementPage;
+use App\Filament\Pages\ExecutiveDashboard;
 use App\Filament\Pages\NocCommandCenter;
 use App\Filament\Widgets\AiCopilotDrawerWidget;
+use App\Filament\Widgets\ExecutiveKpiOverviewWidget;
 use App\Filament\Widgets\NocTelemetryStripWidget;
+use App\Filament\Widgets\RevenueTrendChartWidget;
 use App\Http\Middleware\BindFilamentTenantPostgresGuc;
 use App\Models\Tenant;
 use Filament\Http\Middleware\Authenticate;
@@ -61,12 +64,15 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/BankReconciliation/Pages'), for: 'App\\Filament\\BankReconciliation\\Pages')
             ->pages([
                 Pages\Dashboard::class,
+                ExecutiveDashboard::class,
                 BankReconciliationPage::class,
                 ImportBankStatementPage::class,
                 NocCommandCenter::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
+                ExecutiveKpiOverviewWidget::class,
+                RevenueTrendChartWidget::class,
                 NocTelemetryStripWidget::class,
                 AiCopilotDrawerWidget::class,
             ])

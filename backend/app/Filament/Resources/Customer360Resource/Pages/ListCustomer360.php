@@ -9,17 +9,20 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Subscriber;
 use App\Models\Tariff;
+use App\Models\User;
 use App\Services\Billing\DunningPipelineService;
 use App\Services\Billing\InvoiceLifecycleService;
 use App\Services\Billing\PlanChangeService;
 use App\Services\Radius\RadiusCoaService;
 use App\Services\Radius\RadiusSyncService;
+use App\Services\Rbac\RbacService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Tables\Actions\Action;
 use Filament\Tables\Actions\ActionGroup;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * P0-13: Customer 360 Dashboard list page.
@@ -47,17 +50,36 @@ class ListCustomer360 extends ListRecords
     }
 
     /**
+     * RBAC permission check that fails closed for guests.
+     */
+    private static function canCoa(): bool
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return false;
+        }
+
+        return app(RbacService::class)->can($user, 'radius.coa');
+    }
+
+    /**
+     * Effective table actions registered through Customer360Resource::table().
+     *
      * @return array<Action|ActionGroup>
      */
-    protected function getTableActions(): array
+    public static function getQuickActions(): array
     {
         return [
             // 1. Sync RADIUS
             Action::make('sync_radius')
-                ->label('Sync RADIUS')
+                ->label(__('crimson_obsidian.customer360.actions.sync_radius'))
                 ->icon('heroicon-o-arrow-path')
                 ->color('info')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('update', $record))
                 ->action(function (Subscriber $record): void {
+                    abort_unless(Gate::allows('update', $record), 403);
+
                     app(RadiusSyncService::class)->syncSubscriberModel($record);
 
                     Notification::make()
@@ -69,9 +91,10 @@ class ListCustomer360 extends ListRecords
 
             // 2. CoA Bandwidth Change
             Action::make('coa_bandwidth_change')
-                ->label('CoA Bandwidth Change')
+                ->label(__('crimson_obsidian.customer360.actions.coa_bandwidth_change'))
                 ->icon('heroicon-o-adjustments-horizontal')
                 ->color('warning')
+                ->authorize(fn (Subscriber $record): bool => self::canCoa() && Gate::allows('update', $record))
                 ->form([
                     TextInput::make('rate_limit')
                         ->label('New Rate Limit')
@@ -79,6 +102,8 @@ class ListCustomer360 extends ListRecords
                         ->required(),
                 ])
                 ->action(function (array $data, Subscriber $record): void {
+                    abort_unless(self::canCoa() && Gate::allows('update', $record), 403);
+
                     $result = app(RadiusCoaService::class)->changeBandwidthForUser(
                         username: $record->username,
                         rateLimit: $data['rate_limit'],
@@ -94,11 +119,14 @@ class ListCustomer360 extends ListRecords
 
             // 3. PoD Disconnect
             Action::make('pod_disconnect')
-                ->label('PoD Disconnect')
+                ->label(__('crimson_obsidian.customer360.actions.pod_disconnect'))
                 ->icon('heroicon-o-trash')
                 ->color('danger')
+                ->authorize(fn (Subscriber $record): bool => self::canCoa() && Gate::allows('update', $record))
                 ->requiresConfirmation()
                 ->action(function (Subscriber $record): void {
+                    abort_unless(self::canCoa() && Gate::allows('update', $record), 403);
+
                     $result = app(RadiusCoaService::class)->disconnect(
                         username: $record->username,
                         subscriberId: $record->subscriber_id,
@@ -113,11 +141,19 @@ class ListCustomer360 extends ListRecords
 
             // 4. View Package Details
             Action::make('view_package_details')
-                ->label('View Package Details')
+                ->label(__('crimson_obsidian.customer360.actions.view_package_details'))
                 ->icon('heroicon-o-document-text')
                 ->color('gray')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('view', $record))
                 ->action(function (Subscriber $record): void {
-                    $tariff = $record->tariff;
+                    abort_unless(Gate::allows('view', $record), 403);
+
+                    $tariff = $record->tariff_id !== null
+                        ? Tariff::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->where('tariff_id', $record->tariff_id)
+                            ->first()
+                        : null;
 
                     Notification::make()
                         ->title('Package Details')
@@ -132,29 +168,33 @@ class ListCustomer360 extends ListRecords
 
             // 5. Change Plan (pro-rata)
             Action::make('change_plan')
-                ->label('Change Plan')
+                ->label(__('crimson_obsidian.customer360.actions.change_plan'))
                 ->icon('heroicon-o-arrow-path')
                 ->color('primary')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('update', $record))
                 ->form([
                     Select::make('new_tariff_id')
                         ->label('New Tariff')
-                        ->options(fn (): array => Tariff::query()->pluck('name', 'tariff_id')->all())
+                        ->options(fn (Subscriber $record): array => Tariff::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->pluck('name', 'tariff_id')
+                            ->all())
                         ->searchable()
                         ->preload()
                         ->required(),
                 ])
                 ->action(function (array $data, Subscriber $record): void {
+                    abort_unless(Gate::allows('update', $record), 403);
+
                     $newTariffId = (int) ($data['new_tariff_id'] ?? 0);
-                    $newTariff = Tariff::find($newTariffId);
+                    $newTariff = Tariff::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('tariff_id', $newTariffId)
+                        ->first();
 
-                    if (! $newTariff) {
-                        Notification::make()
-                            ->title('Error')
-                            ->body('New tariff not found.')
-                            ->danger()
-                            ->send();
-
-                        return;
+                    // Explicit tenant match before PlanChangeService (which uses withoutGlobalScopes()).
+                    if ($newTariff === null || (int) $newTariff->tenant_id !== (int) $record->tenant_id) {
+                        abort(403, __('crimson_obsidian.customer360.not_permitted'));
                     }
 
                     /** @var PlanChangeService $planChangeService */
@@ -175,9 +215,10 @@ class ListCustomer360 extends ListRecords
 
             // 6. Issue Credit Note
             Action::make('issue_credit_note')
-                ->label('Issue Credit Note')
+                ->label(__('crimson_obsidian.customer360.actions.issue_credit_note'))
                 ->icon('heroicon-o-document-duplicate')
                 ->color('warning')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('view', $record) && Gate::allows('viewAny', Invoice::class))
                 ->form([
                     TextInput::make('amount')
                         ->label('Amount (BDT)')
@@ -189,7 +230,10 @@ class ListCustomer360 extends ListRecords
                         ->required(),
                 ])
                 ->action(function (array $data, Subscriber $record): void {
+                    abort_unless(Gate::allows('view', $record), 403);
+
                     $invoice = Invoice::query()
+                        ->where('tenant_id', $record->tenant_id)
                         ->where('subscriber_id', $record->subscriber_id)
                         ->where('status', '!=', 'paid')
                         ->latest('due_date')
@@ -204,6 +248,9 @@ class ListCustomer360 extends ListRecords
 
                         return;
                     }
+
+                    // Related invoice access is authorized independently of Subscriber access.
+                    abort_unless(Gate::allows('update', $invoice), 403);
 
                     /** @var InvoiceLifecycleService $invoiceLifecycleService */
                     $invoiceLifecycleService = app(InvoiceLifecycleService::class);
@@ -231,9 +278,10 @@ class ListCustomer360 extends ListRecords
 
             // 7. Process Refund
             Action::make('process_refund')
-                ->label('Process Refund')
+                ->label(__('crimson_obsidian.customer360.actions.process_refund'))
                 ->icon('heroicon-o-currency-dollar')
                 ->color('danger')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('view', $record) && Gate::allows('viewAny', Payment::class))
                 ->form([
                     TextInput::make('amount')
                         ->label('Amount (BDT)')
@@ -254,7 +302,10 @@ class ListCustomer360 extends ListRecords
                         ->required(),
                 ])
                 ->action(function (array $data, Subscriber $record): void {
+                    abort_unless(Gate::allows('view', $record), 403);
+
                     $payment = Payment::query()
+                        ->where('tenant_id', $record->tenant_id)
                         ->where('subscriber_id', $record->subscriber_id)
                         ->latest('created_at')
                         ->first();
@@ -268,6 +319,9 @@ class ListCustomer360 extends ListRecords
 
                         return;
                     }
+
+                    // Related payment access is authorized independently of Subscriber access.
+                    abort_unless(Gate::allows('update', $payment), 403);
 
                     /** @var InvoiceLifecycleService $invoiceLifecycleService */
                     $invoiceLifecycleService = app(InvoiceLifecycleService::class);
@@ -296,9 +350,10 @@ class ListCustomer360 extends ListRecords
 
             // 8. Set Vacation Mode
             Action::make('set_vacation_mode')
-                ->label('Set Vacation Mode')
+                ->label(__('crimson_obsidian.customer360.actions.set_vacation_mode'))
                 ->icon('heroicon-o-sun')
                 ->color('warning')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('update', $record))
                 ->form([
                     TextInput::make('duration_days')
                         ->label('Duration (Days)')
@@ -307,6 +362,8 @@ class ListCustomer360 extends ListRecords
                         ->default(30),
                 ])
                 ->action(function (array $data, Subscriber $record): void {
+                    abort_unless(Gate::allows('update', $record), 403);
+
                     /** @var DunningPipelineService $dunningPipelineService */
                     $dunningPipelineService = app(DunningPipelineService::class);
 
@@ -333,11 +390,15 @@ class ListCustomer360 extends ListRecords
 
             // 9. View Billing History
             Action::make('view_billing_history')
-                ->label('View Billing History')
+                ->label(__('crimson_obsidian.customer360.actions.view_billing_history'))
                 ->icon('heroicon-o-clock')
                 ->color('gray')
+                ->authorize(fn (Subscriber $record): bool => Gate::allows('view', $record) && Gate::allows('viewAny', Invoice::class))
                 ->action(function (Subscriber $record): void {
+                    abort_unless(Gate::allows('view', $record) && Gate::allows('viewAny', Invoice::class), 403);
+
                     $invoices = Invoice::query()
+                        ->where('tenant_id', $record->tenant_id)
                         ->where('subscriber_id', $record->subscriber_id)
                         ->orderBy('created_at', 'desc')
                         ->take(5)
@@ -355,5 +416,13 @@ class ListCustomer360 extends ListRecords
                         ->send();
                 }),
         ];
+    }
+
+    /**
+     * @return array<Action|ActionGroup>
+     */
+    protected function getTableActions(): array
+    {
+        return self::getQuickActions();
     }
 }

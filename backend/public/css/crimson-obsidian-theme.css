@@ -354,3 +354,146 @@ html[data-theme="light"] .fi-body .fi-topbar:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* Crimson Obsidian Phase 2A — Executive Dashboard bento KPI grid & states */
+.fi-body .co-p2a-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.fi-body .co-p2a-kpi-grid,
+.fi-body .co-bento-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.fi-body .co-p2a-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: 1rem 1.25rem;
+  background: var(--co-surface);
+  border: 1px solid var(--co-line);
+  border-radius: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fi-body .co-p2a-kpi-card:hover {
+  border-color: var(--co-border-strong);
+}
+
+.fi-body .co-p2a-kpi-label {
+  color: var(--co-muted);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+}
+
+.fi-body .co-p2a-kpi-value {
+  color: var(--co-text);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.fi-body .co-p2a-kpi-meta,
+.fi-body .co-p2a-freshness {
+  color: var(--co-faint);
+  font-size: .75rem;
+}
+
+.fi-body .co-p2a-state {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  padding: .125rem .5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--co-line);
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.fi-body .co-p2a-state-ok {
+  color: var(--co-green);
+  border-color: color-mix(in srgb, var(--co-green) 45%, var(--co-line));
+}
+
+.fi-body .co-p2a-state-stale {
+  color: var(--co-warning);
+  border-color: color-mix(in srgb, var(--co-warning) 45%, var(--co-line));
+}
+
+.fi-body .co-p2a-state-unavailable,
+.fi-body .co-p2a-state-forbidden {
+  color: var(--co-danger);
+  border-color: color-mix(in srgb, var(--co-danger) 45%, var(--co-line));
+}
+
+.fi-body .co-p2a-state-loading {
+  color: var(--co-muted);
+  border-color: var(--co-line);
+}
+
+.fi-body .co-p2a-chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 12rem;
+  padding: 1.5rem;
+  color: var(--co-muted);
+  background: var(--co-surface-2);
+  border: 1px dashed var(--co-line);
+  border-radius: .75rem;
+  text-align: center;
+}
+
+/* Dark, light, and system themes inherit --co-* tokens above; keep explicit
+   surface contrast for cards in all three modes. */
+@media (prefers-color-scheme: light) {
+  html:not(.dark):not([data-theme="dark"]) .fi-body .co-p2a-kpi-card {
+    background: var(--co-surface);
+    border-color: var(--co-line);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not(.dark):not([data-theme="light"]) .fi-body .co-p2a-kpi-card {
+    background: var(--co-surface);
+    border-color: var(--co-line);
+  }
+}
+
+html.dark .fi-body .co-p2a-kpi-card,
+html[data-theme="dark"] .fi-body .co-p2a-kpi-card {
+  background: var(--co-surface);
+  border-color: var(--co-line);
+}
+
+html:not(.dark) .fi-body .co-p2a-kpi-card,
+html[data-theme="light"] .fi-body .co-p2a-kpi-card {
+  background: var(--co-surface);
+  border-color: var(--co-line);
+}
+
+/* WCAG 2.2 AA visible focus for interactive executive elements */
+.fi-body .co-p2a-kpi-card:focus-within,
+.fi-body .co-p2a-dashboard a:focus-visible,
+.fi-body .co-p2a-dashboard button:focus-visible,
+.fi-body .co-p2a-dashboard [tabindex]:focus-visible {
+  outline: 2px solid var(--co-brand) !important;
+  outline-offset: 2px !important;
+}
+
+/* Reduced motion: no shimmer/pulse for KPI cards or charts */
+@media (prefers-reduced-motion: reduce) {
+  .fi-body .co-p2a-kpi-card,
+  .fi-body .co-p2a-state,
+  .fi-body .co-p2a-chart-empty,
+  .fi-body .co-skeleton {
+    animation: none !important;
+    transition: none !important;
+  }
+}

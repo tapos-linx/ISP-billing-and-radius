@@ -281,10 +281,13 @@ class SubscriberResource extends Resource
                         ->label('Sync RADIUS (Bulk)')
                         ->icon('heroicon-o-arrow-path')
                         ->color('info')
-                        ->authorize(fn (): bool => Gate::allows('update', Subscriber::class))
+                        ->authorize(fn (): bool => Gate::allows('viewAny', Subscriber::class))
                         ->action(function ($records) {
                             $syncService = app(RadiusSyncService::class);
                             foreach ($records as $record) {
+                                if (! Gate::allows('update', $record)) {
+                                    continue;
+                                }
                                 $syncService->syncSubscriberModel($record);
                             }
                         })
