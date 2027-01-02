@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "updated_at_dhaka": "2027-01-02T17:03:30+06:00",
+  "repository": "tapos-linx/ISP-billing-and-radius",
+  "development_first_mode": true,
+  "production_authorized": false,
+  "merge_to_main_authorized": false,
+  "ollama_banned": true,
+  "primary_checkpoint": {
+    "worktree": "/home/codexdev/worktrees/crimson-obsidian-gui",
+    "branch": "feat/crimson-obsidian-gui",
+    "head_commit": "e4def9b7f335510d053110e3beeaf51dae2cad50",
+    "clean": true,
+    "phase": "crimson-obsidian-phase2a",
+    "audit_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
+    "blocking_findings_open": 0,
+    "blocking_findings_closed": ["B-01", "B-02", "B-03", "B-04", "B-05"],
+    "non_blocking_closed": ["N-02"],
+    "non_blocking_open": ["N-01", "N-03", "N-04"],
+    "sealed_archive_path": "/home/codexdev/audit-runs/crimson-obsidian-phase2a-evidence-8495df64.tar.gz",
+    "sealed_archive_sha256": "9429c4981431d236498c616c04caaff622df2ddc0ea79b74cb90827bf7df3698"
+  },
+  "governance_worktree": {
+    "worktree": "/home/codexdev/worktrees/gov-docs",
+    "branch": "docs/persistent-governance",
+    "base_commit": "e4def9b7f335510d053110e3beeaf51dae2cad50",
+    "file_count": 17,
+    "committed": false,
+    "pushed": false,
+    "status": "READY_FOR_REVIEW"
+  },
+  "model_registry": {
+    "path": "/home/codexdev/.config/ready-isp/model-registry.json",
+    "owner": "codexdev:codexdev",
+    "mode": "0600",
+    "secrets_stored": false
+  },
+  "next_actions": [
+    "Review and approve docs/persistent-governance (17 files) before commit/push",
+    "Execute N-04 authenticated Playwright visual gate for ExecutiveDashboard",
+    "Obtain owner approval for WP-2B-01 addressing Phase 2B pre-flight catches"
+  ]
+}
