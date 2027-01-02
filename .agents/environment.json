@@ -1,0 +1,13 @@
+{
+  "install": "bash .agents/setup-env.sh",
+  "terminals": [
+    {
+      "name": "Laravel Backend",
+      "command": "cd backend && php artisan serve --host=127.0.0.1 --port=8000"
+    },
+    {
+      "name": "A2UI Copilot",
+      "command": "PYTHONPATH=. uvicorn ai_agent.antigravity_a2ui_server:app --host 127.0.0.1 --port 8010"
+    }
+  ]
+}
