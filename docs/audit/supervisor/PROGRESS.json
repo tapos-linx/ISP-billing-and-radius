@@ -1,56 +1,82 @@
 {
-  "schema_version": "1.1.0",
-  "updated_at_dhaka": "2027-01-02T18:12:00+06:00",
+  "schema_version": "1.2.0",
+  "updated_at_dhaka": "2027-01-02T18:40:00+06:00",
   "repository": "tapos-linx/ISP-billing-and-radius",
   "development_first_mode": true,
   "production_authorized": false,
   "merge_to_main_authorized": false,
   "ollama_banned": true,
-  "phase_2b_planning": "GO",
-  "phase_2b_implementation": "HOLD",
-  "phase_2b_plan_dir": "/home/codexdev/audit-runs/crimson-obsidian-phase2b-plan/",
-  "primary_checkpoint": {
+  "phase_2a_checkpoint": {
     "worktree": "/home/codexdev/worktrees/crimson-obsidian-gui",
     "branch": "feat/crimson-obsidian-gui",
     "head_commit": "e4def9b7f335510d053110e3beeaf51dae2cad50",
-    "parent_evidence_baseline": "8495df64bee75fb3dd761fc11bc48f332e933314",
-    "clean": true,
-    "phase": "crimson-obsidian-phase2a",
-    "pre_visual_gate_status": "HOLD",
     "final_audit_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
-    "blocking_findings_open": 0,
-    "blocking_findings_closed": ["B-01", "B-02", "B-03", "B-04", "B-05"],
-    "non_blocking_closed": ["N-02", "N-04"],
-    "non_blocking_open": ["N-01", "N-03"],
-    "exec_dashboard_visual": "PASS_4_OF_4_HTTP_200",
-    "customer_360_tenant_admin_denial": "PASS_4_OF_4_EXPECTED_HTTP_403",
-    "customer_360_superadmin_visual": "PASS_8_OF_8_HTTP_200",
-    "filament_asset_delivery_note": "DIAGNOSTIC_BIND_MOUNT_ONLY_SEPARATE_BUILD_WP_REQUIRED",
-    "sealed_archive_path": "/home/codexdev/audit-runs/crimson-obsidian-phase2a-evidence-8495df64.tar.gz",
-    "sealed_archive_sha256": "9429c4981431d236498c616c04caaff622df2ddc0ea79b74cb90827bf7df3698",
-    "final_archive_path": "/home/codexdev/audit-runs/crimson-obsidian-phase2a-final-e4def9b7.tar.gz"
+    "final_archive_sha256": "bd5adc0b8e985797cd3a920fe5d429b8fd0e167e8fbe212a008cbdcf08f386d4",
+    "n04_status": "CLOSED",
+    "n01_status": "OPEN_NON_BLOCKING_N01_DISCLOSURE_RISK_NO",
+    "n03_status": "OPEN_NON_BLOCKING"
+  },
+  "phase_2b_packages": {
+    "WP-2B-01a": {
+      "branch": "feat/wp-2b-01a-tenant-fixes",
+      "worktree": "/home/codexdev/worktrees/wp-2b-01a",
+      "commit_sha": "52b828451aa5ba366802e7e0c9d0a98f7e57d45f",
+      "parent_sha": "e4def9b7f335510d053110e3beeaf51dae2cad50",
+      "files_changed": 3,
+      "pint": "PASS",
+      "phpstan_l8": "PASS",
+      "phpunit_citus_isp_test": "OK (5 tests, 26 assertions)",
+      "codex_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
+      "evidence_dir": "/home/codexdev/audit-runs/wp-2b-01a/",
+      "pushed": false
+    },
+    "WP-2B-01a-HF1": {
+      "branch": "feat/wp-2b-01a-hf1-contract-hardening",
+      "worktree": "/home/codexdev/worktrees/wp-2b-01a-hf1",
+      "commit_sha": "affdfa8c1ce83e10161a6181a5b129ead84f936e",
+      "parent_sha": "52b828451aa5ba366802e7e0c9d0a98f7e57d45f",
+      "files_changed": 5,
+      "pint": "PASS",
+      "phpstan_l8": "PASS",
+      "phpunit_citus_isp_test": "OK (7 tests, 33 assertions)",
+      "codex_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
+      "evidence_dir": "/home/codexdev/audit-runs/wp-2b-01a-hf1/",
+      "pushed": false
+    },
+    "WP-2B-01b": {
+      "branch": "feat/wp-2b-01b-tenant-isolation",
+      "worktree": "/home/codexdev/worktrees/wp-2b-01b",
+      "commit_sha": "201694cdc49b8434e26cd2b8d00d0e329b9ebb76",
+      "parent_sha": "affdfa8c1ce83e10161a6181a5b129ead84f936e",
+      "files_changed": 7,
+      "pint": "PASS",
+      "phpstan_l8": "PASS",
+      "phpunit_citus_isp_test": "OK (8 tests, 59 assertions)",
+      "full_regression_certification": "NOT_VERIFIED_TARGETED_SUITE_ONLY",
+      "codex_verdict": "PASS_WITH_NON_BLOCKING_NOTES",
+      "evidence_dir": "/home/codexdev/audit-runs/wp-2b-01b/",
+      "pushed": false
+    }
+  },
+  "read_only_planning": {
+    "dir": "/home/codexdev/audit-runs/phase2b-planning/",
+    "reports": [
+      "WP_2B_02_READ_ONLY_PLAN.md",
+      "WP_ASSET_01_READ_ONLY_PLAN.md",
+      "N01_SCOPE_REVIEW_NOTES.md"
+    ]
   },
   "governance_worktree": {
     "worktree": "/home/codexdev/worktrees/gov-docs",
     "branch": "docs/persistent-governance",
-    "base_commit": "e4def9b7f335510d053110e3beeaf51dae2cad50",
-    "file_count": 17,
-    "committed": true,
-    "pushed": true,
-    "published_branch": "docs/persistent-governance",
-    "published_sha": "5f659e9cd17ba52968ad05ab814066e02a2c86e0",
-    "verified_by": "ChatGPT Independent Audit (PASS)",
+    "checkpoint_2_sha": "d590a3d7184f7da9e309546d44343b1aaa9162eb",
+    "checkpoint_1_sha": "5f659e9cd17ba52968ad05ab814066e02a2c86e0",
     "gov_findings_closed": ["GOV-01", "GOV-02", "GOV-03"]
   },
-  "model_registry": {
-    "path": "/home/codexdev/.config/ready-isp/model-registry.json",
-    "owner": "codexdev:codexdev",
-    "mode": "0600",
-    "secrets_stored": false
-  },
   "next_actions": [
-    "Push docs/persistent-governance checkpoint 2 (via /tmp/gov-checkpoint2.bundle if HTTPS auth unavailable)",
-    "Open separate Docker/build WP for permanent Filament asset baking",
-    "Obtain owner approval before starting Phase 2B implementation (WP-2B-01)"
+    "Push docs/persistent-governance checkpoint 3 via /tmp/gov-checkpoint3.bundle",
+    "Owner answers WP-2B-02 VAT/rounding/signature questions before implementation",
+    "Approve WP-ASSET-01 Docker/build implementation",
+    "Run full regression suite before merging WP-2B-01a/HF1/01b branches"
   ]
 }

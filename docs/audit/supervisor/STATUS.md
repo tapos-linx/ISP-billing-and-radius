@@ -1,33 +1,24 @@
-# Supervisor Status — Sanitized Record
+# Supervisor Status — Checkpoint 3
 
-- **Timestamp (Asia/Dhaka):** `2027-01-02T18:12:00+06:00`
+- **Timestamp (Asia/Dhaka):** `2027-01-02T18:40:00+06:00`
 - **Repository:** `tapos-linx/ISP-billing-and-radius`
 - **Host:** `billing-t-d` (Ubuntu Linux, user `codexdev`)
 - **Mode:** Development-First (Production / `main` / `/opt/isp-billing` / live hardware / live payments **NO-GO / NOT AUTHORIZED**)
 
-## Current Checkpoint
-| Field | Value |
-|---|---|
-| Primary Worktree | `/home/codexdev/worktrees/crimson-obsidian-gui` |
-| Primary Branch / HEAD | `feat/crimson-obsidian-gui` @ `e4def9b7f335510d053110e3beeaf51dae2cad50` |
-| Historical Evidence Baseline | `8495df64bee75fb3dd761fc11bc48f332e933314` (direct parent of `e4def9b7`, exact 13/13 allowlist) |
-| Prior Phase 2A Status (GOV-02) | **HOLD** pending SuperAdmin Customer 360° visual gate & final Codex audit |
-| Final Phase 2A Codex Verdict | **`PASS_WITH_NON_BLOCKING_NOTES`** (`PHASE_02A_CODEX_FINAL_AUDIT.md`) |
-| B-01..B-05 / N-02 / N-04 | **CLOSED** |
-| Remaining Non-Blocking | `N-01`, `N-03` (+ permanent Filament asset delivery WP note) |
-| Historical Sealed Archive | `/home/codexdev/audit-runs/crimson-obsidian-phase2a-evidence-8495df64.tar.gz` (SHA-256 `9429c4981431d236498c616c04caaff622df2ddc0ea79b74cb90827bf7df3698`) |
-| Final Consolidated Archive | `/home/codexdev/audit-runs/crimson-obsidian-phase2a-final-e4def9b7.tar.gz` |
-| Governance Branch Published (GOV-01) | `docs/persistent-governance` @ `5f659e9cd17ba52968ad05ab814066e02a2c86e0` (`committed=true`, `pushed=true`, verified by ChatGPT Independent Audit `PASS`) |
-| Phase 2B Planning | **GO** (12/12 synced to `/home/codexdev/audit-runs/crimson-obsidian-phase2b-plan/`) |
-| Phase 2B Implementation | **HOLD** |
-| Production | **NO-GO** |
+## Phase 2A Baseline (Preserved)
+- `feat/crimson-obsidian-gui` @ `e4def9b7f335510d053110e3beeaf51dae2cad50` — **`PASS_WITH_NON_BLOCKING_NOTES`**
+- `N-04` CLOSED (`exec-dashboard` 4/4 HTTP 200, TenantAdmin `customer-360` 4/4 expected HTTP 403, SuperAdmin `customer-360` 8/8 HTTP 200)
+- Final Archive: `/home/codexdev/audit-runs/crimson-obsidian-phase2a-final-e4def9b7.tar.gz` (SHA-256 `bd5adc0b8e985797cd3a920fe5d429b8fd0e167e8fbe212a008cbdcf08f386d4`)
 
-## Verified Visual Evidence Summary
-- **Executive Dashboard (`n04-visual`):** **4/4 HTTP 200** (PASS, zero overflow/errors).
-- **Customer 360° TenantAdmin (`n04-visual`):** **4/4 HTTP 403** — **expected authorization denial** (`Customer360Resource.php:29–32` strictly requires `ROLE_SUPER_ADMIN`).
-- **Customer 360° SuperAdmin (`n04-superadmin-c360`):** **8/8 HTTP 200** across `1440px`, `900px`, `390px`, `320px` (dark & light), zero page overflow, zero console/page/asset errors, `alpha_sub_01` visible, `beta_sub_01` absent, 9 row action elements present.
+## Completed Phase 2B Tenant-Hardening Packages (Local Commits, Not Pushed)
 
-## GOV-01..03 Closure
-- **GOV-01:** `PROGRESS.json` updated with `committed=true`, `pushed=true`, `published_sha=5f659e9c...`, `verified_by="ChatGPT Independent Audit (PASS)"`.
-- **GOV-02:** `STATUS.md` and `PROGRESS.json` accurately track the HOLD -> SuperAdmin visual gate -> final Codex `PASS_WITH_NON_BLOCKING_NOTES` progression.
-- **GOV-03:** Historical archive `crimson-obsidian-phase2a-evidence-8495df64.tar.gz` preserved untouched and reconciled to `e4def9b7f335510d053110e3beeaf51dae2cad50`.
+| WP | Branch | Commit SHA | Parent SHA | Files | Gates (Pint / PHPStan L8 / Citus PHPUnit) | Codex CLI Verdict |
+|---|---|---|---|---:|---|---|
+| **WP-2B-01a** | `feat/wp-2b-01a-tenant-fixes` | `52b828451aa5ba366802e7e0c9d0a98f7e57d45f` | `e4def9b7` | 3 | PASS / PASS / `5/5` (26 assertions) | `PASS_WITH_NON_BLOCKING_NOTES` |
+| **WP-2B-01a-HF1** | `feat/wp-2b-01a-hf1-contract-hardening` | `affdfa8c1ce83e10161a6181a5b129ead84f936e` | `52b82845` | 5 | PASS / PASS / `7/7` (33 assertions) | `PASS_WITH_NON_BLOCKING_NOTES` |
+| **WP-2B-01b** | `feat/wp-2b-01b-tenant-isolation` | `201694cdc49b8434e26cd2b8d00d0e329b9ebb76` | `affdfa8c` | 7 | PASS / PASS / `8/8` (59 assertions, targeted) | `PASS_WITH_NON_BLOCKING_NOTES` |
+
+## Read-Only Planning Reports (`/home/codexdev/audit-runs/phase2b-planning/`)
+- `WP_2B_02_READ_ONLY_PLAN.md` (`c50a0656164ff12eb8786439502272755950f0669b9c1bf911eb301dc978c283`)
+- `WP_ASSET_01_READ_ONLY_PLAN.md` (`b2586556a653ddb68d931a68bba8aa4a8b75dcc0fc3373bfb4791f96eebf1da4`)
+- `N01_SCOPE_REVIEW_NOTES.md` (`01bb5a619b5272cc9cf94056fe6b6e61a14c05aa5e6f735e551559c77b87d6e3`)

@@ -1,10 +1,6 @@
-# Next Action
+# Next Action (Checkpoint 3)
 
-1. **Push `docs/persistent-governance` checkpoint 2:**
-   - Use `/tmp/gov-checkpoint2.bundle` via Windows PowerShell if `codexdev` lacks GitHub HTTPS auth.
-2. **Open separate build/Docker WP for permanent Filament asset delivery:**
-   - Ensure `php artisan filament:assets` output is permanently baked into the production image/Composer build (lab bind-mount was diagnostic only).
-3. **Approve and scope `WP-2B-01` (Phase 2B implementation currently `HOLD`):**
-   - Phase 2B planning is **GO** (12/12 docs synced to `/home/codexdev/audit-runs/crimson-obsidian-phase2b-plan/`).
-   - Keep Phase 2B implementation on **HOLD** until explicit owner sign-off.
-   - Maintain **Production: NO-GO** and **merge to `main`: NOT AUTHORIZED**.
+1. **Push `docs/persistent-governance` checkpoint 3:** Use `/tmp/gov-checkpoint3.bundle` via Windows PowerShell if `codexdev` lacks GitHub HTTPS auth.
+2. **Owner business-rule answers for `WP-2B-02`:** Default VAT rate, exempt/corporate tiers, rounding policy (`HALF_UP`), and `string|float` vs `numeric-string` signatures (`WP_2B_02_READ_ONLY_PLAN.md`).
+3. **Approve `WP-ASSET-01`:** Authorize Docker/Composer baking of `php artisan filament:assets` (`WP_ASSET_01_READ_ONLY_PLAN.md`).
+4. **Full regression before merge:** Run full CI regression suite on the `WP-2B-01a` → `HF1` → `01b` branch chain prior to any approved merge.
